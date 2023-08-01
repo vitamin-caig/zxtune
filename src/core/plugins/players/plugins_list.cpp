@@ -30,6 +30,7 @@ namespace ZXTune
   void RegisterVGMPlugins(PlayerPluginsRegistrator& players);
   void RegisterMPTPlugins(PlayerPluginsRegistrator& players);
   void RegisterVGMStreamPlugins(PlayerPluginsRegistrator& players);
+  void RegisterSNDHSupport(PlayerPluginsRegistrator& players);
 
   void RegisterPlayerPlugins(PlayerPluginsRegistrator& players)
   {
@@ -51,5 +52,6 @@ namespace ZXTune
     RegisterASAPPlugins(players);
     RegisterVGMStreamPlugins(players);
     RegisterWAVPlugin(players);  // wav after VGMStream
+    RegisterSNDHSupport(players);
   }
 }  // namespace ZXTune
