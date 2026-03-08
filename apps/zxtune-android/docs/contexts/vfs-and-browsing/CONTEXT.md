@@ -83,7 +83,10 @@ Playlist storage, cover-art storage, UI presentation, analytics policy.
   interrupts their workers on cancellation, and notifies clients of progress
   (`fs/provider/Provider.kt`).
 - Resolve and listing observers query status only. With no operation in flight, the
-  refresh returns `null` without starting one. Search observers query partial results.
+  refresh returns an empty status cursor without starting one. Resolve and listing observers
+  request `Schema.Status.COLUMNS`. Primary queries return their own content: an empty resolve
+  is a miss, and an empty listing is an empty directory. An unavailable directory has an error
+  row; a null primary cursor is a missing response. Search observers query partial results.
   A missing primary listing cursor is an error; an empty listing is valid
   (`fs/provider/Provider.kt`, `VfsProviderClient.kt`).
 - Each feed query gets a fresh iterator and returns at most one file. Cancellation is

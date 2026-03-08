@@ -7,7 +7,6 @@ import android.os.Parcel
 import androidx.core.database.getBlobOrNull
 import androidx.core.database.getIntOrNull
 import androidx.core.database.getStringOrNull
-import java.util.*
 import androidx.core.net.toUri
 
 object Schema {
@@ -53,12 +52,12 @@ object Schema {
         companion object {
             fun parse(cursor: Cursor) = when {
                 Status.isStatus(cursor) -> Status.parse(cursor)
-                else -> Listing.parse(cursor)
+                else -> Content.parse(cursor)
             }
         }
     }
 
-    object Listing {
+    object Content {
         val COLUMNS = arrayOf(
             COLUMN_TYPE,
             COLUMN_URI,
@@ -73,7 +72,7 @@ object Schema {
         private fun getDescription(cursor: Cursor) = cursor.getString(3)
         private fun getIcon(cursor: Cursor) = cursor.getStringOrNull(4)?.toUri()
 
-        fun parse(cursor: Cursor) = when(val type = cursor.getInt(0)) {
+        fun parse(cursor: Cursor) = when (val type = cursor.getInt(0)) {
             TYPE_DIR -> Dir.parse(cursor)
             else -> File.parse(cursor, type)
         }
@@ -91,7 +90,7 @@ object Schema {
                 uri.toString(),
                 name,
                 description,
-                icon,
+                icon?.toString(),
                 if (hasFeed) "" else null,
             )
 
@@ -128,7 +127,7 @@ object Schema {
                 uri.toString(),
                 name,
                 description,
-                icon,
+                icon?.toString(),
                 details,
             )
 
@@ -146,50 +145,34 @@ object Schema {
     }
 
     object Status {
-        val COLUMNS = arrayOf(COLUMN_DONE, COLUMN_TOTAL, COLUMN_ERROR)
+        val COLUMNS = arrayOf(COLUMN_DONE, COLUMN_TOTAL, COLUMN_ERROR, "errorCode")
 
         internal fun isStatus(cursor: Cursor) = cursor.columnNames.contentEquals(COLUMNS)
 
         fun parse(cursor: Cursor) = when (val err = cursor.getStringOrNull(2)) {
             null -> Progress.parse(cursor)
-            else -> Error(err)
+            else -> Error(err, cursor.getInt(3))
         }
 
-        data class Error(val error: String) : Object {
+        data class Error(val error: String, val code: Int = 0) : Object {
 
             constructor(e: Throwable) : this(e.cause?.message ?: e.message ?: e.toString())
 
-            override fun serialize(): Array<Any?> = arrayOf(0, 0, error)
+            override fun serialize(): Array<Any?> = arrayOf(null, null, error, code)
+
+            companion object {
+                const val DIRECTORY_UNAVAILABLE = 1
+            }
         }
 
         data class Progress(val done: Int, val total: Int = 100) : Object {
 
-            override fun serialize() = arrayOf<Any?>(done, total, null)
+            override fun serialize() = arrayOf<Any?>(done, total, null, null)
 
             companion object {
                 fun createIntermediate() = Progress(-1)
 
                 fun parse(cursor: Cursor) = Progress(cursor.getInt(0), cursor.getInt(1))
-            }
-        }
-    }
-
-    object Parents {
-        val COLUMNS = arrayOf(COLUMN_URI, COLUMN_NAME, COLUMN_ICON)
-
-        data class Object(val uri: Uri, val name: String, val icon: Int?) : Schema.Object {
-
-            override fun serialize() = arrayOf<Any?>(uri.toString(), name, icon)
-
-            companion object {
-                fun parse(cursor: Cursor) = when {
-                    Status.isStatus(cursor) -> Status.parse(cursor)
-                    else -> Object(
-                        cursor.getString(0).toUri(),
-                        cursor.getString(1),
-                        cursor.getIntOrNull(2)
-                    )
-                }
             }
         }
     }
@@ -208,6 +191,7 @@ object Schema {
             companion object {
                 fun parse(cursor: Cursor) = when {
                     Status.isStatus(cursor) -> Status.parse(cursor)
+
                     else -> Object(
                         cursor.getString(0),
                         cursor.getBlobOrNull(1)?.run {
