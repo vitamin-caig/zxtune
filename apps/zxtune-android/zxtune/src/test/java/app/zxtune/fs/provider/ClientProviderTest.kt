@@ -4,8 +4,10 @@ import android.content.ContentProvider
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.CancellationSignal
 import android.os.OperationCanceledException
 import android.provider.Settings
+import androidx.core.net.toUri
 import app.zxtune.Features
 import app.zxtune.TestUtils.flushEvents
 import app.zxtune.TestUtils.mockCollectorOf
@@ -19,6 +21,7 @@ import app.zxtune.fs.VfsObject
 import app.zxtune.net.NetworkManager
 import app.zxtune.ui.MainDispatcherRule
 import app.zxtune.utils.ProgressCallback
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -43,22 +46,24 @@ import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
 import org.mockito.kotlin.reset
 import org.mockito.kotlin.stub
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
+import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.verifyNoMoreInteractions
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.android.controller.ContentProviderController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
-import java.io.IOException
 
 // tests both Provider and VfsClient
 @RunWith(RobolectricTestRunner::class)
 @Config(
-    shadows = [ShadowNetworkManager::class], sdk = [Features.StorageAccessFramework.REQUIRED_SDK]
+    shadows = [ShadowNetworkManager::class],
+    sdk = [Features.StorageAccessFramework.REQUIRED_SDK]
 )
 class ClientProviderTest {
 
@@ -104,9 +109,8 @@ class ClientProviderTest {
     }
 
     private val failedDir = object : TestDir(1000) {
-        override fun enumerate(visitor: VfsDir.Visitor) {
+        override fun enumerate(visitor: VfsDir.Visitor): Unit =
             throw IOException("Failed to enumerate")
-        }
     }
     private val failedUri = failedDir.uri
 
@@ -166,7 +170,12 @@ class ClientProviderTest {
         Schema.Content.Dir(arg.uri, arg.name, arg.description, null, false)
 
     private fun convert(arg: VfsFile) = Schema.Content.File(
-        arg.uri, arg.name, arg.description, null, arg.size, Schema.Content.File.Type.UNKNOWN
+        arg.uri,
+        arg.name,
+        arg.description,
+        null,
+        arg.size,
+        Schema.Content.File.Type.UNKNOWN
     )
 
     @Before
@@ -227,9 +236,10 @@ class ClientProviderTest {
 
     @Test
     fun `resolve keeps file type and feed ancestry outside the browser`() = runTest {
+        val resolved = convert(track).copy(type = Schema.Content.File.Type.TRACK)
         underTest.resolve(track.uri, listingCallback)
         inOrder(listingCallback) {
-            verify(listingCallback).onFile(convert(track).copy(type = Schema.Content.File.Type.TRACK))
+            verify(listingCallback).onFile(resolved)
             verify(listingCallback).onDir(convert(feedParent).copy(hasFeed = true))
         }
         underTest.resolveForBrowse(track.uri, listingCallback)
@@ -439,6 +449,110 @@ class ClientProviderTest {
             underTest.list(hangingUri, listingCallback)
         }
         job.join()
+    }
+
+    @Test
+    fun `feed for unresolved`() = runTest {
+        val feed = mockCollectorOf(underTest.feed(unknownUri))
+        verifyNoInteractions(feed)
+    }
+
+    @Test
+    fun `feed for no feed`() = runTest {
+        val feed = mockCollectorOf(underTest.feed(fastUri))
+        verifyNoInteractions(feed)
+    }
+
+    @Test
+    fun `feed values`() = runTest {
+        val draws = slowDirContent.map { file ->
+            mock<Iterator<VfsFile>> {
+                on { hasNext() } doReturn true
+                on { next() } doReturn file
+            }
+        }
+        val empty = mock<Iterator<VfsFile>>()
+        val iterators = (draws + empty).iterator()
+        val source = feedSource { iterators.next() }
+        val actual = mutableListOf<Schema.Content.File>()
+        underTest.feed(source.uri).collect { actual.add(it) }
+        assertEquals(slowDirContent.map(::convert), actual)
+        verify(resolver, times(draws.size + 1)).resolve(source.uri)
+        verify(source, times(draws.size + 1)).getExtension(VfsExtensions.FEED)
+        draws.forEach { verify(it).next() }
+        verify(empty, never()).next()
+    }
+
+    @Test
+    fun `feed hasNext failure is not exhaustion`() = runTest {
+        val iterator = mock<Iterator<VfsFile>> {
+            on { hasNext() } doThrow IllegalStateException("Failed to check feed")
+        }
+        val uri = feedSource { iterator }.uri
+        val failure = assertThrows<IOException> { underTest.feed(uri).collect {} }
+        assertEquals("Failed to check feed", failure.message)
+        verify(iterator, never()).next()
+    }
+
+    @Test
+    fun `feed next failure after a file is not exhaustion`() = runTest {
+        val first = slowDirContent.first()
+        val broken = mock<Iterator<VfsFile>> {
+            on { hasNext() } doReturn true
+            on { next() } doThrow IllegalArgumentException("Failed to read feed")
+        }
+        val iterators = listOf(listOf(first).iterator(), broken).iterator()
+        val uri = feedSource { iterators.next() }.uri
+        val actual = mutableListOf<Schema.Content.File>()
+        val failure = assertThrows<IOException> { underTest.feed(uri).collect { actual.add(it) } }
+        assertEquals("Failed to read feed", failure.message)
+        assertEquals(listOf(convert(first)), actual)
+    }
+
+    @Test
+    fun `feed cancellation during hasNext stops before next or exhaustion`() {
+        for (available in listOf(false, true)) {
+            val signal = CancellationSignal()
+            val iterator = mock<Iterator<VfsFile>> {
+                on { hasNext() } doAnswer {
+                    signal.cancel()
+                    available
+                }
+            }
+            assertFeedCanceled(signal, iterator)
+            verify(iterator, never()).next()
+        }
+    }
+
+    @Test
+    fun `feed cancellation during next does not build a row`() {
+        val signal = CancellationSignal()
+        val iterator = mock<Iterator<VfsFile>> {
+            on { hasNext() } doReturn true
+            on { next() } doAnswer {
+                signal.cancel()
+                slowDirContent.first()
+            }
+        }
+        assertFeedCanceled(signal, iterator)
+        verify(schema, never()).files(any())
+    }
+
+    private fun assertFeedCanceled(signal: CancellationSignal, iterator: Iterator<VfsFile>) {
+        val uri = Query.feedUriFor(feedSource { iterator }.uri)
+        assertThrows<OperationCanceledException> {
+            provider.query(uri, null, null, null, null, signal)?.close()
+        }
+    }
+
+    private fun feedSource(create: () -> Iterator<VfsFile>): VfsDir {
+        val uri = "schema://dir/with/feed".toUri()
+        val dir = mock<VfsDir> {
+            on { this.uri } doReturn uri
+            on { getExtension(VfsExtensions.FEED) } doAnswer { create() }
+        }
+        resolver.stub { on { resolve(uri) } doReturn Result.success(dir) }
+        return dir
     }
 }
 
