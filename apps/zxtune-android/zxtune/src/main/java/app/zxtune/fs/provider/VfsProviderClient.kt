@@ -10,6 +10,7 @@ import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 
@@ -46,6 +47,21 @@ class VfsProviderClient(ctx: Context) {
         cb,
         observerProjection = null
     )
+
+    fun feed(uri: Uri) = flow {
+        val feedUri = Query.feedUriFor(uri)
+        while (true) {
+            val file = resolver.query(feedUri) { cursor ->
+                if (!cursor.moveToNext()) return@query null
+                when (val row = Schema.Object.parse(cursor)) {
+                    is Schema.Content.File -> row
+                    is Schema.Status.Error -> throw IOException(row.error)
+                    else -> error("Unexpected feed row: $row")
+                }
+            } ?: break
+            emit(file)
+        }
+    }
 
     private suspend fun fetchListing(
         uri: Uri,

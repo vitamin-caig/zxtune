@@ -10,6 +10,7 @@ import android.os.ParcelFileDescriptor
 import androidx.annotation.VisibleForTesting
 import app.zxtune.Logger
 import app.zxtune.MainApplication
+import app.zxtune.fs.feed
 import app.zxtune.utils.rethrowCancellation
 import java.io.FileOutputStream
 
@@ -74,6 +75,8 @@ class Provider @VisibleForTesting internal constructor(
             when (val type = Query.getUriType(uri)) {
                 Query.Type.NOTIFICATION -> queryNotification(uri)
 
+                Query.Type.FEED -> queryFeed(uri, signal)
+
                 else -> {
                     val callback = makeCallback(uri, signal)
                     val op = createOperation(uri, projection, callback)
@@ -94,7 +97,27 @@ class Provider @VisibleForTesting internal constructor(
     private fun queryNotification(uri: Uri) = resolver.resolve(Query.getPathFrom(uri))
         .getOrNull()?.let(notifications::getFor)
 
-    private fun makeCallback(uri: Uri, signal: CancellationSignal?) =
+    private fun queryFeed(uri: Uri, signal: CancellationSignal?): Cursor? {
+        signal?.throwIfCanceled()
+        val source = resolver.resolve(Query.getPathFrom(uri)).getOrThrow()
+        signal?.throwIfCanceled()
+        val feed = source?.feed
+        signal?.throwIfCanceled()
+        feed ?: return null
+        val available = feed.hasNext()
+        signal?.throwIfCanceled()
+        if (!available) return null
+        val file = feed.next()
+        signal?.throwIfCanceled()
+        return ListingCursorBuilder().apply { addFile(file) }.getResult(schema).also { cursor ->
+            if (signal?.isCanceled == true) {
+                cursor.close()
+                signal.throwIfCanceled()
+            }
+        }
+    }
+
+    private fun makeCallback(uri: Uri, signal: CancellationSignal?): AsyncQueryOperation.Callback =
         object : AsyncQueryOperation.Callback {
             override fun checkForCancel() {
                 signal?.throwIfCanceled()
