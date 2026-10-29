@@ -2,6 +2,8 @@
 
 all:
 	$(MAKE) -C openmpt all
+	$(MAKE) -C sndh all
 
 test:
 	$(MAKE) -C openmpt test
+	$(MAKE) -C sndh test
