@@ -112,6 +112,14 @@ class CdnTest {
     }
 
     @Test
+    fun `test SNDH`() {
+        assertEquals(
+            "${BuildConfig.CDN_ROOT}/download/sndh/ids/12345",
+            Cdn.sndh(12345).toString()
+        )
+    }
+
+    @Test
     fun `test ocremix`() {
         assertEquals(
             "${BuildConfig.CDN_ROOT}/download/ocremix/files/some/file%20name",
