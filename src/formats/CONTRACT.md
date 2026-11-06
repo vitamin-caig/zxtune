@@ -18,6 +18,9 @@ prefix and return unpacked data. Family types expose `T::Ptr`.
 - `decoders.h` lists tracker, AY/YM, digital, FM, SAA, emulation, and music-file decoders.
 - `PatchedDataBuilder` applies patched-data transformations; common helpers create
   containers with known or calculated CRCs.
+- Digital Studio's `ChannelBuilder::SetEnd` and ChipTracker's `ChannelBuilder::SetStop`
+  report encoded terminators on the row where they occur. Players retain them for pattern
+  presentation, not as playback commands.
 
 ## Archived
 

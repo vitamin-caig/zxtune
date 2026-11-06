@@ -15,6 +15,7 @@
 #include "module/players/aym/aym_properties_helper.h"
 #include "module/players/aym/turbosound.h"
 #include "module/players/aym/vortex.h"
+#include "module/players/generic_presentation.h"
 #include "module/players/properties_meta.h"
 #include "module/players/simple_orderlist.h"
 #include "module/players/track_builder.h"
@@ -23,6 +24,9 @@
 
 #include "make_ptr.h"
 #include "pointers.h"
+
+#include <memory>
+#include <optional>
 
 namespace Module::ProTracker3
 {
@@ -125,7 +129,12 @@ namespace Module::ProTracker3
     AYM::PropertiesHelper& Properties;
   };
 
-  class Chiptune : public AYM::Chiptune
+  namespace Presentation
+  {
+    std::unique_ptr<const TrackPresentation> CreatePresentation(ModuleData::Ptr data);
+  }  // namespace Presentation
+
+  class Chiptune : public AYM::TrackingChiptune
   {
   public:
     explicit Chiptune(ModuleData::Ptr data)
@@ -145,6 +154,11 @@ namespace Module::ProTracker3
     AYM::DataIterator::Ptr CreateDataIterator(AYM::TrackParameters::Ptr trackParams) const override
     {
       return Vortex::CreateDataIterator(Data, std::move(trackParams));
+    }
+
+    std::unique_ptr<const TrackPresentation> CreatePresentation() const override
+    {
+      return Presentation::CreatePresentation(Data);
     }
 
   private:
@@ -181,6 +195,207 @@ namespace Module::ProTracker3
     };
   }  // namespace TS
 
+  namespace Presentation
+  {
+    constexpr uint_t TEMPO_COMMAND = 11;
+
+    using Delimiter = Module::Presentation::Delimiter;
+    using Layout = Module::Presentation::Layout<'.'>;
+
+    struct RowPrefix
+    {
+      Layout::Hex<4> Envelope;
+      Delimiter Separator;
+      Layout::Hex<2> Noise;
+    };
+
+    struct Command
+    {
+      Layout::Hex<1> Code;
+      Layout::Hex<1> Period;
+      Layout::Hex<2> Param;
+    };
+
+    struct Channel
+    {
+      Delimiter Separator;
+      Module::Presentation::NoteAndOctave Note;
+      char Space = ' ';
+      Layout::Base36 Sample;
+      Layout::Hex<1> Envelope;
+      Layout::Hex<1> Ornament;
+      Layout::Hex<1> Volume;
+      char Space2 = ' ';
+      Command Cmd;
+    };
+
+    struct Row
+    {
+      Delimiter Separator;
+      RowPrefix Prefix;
+      Channel Channels[AYM::TRACK_CHANNELS];
+    };
+
+    struct LineLayout
+    {
+      Module::Presentation::Dec<2> Number;
+      Row Body;
+    };
+
+    template<uint_t Width>
+    void SetBaseHex(Layout::Hex<Width>& field, int_t value)
+    {
+      if (value)
+      {
+        field = static_cast<uint_t>(value);
+      }
+      else
+      {
+        field.Clear();
+      }
+    }
+
+    void FillCell(const Cell& cell, Channel& txt, RowPrefix& prefix)
+    {
+      txt.Note.Set(&cell);
+      if (const auto* sample = cell.GetSample())
+      {
+        txt.Sample = *sample;
+      }
+      if (const auto* ornament = cell.GetOrnament())
+      {
+        txt.Ornament = *ornament;
+      }
+      if (const auto* volume = cell.GetVolume())
+      {
+        txt.Volume = *volume;
+      }
+      // A channel has a single visible command slot; multiple effects overwrite it in command order.
+      for (const auto& cmd : cell.GetCommands())
+      {
+        switch (cmd.Type)
+        {
+        case Vortex::ENVELOPE:
+          txt.Envelope = cmd.Param1;
+          SetBaseHex(prefix.Envelope, cmd.Param2);
+          break;
+        case Vortex::ENVELOPE_OFF:
+          txt.Envelope = 0x0f;
+          break;
+        case Vortex::NOISEBASE:
+          SetBaseHex(prefix.Noise, cmd.Param1);
+          break;
+        case Vortex::GLISS:
+          txt.Cmd.Code = cmd.Param2 < 0 ? 2 : 1;
+          txt.Cmd.Period = cmd.Param1 < 16 ? cmd.Param1 : 0;
+          txt.Cmd.Param = cmd.Param2 < 0 ? -cmd.Param2 : cmd.Param2;
+          break;
+        case Vortex::GLISS_NOTE:
+          txt.Cmd.Code = 3;
+          txt.Cmd.Period = cmd.Param1 < 16 ? cmd.Param1 : 0;
+          txt.Cmd.Param = cmd.Param2 < 0 ? -cmd.Param2 : cmd.Param2;
+          break;
+        case Vortex::SAMPLEOFFSET:
+          txt.Cmd.Code = 4;
+          txt.Cmd.Period = 0;
+          txt.Cmd.Param = cmd.Param1;
+          break;
+        case Vortex::ORNAMENTOFFSET:
+          txt.Cmd.Code = 5;
+          txt.Cmd.Period = 0;
+          txt.Cmd.Param = cmd.Param1;
+          break;
+        case Vortex::VIBRATE:
+          txt.Cmd.Code = 6;
+          txt.Cmd.Period = 0;
+          txt.Cmd.Param = cmd.Param1 * 16 + cmd.Param2;
+          break;
+        case Vortex::SLIDEENV:
+          txt.Cmd.Code = cmd.Param2 < 0 ? 10 : 9;
+          txt.Cmd.Period = cmd.Param1 < 16 ? cmd.Param1 : 0;
+          txt.Cmd.Param = cmd.Param2 < 0 ? -cmd.Param2 : cmd.Param2;
+          break;
+        case Module::TEMPO_COMMAND:
+          txt.Cmd.Code = TEMPO_COMMAND;
+          txt.Cmd.Period = 0;
+          txt.Cmd.Param = cmd.Param1;
+          break;
+        default:
+          txt.Cmd.Code = cmd.Type;
+          txt.Cmd.Period = cmd.Param1 < 16 ? cmd.Param1 : 0;
+          txt.Cmd.Param = cmd.Param2;
+          break;
+        }
+      }
+    }
+
+    void FillLine(const Line& line, Row& row)
+    {
+      for (uint_t channel = 0; channel != AYM::TRACK_CHANNELS; ++channel)
+      {
+        if (const auto* cell = line.GetChannel(channel))
+        {
+          FillCell(*cell, row.Channels[channel], row.Prefix);
+        }
+      }
+    }
+
+    class TrackTextPresentation : public Module::TrackPresentation
+    {
+    public:
+      explicit TrackTextPresentation(ModuleData::Ptr data)
+        : Data(std::move(data))
+      {}
+
+      String GetPattern(uint_t index) const override
+      {
+        const auto& patterns = Data->GetPatterns();
+        if (index >= patterns.GetSize())
+        {
+          return {};
+        }
+        const auto* pattern = patterns.Get(index);
+        if (!pattern || !pattern->GetSize())
+        {
+          return {};
+        }
+        const auto turboBase = Data->TurboPatternsOffset;
+        const auto mirroredIndex = turboBase && index < *turboBase ? std::optional<uint_t>(*turboBase - 1 - index)
+                                                                   : std::nullopt;
+        const auto* mirrored = mirroredIndex ? patterns.Get(*mirroredIndex) : nullptr;
+        const auto lines = pattern->GetSize();
+        String result;
+        result.reserve(lines * (sizeof(LineLayout) + (turboBase ? sizeof(Row) : 0) + 1));
+        for (uint_t row = 0; row != lines; ++row)
+        {
+          auto& dst = Module::Presentation::AppendLine<LineLayout>(result);
+          dst.Number = row;
+          if (const auto* line = pattern->GetLine(row))
+          {
+            FillLine(*line, dst.Body);
+          }
+          if (turboBase)
+          {
+            auto& mirroredDst = Module::Presentation::AppendTo<Row>(result);
+            if (const auto* mirroredLine = mirrored ? mirrored->GetLine(row) : nullptr)
+            {
+              FillLine(*mirroredLine, mirroredDst);
+            }
+          }
+        }
+        return result;
+      }
+
+    private:
+      const ModuleData::Ptr Data;
+    };
+
+    std::unique_ptr<const TrackPresentation> CreatePresentation(ModuleData::Ptr data)
+    {
+      return std::make_unique<TrackTextPresentation>(std::move(data));
+    }
+  }  // namespace Presentation
+
   class Factory : public Module::Factory
   {
   public:
@@ -201,8 +416,10 @@ namespace Module::ProTracker3
           // TurboSound modules
           props.SetChipsCount(Devices::TurboSound::CHIPS);
           props.SetComment(TURBOSOUND_COMMENT);
-          auto chiptune = MakePtr<TS::Chiptune>(std::move(modData));
-          return {TurboSound::CreateHolder(std::move(chiptune), std::move(properties)), std::move(container)};
+          auto chiptune = MakePtr<TS::Chiptune>(modData);
+          auto presentation = Presentation::CreatePresentation(std::move(modData));
+          return {TurboSound::CreateHolder(std::move(chiptune), std::move(properties), std::move(presentation)),
+                  std::move(container)};
         }
         else
         {
