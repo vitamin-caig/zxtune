@@ -11,6 +11,7 @@
 #include "module/players/external/openmpt.h"
 
 #include "formats/chiptune/common/container.h"
+#include "module/players/generic_presentation.h"
 #include "module/players/properties_helper.h"
 
 #include "binary/container_base.h"
@@ -22,6 +23,7 @@
 #include "math/numeric.h"
 #include "module/holder.h"
 #include "module/renderer.h"
+#include "module/track_presentation.h"
 #include "parameters/identifiers_set.h"
 #include "parameters/tracking_helper.h"
 #include "sound/render_params.h"
@@ -462,6 +464,50 @@ namespace Module::MPT
     bool Finished = false;
   };
 
+  namespace Presentation
+  {
+    using Delimiter = Module::Presentation::Delimiter;
+    using Layout = Module::Presentation::Layout<'.'>;
+
+    constexpr std::size_t PATTERN_CELL_WIDTH = 13;  // "NNN IIvVV EFF"
+
+    struct Channel
+    {
+      Delimiter Separator;
+      Layout::Text<PATTERN_CELL_WIDTH> Value;
+    };
+
+    struct Line
+    {
+      Module::Presentation::Layout<'0'>::Hex<2> Index;
+    };
+  }  // namespace Presentation
+
+  String MakePattern(const openmpt::module_ext& track, uint_t index)
+  {
+    const auto pattern = static_cast<std::int32_t>(index);
+    const auto lines = track.get_pattern_num_rows(pattern);
+    if (lines <= 0)
+    {
+      return {};
+    }
+    const auto channels = track.get_num_channels();
+    String result;
+    result.reserve(static_cast<std::size_t>(lines)
+                   * (1 + sizeof(Presentation::Line) + std::size_t(channels) * sizeof(Presentation::Channel)));
+    for (std::int32_t line = 0; line != lines; ++line)
+    {
+      auto& dst = Module::Presentation::AppendLine<Presentation::Line>(result);
+      dst.Index = static_cast<uint_t>(line);
+      for (std::int32_t channel = 0; channel != channels; ++channel)
+      {
+        auto& cell = Module::Presentation::AppendTo<Presentation::Channel>(result);
+        cell.Value = track.format_pattern_row_channel(pattern, line, channel, Presentation::PATTERN_CELL_WIDTH, true);
+      }
+    }
+    return result;
+  }
+
   using Controls = std::map<std::string, std::string>;
 
   ModulePtr MakeModule(Binary::View data)
@@ -494,7 +540,9 @@ namespace Module::MPT
     return module;
   }
 
-  class Holder : public Module::Holder
+  class Holder
+    : public Module::Holder
+    , public TrackPresentation
   {
   public:
     using Ptr = Module::Holder::Ptr;
@@ -521,6 +569,11 @@ namespace Module::MPT
     Renderer::Ptr CreateRenderer(uint_t samplerate, Parameters::Accessor::Ptr params) const override
     {
       return MakePtr<Renderer>(MakePlaybackModule(*Data, SubsongIndex, samplerate), samplerate, std::move(params));
+    }
+
+    String GetPattern(uint_t index) const override
+    {
+      return MakePattern(*Track, index);
     }
 
   private:
