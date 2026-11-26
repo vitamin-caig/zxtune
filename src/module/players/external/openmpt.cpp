@@ -42,6 +42,8 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <mutex>
+#include <shared_mutex>
 #include <utility>
 #include <vector>
 
@@ -263,6 +265,7 @@ namespace Module::MPT
 
     Module::State GetState() const override
     {
+      const std::shared_lock lock(Mutex);
       return State.Get();
     }
 
@@ -273,6 +276,7 @@ namespace Module::MPT
       static_assert(Sound::Sample::MID == 0, "Incompatible sound sample type");
       static_assert(sizeof(Sound::Sample) == 4, "Incompatible sound sample size");
 
+      const std::unique_lock lock(Mutex);
       if (Finished)
       {
         return {};
@@ -380,12 +384,14 @@ namespace Module::MPT
 
     void Reset() override
     {
+      const std::unique_lock lock(Mutex);
       Params.Reset();
       Seek({});
     }
 
     void SetPosition(Time::AtMillisecond request) override
     {
+      const std::unique_lock lock(Mutex);
       Seek(request);
     }
 
@@ -449,6 +455,7 @@ namespace Module::MPT
     TrackState State;
     OpenMptParameters Params;
     const uint_t SoundFreq;
+    mutable std::shared_mutex Mutex;
     uint64_t MuteMask = 0;
     LoopParameters Loop;
     Sound::Chunk Pending;
