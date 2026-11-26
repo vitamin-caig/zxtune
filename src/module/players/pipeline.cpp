@@ -55,7 +55,8 @@ namespace Module
 
     Sound::Gain::Type GetFadeout(Sound::Gain::Type vol, Time::Instant<TimeUnit> pos) const
     {
-      return FadeOut && Duration.Get() < FadeOut.Get() + pos.Get() ? vol * (Duration.Get() - pos.Get()) / FadeOut.Get()
+      const auto actualPos = std::min(pos.Get(), Duration.Get());
+      return FadeOut && Duration.Get() < FadeOut.Get() + actualPos ? vol * (Duration.Get() - actualPos) / FadeOut.Get()
                                                                    : vol;
     }
 
@@ -121,6 +122,7 @@ namespace Module
     PipelinedRenderer(const Holder& holder, uint_t samplerate, Parameters::Accessor::Ptr params)
       : Delegate(holder.CreateRenderer(samplerate, params))
       , Params(std::move(params))
+      , Samplerate(samplerate)
       , Fading(FadeInfo::Create(holder.GetModuleInformation().Duration, *Params))
       , Gainer(Sound::CreateGainer())
       , Silence(SilenceDetector::Create(samplerate, *Params))
@@ -137,15 +139,22 @@ namespace Module
       const auto& state = Delegate->GetState();
       if (!Loop(state.LoopCount))
       {
+        Stopped = true;
         return {};
       }
+      if (Stopped)
+      {
+        return {};
+      }
+      const auto loopIndex = state.LoopCount;
       const auto posBefore = state.At;
       auto data = Delegate->Render();
       if (Silence.Detected(data))
       {
         return {};
       }
-      Gainer->SetGain(CalculateGain(posBefore));
+      const auto posAfter = posBefore + Time::Milliseconds::FromRatio(data.size(), Samplerate);
+      Gainer->SetGain(CalculateGain(posBefore, posAfter, loopIndex));
       return Gainer->Apply(std::move(data));
     }
 
@@ -154,12 +163,14 @@ namespace Module
       Delegate->Reset();
       Params.Reset();
       Silence.Reset();
+      Stopped = false;
     }
 
     void SetPosition(Time::AtMillisecond position) override
     {
       Silence.Reset();
       Delegate->SetPosition(position);
+      Stopped = false;
     }
 
   private:
@@ -175,33 +186,30 @@ namespace Module
       }
     }
 
-    Sound::Gain::Type CalculateGain(Time::AtMillisecond posBefore)
+    Sound::Gain::Type CalculateGain(Time::AtMillisecond posBefore, Time::AtMillisecond posAfter, uint_t loopIndex)
     {
       if (!Fading.IsValid())
       {
         return Preamp;
       }
-      // Invariants:
-      // if doneLoops == 0 then always posAfter > posBefore
-      const auto& state = Delegate->GetState();
-      const auto posAfter = state.At;
-      const auto doneLoops = state.LoopCount;
-      const auto lastIteration = !Loop(doneLoops + 1);
+      const auto lastIteration = !Loop(loopIndex + 1);
 
       // If looped, do not allow fadein
       // to avoid absolute silence
-      const auto part1 = doneLoops ? Preamp : Fading.GetFadein(Preamp, posAfter);
-      return lastIteration ? Fading.GetFadeout(part1, std::min(posBefore, posAfter)) : part1;
+      const auto part1 = loopIndex ? Preamp : Fading.GetFadein(Preamp, posAfter);
+      return lastIteration ? Fading.GetFadeout(part1, posBefore) : part1;
     }
 
   private:
     const Renderer::Ptr Delegate;
     Parameters::TrackingHelper<Parameters::Accessor> Params;
+    const uint_t Samplerate;
     const FadeInfo Fading;
     const Sound::Gainer::Ptr Gainer;
     SilenceDetector Silence;
     Sound::Gain::Type Preamp;
     LoopParameters Loop;
+    bool Stopped = false;
   };
 
   Renderer::Ptr CreatePipelinedRenderer(const Holder& holder, Parameters::Accessor::Ptr globalParams)

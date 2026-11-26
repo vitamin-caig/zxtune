@@ -9,13 +9,11 @@
  **/
 
 #include "core/plugins/player_plugins_registrator.h"
-#include "core/plugins/players/plugin.h"
-#include "formats/chiptune/common/decoder.h"
+#include "core/plugins/players/multitrack_plugin.h"
 #include "module/players/external/openmpt.h"
 
 #include "core/plugin_attrs.h"
 
-#include "make_ptr.h"
 #include "string_view.h"
 
 namespace ZXTune::MPT
@@ -770,19 +768,20 @@ namespace ZXTune::MPT
     },
   };
   // clang-format on
-}
+
+}  // namespace ZXTune::MPT
 
 namespace ZXTune
 {
-  void RegisterMPTPlugins(PlayerPluginsRegistrator& registrator)
+  void RegisterMPTPlugins(PlayerPluginsRegistrator& players)
   {
     const uint_t CAPS = Capabilities::Module::Type::TRACK | Capabilities::Module::Device::DAC;
     for (const auto& desc : MPT::PLUGINS)
     {
-      auto decoder = Formats::Chiptune::CreateFormatDecoder(desc.Format, desc.Description);
-      auto factory = Module::MPT::CreateFactory(desc.Id);
-      auto plugin = CreatePlayerPlugin(desc.Id, CAPS, std::move(decoder), std::move(factory));
-      registrator.RegisterPlugin(std::move(plugin));
+      auto decoder = Formats::Multitrack::CreateMPTDecoder(desc.Format, desc.Description);
+      auto factory = Module::MPT::CreateMultitrackFactory(desc.Id);
+      auto plugin = CreateMultitrackPlugin(desc.Id, CAPS, std::move(decoder), std::move(factory));
+      players.RegisterPlugin(std::move(plugin));
     }
   }
 }  // namespace ZXTune

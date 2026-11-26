@@ -40,6 +40,7 @@ namespace CoreMultitrackTest
 
   constexpr auto SINGLE_TRACK = "Love_Is_a_Shield.sid"sv;
   constexpr auto MULTI_TRACK = "RoboCop_3.sid"sv;
+  constexpr auto MPT_TRACK = "../../../../3rdparty/openmpt/test/test.mod"sv;
   constexpr auto SINGLE_TRACK_TITLE = "Love Is a Shield"sv;
   constexpr auto MULTI_TRACK_TITLE = "RoboCop 3"sv;
   constexpr uint_t MULTI_TRACKS_COUNT = 20;
@@ -50,13 +51,12 @@ namespace CoreMultitrackTest
     return String("../../../../samples/chiptunes/MOS6581/sid/") + String(name);
   }
 
-  Binary::Container::Ptr ReadFile(StringView name)
+  Binary::Container::Ptr ReadPath(StringView path)
   {
-    const auto path = SamplePath(name);
-    std::ifstream stream(path, std::ios::binary);
+    std::ifstream stream(std::string(path), std::ios::binary);
     if (!stream)
     {
-      throw std::runtime_error("Failed to open " + path);
+      throw std::runtime_error("Failed to open " + std::string(path));
     }
     stream.seekg(0, std::ios::end);
     const std::size_t size = stream.tellg();
@@ -68,9 +68,14 @@ namespace CoreMultitrackTest
     }
     if (!stream)
     {
-      throw std::runtime_error("Failed to read " + path);
+      throw std::runtime_error("Failed to read " + std::string(path));
     }
     return data.CaptureResult();
+  }
+
+  Binary::Container::Ptr ReadFile(StringView name)
+  {
+    return ReadPath(SamplePath(name));
   }
 
   Binary::Container::Ptr AddPrefix(const Binary::Container::Ptr& data, std::size_t prefixSize)
@@ -196,6 +201,19 @@ namespace CoreMultitrackTest
     Check(holder->GetModuleInformation().Duration == modules[1].Duration, "Opened wrong track");
   }
 
+  void TestOpenMpt(const Service& service)
+  {
+    std::cout << "Testing OpenMPT multitrack plugin" << std::endl;
+    const auto data = ReadPath(MPT_TRACK);
+    const auto modules = Detect(service, data);
+    Check(modules.size() == 2, "Unexpected detected modules count");
+    CheckTrackPaths(modules, {});
+    const auto first = CheckOpen(service, data, "#1", modules[0].Title);
+    const auto second = CheckOpen(service, data, "#2", modules[1].Title);
+    Check(first->GetModuleInformation().Duration == modules[0].Duration, "Opened wrong first subsong");
+    Check(second->GetModuleInformation().Duration == modules[1].Duration, "Opened wrong second subsong");
+  }
+
   void TestPrefixedSingleTrack(const Service& service)
   {
     std::cout << "Testing prefixed single track is not auto-detected" << std::endl;
@@ -233,6 +251,7 @@ int main()
     const auto service = Service::Create(params);
     TestSingleTrack(*service);
     TestMultipleTracks(*service);
+    TestOpenMpt(*service);
     TestPrefixedSingleTrack(*service);
     TestPrefixedMultipleTracks(*service);
     TestOpenFailures(*service);

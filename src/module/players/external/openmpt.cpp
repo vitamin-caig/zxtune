@@ -10,16 +10,21 @@
 
 #include "module/players/external/openmpt.h"
 
+#include "formats/chiptune/common/container.h"
 #include "module/players/properties_helper.h"
 
+#include "binary/container_base.h"
+#include "binary/format_factories.h"
 #include "core/parameters.h"
 #include "debug/log.h"
 #include "formats/chiptune/container.h"
+#include "formats/multitrack/container.h"
 #include "math/numeric.h"
 #include "module/holder.h"
 #include "module/renderer.h"
 #include "parameters/identifiers_set.h"
 #include "parameters/tracking_helper.h"
+#include "sound/render_params.h"
 #include "strings/format.h"
 #include "strings/sanitize.h"
 #include "strings/split.h"
@@ -32,8 +37,13 @@
 
 #include "3rdparty/openmpt/libopenmpt/libopenmpt_ext.hpp"
 
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <map>
 #include <memory>
 #include <utility>
+#include <vector>
 
 namespace Module::MPT
 {
@@ -46,101 +56,61 @@ namespace Module::MPT
     return Time::Milliseconds{static_cast<uint_t>(seconds * Time::Milliseconds::PER_SECOND)};
   }
 
-  // TODO: implement proper loop-related calculations after https://bugs.openmpt.org/view.php?id=1675 fix
-  Information MakeInformation(const openmpt::module_ext& mod)
+  struct LoopInfo
   {
-    TrackLayout track = {.ChannelsCount = static_cast<uint_t>(mod.get_num_channels()),
-                         .PositionsCount = static_cast<uint_t>(mod.get_num_orders()),
-                         .LoopPosition = 0 /*TODO*/};
-    const auto duration = ToDuration(mod.get_duration_seconds());
-    return {.Duration = duration, .LoopDuration = duration /*TODO*/, .Track = std::move(track)};
-  }
+    double Duration = 0.0;
+    double Start = 0.0;
+    std::int32_t Position = 0;
+    std::int32_t Row = 0;
+    bool HasEndBoundary = false;
+  };
 
-  std::vector<double> GetPositionPoints(openmpt::module& track)
+  LoopInfo GetLoopInfo(const openmpt::module_ext& mod)
   {
-    const auto positions = track.get_num_orders();
-    std::vector<double> result(positions);
-    for (std::int32_t pos = 0; pos < positions; ++pos)
+    LoopInfo result;
+    result.Duration = mod.get_duration_seconds();
+    const auto startOrder = std::max<std::int32_t>(mod.get_current_order(), 0);
+    const auto startRow = std::max<std::int32_t>(mod.get_current_row(), 0);
+    result.Position = startOrder;
+    result.Row = startRow;
+
+    const auto subsong = mod.get_selected_subsong();
+    if (subsong >= 0)
     {
-      result[pos] = track.set_position_order_row(pos, 0);
-      Dbg("pos[{}] = {:.2f}s", pos, result[pos]);
+      const auto restartOrder = mod.get_restart_order(subsong);
+      const auto restartRow = mod.get_restart_row(subsong);
+      if (restartOrder >= startOrder && restartRow >= 0)
+      {
+        const auto startTime = startOrder || startRow ? mod.get_time_at_position(startOrder, startRow) : 0.0;
+        const auto restartTime = mod.get_time_at_position(restartOrder, restartRow);
+        if (startTime >= 0.0 && restartTime >= startTime)
+        {
+          if (restartTime < startTime + result.Duration)
+          {
+            result.Position = restartOrder;
+            result.Row = restartRow;
+            result.Start = restartTime - startTime;
+          }
+          else
+          {
+            // Restart metadata points to the next subsong
+            result.HasEndBoundary = true;
+          }
+        }
+      }
     }
-    track.set_position_order_row(0, 0);
     return result;
   }
 
-  class TrackState
+  Information MakeInformation(const openmpt::module_ext& mod, const LoopInfo& loop)
   {
-  public:
-    explicit TrackState(openmpt::module_ext& track)
-      : Track(track)
-      , TotalDuration(Track.get_duration_seconds())
-      , Positions(GetPositionPoints(track))
-    {
-      Reset();
-    }
-
-    Time::AtMillisecond At() const
-    {
-      return Time::AtMillisecond() + ToDuration(std::min(TotalDuration, Current.Time - AllLoopsDuration));
-    }
-
-    Time::Milliseconds Total() const
-    {
-      return ToDuration(Current.Time);
-    }
-
-    Module::State Get() const
-    {
-      return {.At = At(),
-              .LoopCount = LoopsDone,
-              .Track = {{.Position = Current.Position,
-                         .Pattern = static_cast<uint_t>(Track.get_current_pattern()),
-                         .Line = static_cast<uint_t>(Track.get_current_row()),
-                         .Tempo = static_cast<uint_t>(Track.get_current_tempo()),
-                         .Channels = static_cast<uint_t>(Track.get_current_playing_channels())}}};
-    }
-
-    void Update()
-    {
-      Current.Position = static_cast<uint_t>(Track.get_current_order());
-      Current.Time = Track.get_position_seconds();
-      if (Current.Time - AllLoopsDuration > TotalDuration)
-      {
-        ++LoopsDone;
-        AllLoopsDuration = Current.Time - Positions[Current.Position];
-        Dbg("Detected loop to {} at {:.2f}s, {} total loops done ({:.2f}s)", Current.Position,
-            Positions[Current.Position], LoopsDone, AllLoopsDuration);
-      }
-    }
-
-    void ForcedLoop()
-    {
-      ++LoopsDone;
-      Dbg("Forced loop, {} total", LoopsDone);
-    }
-
-    void Reset()
-    {
-      LoopsDone = 0;
-      AllLoopsDuration = 0.0;
-      Update();
-    }
-
-  private:
-    const openmpt::module_ext& Track;
-    const double TotalDuration;
-    const std::vector<double> Positions;
-    uint_t LoopsDone = 0;
-    double AllLoopsDuration = 0.0;
-
-    struct PositionIndex
-    {
-      uint_t Position = 0;
-      double Time;
-    };
-    PositionIndex Current = {};
-  };
+    TrackLayout track = {.ChannelsCount = static_cast<uint_t>(mod.get_num_channels()),
+                         .PositionsCount = static_cast<uint_t>(mod.get_num_orders()),
+                         .LoopPosition = static_cast<uint_t>(loop.Position)};
+    return {.Duration = ToDuration(loop.Duration),
+            .LoopDuration = ToDuration(loop.Duration > loop.Start ? loop.Duration - loop.Start : 0.0),
+            .Track = std::move(track)};
+  }
 
   class OpenMptParameters
   {
@@ -168,6 +138,11 @@ namespace Module::MPT
       return Params.Get<DAC::Interpolation>() ? 8 : 3;
     }
 
+    Module::LoopParameters GetLoopParameters() const
+    {
+      return Sound::GetLoopParameters(*Params);
+    }
+
     auto ChannelsMask() const
     {
       return Params.Get<Parameters::ZXTune::Core::ChannelsMask>();
@@ -175,6 +150,102 @@ namespace Module::MPT
 
   private:
     Parameters::TrackingHelper<Parameters::Accessor> Params;
+  };
+
+  class TrackState
+  {
+  public:
+    explicit TrackState(openmpt::module_ext& track)
+      : Track(track)
+      , Loop(GetLoopInfo(track))
+    {
+      Reset();
+    }
+
+    Time::AtMillisecond At() const
+    {
+      return Time::AtMillisecond() + ToDuration(std::min(Loop.Duration, Current.Time));
+    }
+
+    Module::State Get() const
+    {
+      return {.At = At(),
+              .LoopCount = LoopsDone,
+              .Track = {{.Position = Current.Position,
+                         .Pattern = static_cast<uint_t>(Track.get_current_pattern()),
+                         .Line = static_cast<uint_t>(Track.get_current_row()),
+                         .Tempo = static_cast<uint_t>(Track.get_current_tempo()),
+                         .Channels = static_cast<uint_t>(Track.get_current_playing_channels())}}};
+    }
+
+    void Update()
+    {
+      Current.Position = static_cast<uint_t>(Track.get_current_order());
+      Current.Time = Track.get_position_seconds() - TimeOffset;
+    }
+
+    bool HasPosition() const
+    {
+      return Current.Time > 0.0;
+    }
+
+    double Duration() const
+    {
+      return Loop.Duration;
+    }
+
+    uint_t GetLoopCount() const
+    {
+      return LoopsDone;
+    }
+
+    double GetLoopStart() const
+    {
+      return Loop.Start;
+    }
+
+    bool HasEndBoundary() const
+    {
+      return Loop.HasEndBoundary;
+    }
+
+    double GetCurrentTime() const
+    {
+      return Current.Time;
+    }
+
+    void Reset()
+    {
+      TimeOffset = 0.0;
+      LoopsDone = 0;
+      Update();
+    }
+
+    void RewindToLoop()
+    {
+      Track.set_position_order_row(Loop.Position, Loop.Row);
+      TimeOffset = Track.get_position_seconds() - Loop.Start;
+    }
+
+    void ForcedLoop()
+    {
+      ++LoopsDone;
+      Update();
+      Dbg("Forced loop, {} total", LoopsDone);
+    }
+
+  private:
+    openmpt::module_ext& Track;
+    const LoopInfo Loop;
+    double TimeOffset = 0.0;
+    uint_t LoopsDone = 0;
+
+    struct PositionIndex
+    {
+      uint_t Position = 0;
+      double Time;
+    };
+    PositionIndex Current = {};
   };
 
   class Renderer : public Module::Renderer
@@ -186,7 +257,9 @@ namespace Module::MPT
       , State(*Track)
       , Params(std::move(params))
       , SoundFreq(samplerate)
-    {}
+    {
+      SetPosition({});
+    }
 
     Module::State GetState() const override
     {
@@ -200,52 +273,159 @@ namespace Module::MPT
       static_assert(Sound::Sample::MID == 0, "Incompatible sound sample type");
       static_assert(sizeof(Sound::Sample) == 4, "Incompatible sound sample size");
 
-      ApplyParameters();
-      const auto samples = SoundFreq / 10;  // TODO
-      Sound::Chunk chunk(samples);
-      for (;;)
+      if (Finished)
       {
-        State.Update();
-        if (const auto done = Track->read_interleaved_stereo(SoundFreq, samples, safe_ptr_cast<int16_t*>(chunk.data())))
+        return {};
+      }
+      ApplyParameters();
+      if (State.GetLoopCount() && !Loop(State.GetLoopCount()))
+      {
+        Pending.clear();
+        Finished = true;
+        return {};
+      }
+      const auto samples = SoundFreq / 10;  // TODO
+      // Rely on native song end unless metadata says the subsong ends elsewhere
+      const auto totalFrames = State.HasEndBoundary()
+                                   ? static_cast<uint64_t>(std::llround(State.Duration() * SoundFreq))
+                                   : std::numeric_limits<uint64_t>::max();
+      Sound::Chunk chunk(samples);
+      std::size_t restarts = 0;
+      const auto handleBoundary = [this] {
+        Pending.clear();
+        if (Loop(State.GetLoopCount() + 1))
         {
-          chunk.resize(done);
-          return chunk;
-        }
-        else if (State.Total())
-        {
-          // see XM.cheapchoon%20II%20%20%203-30.gz @ AMP
-          Track->set_position_seconds(0);
+          Rewind();
           State.ForcedLoop();
         }
         else
         {
-          break;
+          Finished = true;
+          State.ForcedLoop();
         }
+      };
+      for (;;)
+      {
+        State.Update();
+        const auto pendingSize = Pending.size();
+        const auto currentFrames = static_cast<uint64_t>(std::llround(State.GetCurrentTime() * SoundFreq));
+        if (currentFrames >= totalFrames)
+        {
+          if (pendingSize)
+          {
+            chunk.resize(pendingSize);
+            std::copy(Pending.begin(), Pending.end(), chunk.begin());
+            handleBoundary();
+            return chunk;
+          }
+          if (!State.HasPosition() || restarts)
+          {
+            Pending.clear();
+            Finished = restarts != 0;
+            return {};
+          }
+          ++restarts;
+          if (!Loop(State.GetLoopCount() + 1))
+          {
+            Pending.clear();
+            Finished = true;
+            State.ForcedLoop();
+            return {};
+          }
+          Rewind();
+          State.ForcedLoop();
+          continue;
+        }
+        const auto remaining = totalFrames - currentFrames;
+        const auto toRead = static_cast<uint_t>(std::min<uint64_t>(samples - pendingSize, remaining));
+        if (!toRead)
+        {
+          chunk.resize(pendingSize);
+          std::copy(Pending.begin(), Pending.end(), chunk.begin());
+          handleBoundary();
+          return chunk;
+        }
+        std::copy(Pending.begin(), Pending.end(), chunk.begin());
+        Pending.clear();
+        const auto done =
+            Track->read_interleaved_stereo(SoundFreq, toRead, safe_ptr_cast<int16_t*>(chunk.data() + pendingSize));
+        State.Update();
+        chunk.resize(pendingSize + done);
+        if (done < toRead)
+        {
+          handleBoundary();
+          if (!Finished && chunk.empty())
+          {
+            chunk.resize(samples);
+            continue;
+          }
+          return chunk;
+        }
+        const auto framesAfter = static_cast<uint64_t>(std::llround(State.GetCurrentTime() * SoundFreq));
+        if (toRead < samples - pendingSize || framesAfter >= totalFrames)
+        {
+          handleBoundary();
+          return chunk;
+        }
+        Sound::Chunk probe(1);
+        if (!Track->read_interleaved_stereo(SoundFreq, 1, safe_ptr_cast<int16_t*>(probe.data())))
+        {
+          handleBoundary();
+          return chunk;
+        }
+        Pending = std::move(probe);
+        return chunk;
       }
-      return {};
     }
 
     void Reset() override
     {
       Params.Reset();
-      SetPosition({});
+      Seek({});
     }
 
     void SetPosition(Time::AtMillisecond request) override
     {
-      Track->set_position_seconds(double(request.Get()) / request.PER_SECOND);
-      State.Reset();
+      Seek(request);
     }
 
   private:
+    void Rewind()
+    {
+      // Order/row seeking lands exactly on the restart row, but resets channel state
+      // so echo/reverb tails are cut at loop boundaries
+      State.RewindToLoop();
+      // libopenmpt latches the song-end flag until a read observes it; discard
+      // at most one frame and restore the exact restart position
+      std::int16_t dummy[2] = {};
+      Track->read_interleaved_stereo(SoundFreq, 1, dummy);
+      State.RewindToLoop();
+    }
+
+    void Seek(Time::AtMillisecond request)
+    {
+      Pending.clear();
+      Finished = false;
+      ApplyParameters();
+      const auto pos = std::min(double(request.Get()) / request.PER_SECOND, State.Duration());
+      Track->set_position_seconds(pos);
+      State.Reset();
+      if (!(pos < State.Duration()) && Loop(1))
+      {
+        Rewind();
+        State.ForcedLoop();
+      }
+    }
+
     void ApplyParameters()
     {
-      if (Params.IsChanged())
+      if (!Params.IsChanged())
       {
-        Track->set_render_param(openmpt::module::render_param::RENDER_INTERPOLATIONFILTER_LENGTH,
-                                Params.Interpolation());
-        ApplyMuting(Params.ChannelsMask());
+        return;
       }
+      Loop = Params.GetLoopParameters();
+      Track->set_render_param(openmpt::module::render_param::RENDER_INTERPOLATIONFILTER_LENGTH, Params.Interpolation());
+      ApplyMuting(Params.ChannelsMask());
     }
 
     void ApplyMuting(uint64_t newMask)
@@ -270,19 +450,60 @@ namespace Module::MPT
     OpenMptParameters Params;
     const uint_t SoundFreq;
     uint64_t MuteMask = 0;
+    LoopParameters Loop;
+    Sound::Chunk Pending;
+    bool Finished = false;
   };
+
+  using Controls = std::map<std::string, std::string>;
+
+  ModulePtr MakeModule(Binary::View data)
+  {
+    Controls controls;
+    controls.emplace("play.at_end", "continue");
+    // TODO: specify type filter
+    return std::make_shared<openmpt::module_ext>(data.Start(), data.Size(), nullptr, controls);
+  }
+
+  ModulePtr MakeModule(Binary::View data, uint_t subsong)
+  {
+    auto module = MakeModule(data);
+    module->select_subsong(subsong);
+    module->set_repeat_count(0);
+    return module;
+  }
+
+  ModulePtr MakePlaybackModule(Binary::View data, uint_t subsong, uint_t samplerate)
+  {
+    Controls controls;
+    controls.emplace("play.at_end", "continue");
+    // Defer subsong discovery until the playback rate is applied
+    controls.emplace("load.skip_subsongs_init", "1");
+    auto module = std::make_shared<openmpt::module_ext>(data.Start(), data.Size(), nullptr, controls);
+    std::int16_t dummy[2] = {};
+    module->read_interleaved_stereo(samplerate, 0, dummy);
+    module->select_subsong(subsong);
+    module->set_repeat_count(0);
+    return module;
+  }
 
   class Holder : public Module::Holder
   {
   public:
-    Holder(ModulePtr track, Parameters::Accessor::Ptr props)
+    using Ptr = Module::Holder::Ptr;
+
+    Holder(std::shared_ptr<const openmpt::module_ext> track, Binary::Container::Ptr data, uint_t subsong,
+           Parameters::Accessor::Ptr props)
       : Track(std::move(track))
+      , Loop(GetLoopInfo(*Track))
+      , Data(std::move(data))
+      , SubsongIndex(subsong)
       , Properties(std::move(props))
     {}
 
     Information GetModuleInformation() const override
     {
-      return MakeInformation(*Track);
+      return MakeInformation(*Track, Loop);
     }
 
     Parameters::Accessor::Ptr GetModuleProperties() const override
@@ -292,18 +513,28 @@ namespace Module::MPT
 
     Renderer::Ptr CreateRenderer(uint_t samplerate, Parameters::Accessor::Ptr params) const override
     {
-      Require(!!Track);  // TODO
-      return MakePtr<Renderer>(Track, samplerate, std::move(params));
+      return MakePtr<Renderer>(MakePlaybackModule(*Data, SubsongIndex, samplerate), samplerate, std::move(params));
     }
 
   private:
-    ModulePtr Track;
+    const std::shared_ptr<const openmpt::module_ext> Track;
+    const LoopInfo Loop;
+    const Binary::Container::Ptr Data;
+    const uint_t SubsongIndex;
     const Parameters::Accessor::Ptr Properties;
   };
 
-  void FillMetadata(StringView type, openmpt::module_ext& module, PropertiesHelper& props)
+  void FillMetadata(StringView type, uint_t subsong, openmpt::module_ext& module, PropertiesHelper& props)
   {
-    props.SetTitle(Strings::Sanitize(module.get_metadata("title")));
+    const auto names = module.get_subsong_names();
+    auto title = names.size() > 1 && static_cast<std::size_t>(subsong) < names.size()
+                     ? Strings::Sanitize(names[subsong])
+                     : String{};
+    if (title.empty())
+    {
+      title = Strings::Sanitize(module.get_metadata("title"));
+    }
+    props.SetTitle(std::move(title));
     props.SetAuthor(Strings::Sanitize(module.get_metadata("artist")));
     const auto tracker = Strings::Sanitize(module.get_metadata("tracker"));
     if (!tracker.empty())
@@ -344,41 +575,28 @@ namespace Module::MPT
   const double MIN_DURATION = 0.1;
   const double MAX_DURATION = 3600;  // 1 hour
 
-  class Factory : public ExternalParsingFactory
+  class Multitrack : public MultitrackFactory
   {
   public:
-    explicit Factory(StringView id)
+    explicit Multitrack(StringView id)
       : Id(id)
-    {
-      // In conjunction with set_repeat_count(-1) disables zero rendered samples in general
-      Controls.emplace("play.at_end", "continue");
-    }
+    {}
 
-    Module::Holder::Ptr CreateModule(const Parameters::Accessor& /*params*/,
-                                     const Formats::Chiptune::Container& container,
-                                     Parameters::Container::Ptr properties) const override
+    Holder::Ptr CreateModule(const Parameters::Accessor& /*params*/, const Formats::Multitrack::Container& data,
+                             Parameters::Container::Ptr properties) const override
     {
       try
       {
-        // TODO: specify type filter
-        auto track = std::make_shared<openmpt::module_ext>(container.Start(), container.Size(), nullptr, Controls);
-
-        // play all subsongs
-        track->select_subsong(-1);
-
-        // use external repeats control
-        track->set_repeat_count(-1);
-
+        const auto subsong = data.StartTrackIndex();
+        auto track = MakeModule(data, subsong);
         if (!track->get_num_orders() || !Math::InRange(track->get_duration_seconds(), MIN_DURATION, MAX_DURATION))
         {
           return {};
         }
-
         PropertiesHelper props(*properties);
-        FillMetadata(Id, *track, props);
+        FillMetadata(Id, subsong, *track, props);
         props.SetSupportedParameters(OpenMptParameters::ALL);
-
-        return MakePtr<Holder>(std::move(track), std::move(properties));
+        return MakePtr<Holder>(std::move(track), data.GetSubcontainer(0, data.Size()), subsong, std::move(properties));
       }
       catch (const std::exception& e)
       {
@@ -389,11 +607,103 @@ namespace Module::MPT
 
   private:
     const String Id;
-    std::map<std::string, std::string> Controls;
   };
 
-  ExternalParsingFactory::Ptr CreateFactory(StringView id)
+  MultitrackFactory::Ptr CreateMultitrackFactory(StringView id)
   {
-    return MakePtr<Factory>(id);
+    return MakePtr<Multitrack>(id);
   }
 }  // namespace Module::MPT
+
+namespace Formats::Multitrack
+{
+  namespace MPT
+  {
+    class Container : public Binary::BaseContainer<Multitrack::Container, Chiptune::Container>
+    {
+    public:
+      Container(const Binary::Container& data, uint_t totalTracks)
+        : BaseContainer(Chiptune::CreateCalculatingCrcContainer(data))
+        , TotalTracks(totalTracks)
+      {}
+
+      uint_t Checksum() const override
+      {
+        return Delegate->Checksum();
+      }
+
+      uint_t FixedChecksum() const override
+      {
+        return Delegate->FixedChecksum();
+      }
+
+      uint_t TracksCount() const override
+      {
+        return TotalTracks;
+      }
+
+      uint_t StartTrackIndex() const override
+      {
+        return 0;
+      }
+
+    private:
+      const uint_t TotalTracks;
+    };
+
+    class Decoder : public Multitrack::Decoder
+    {
+    public:
+      Decoder(StringView format, StringView description)
+        : Format(Binary::CreateMatchOnlyFormat(format))
+        , Description(description)
+      {}
+
+      StringView GetDescription() const override
+      {
+        return Description;
+      }
+
+      Binary::Format::Ptr GetFormat() const override
+      {
+        return Format;
+      }
+
+      bool Check(Binary::View rawData) const override
+      {
+        return Format->Match(rawData);
+      }
+
+      Multitrack::Container::Ptr Decode(const Binary::Container& rawData) const override
+      {
+        if (!Check(rawData))
+        {
+          return {};
+        }
+        try
+        {
+          const auto module = Module::MPT::MakeModule(rawData);
+          const auto subsongs = static_cast<uint_t>(module->get_num_subsongs());
+          if (subsongs > 0)
+          {
+            return MakePtr<Container>(rawData, subsongs);
+          }
+        }
+        catch (const std::exception& e)
+        {
+          Module::MPT::Dbg("Failed to detect OpenMPT subsongs: {}", e.what());
+        }
+        return {};
+      }
+
+    private:
+      const Binary::Format::Ptr Format;
+      const StringView Description;
+    };
+  }  // namespace MPT
+
+  Decoder::Ptr CreateMPTDecoder(StringView format, StringView description)
+  {
+    return MakePtr<MPT::Decoder>(format, description);
+  }
+}  // namespace Formats::Multitrack
