@@ -1,0 +1,46 @@
+# Playback
+
+The Playback Session: current sequence, Renderer, Transport, seek and visualization.
+
+## Language
+
+**Playback Session**:
+The service-side aggregate owning the current Iterator, Playable Item, Renderer and
+Transport.
+_Avoid_: player, playback service (when meaning the aggregate)
+
+**Playable Item**:
+A Track plus its Engine Module and playback metadata, ready to be rendered.
+_Avoid_: item, track (bare), song
+
+**Iterator**:
+A sequence of Playable Items supporting current, next and previous.
+_Avoid_: playlist (for non-playlist sequences), queue
+
+**Transport**:
+The loop pulling samples from a Renderer, exchanging buffers and writing to Audio Output.
+_Avoid_: player, sound player, engine
+
+**Playback Position**:
+The current time offset in the current Track.
+_Avoid_: position (unqualified), time, offset
+
+**Playback State**:
+Stopped, Playing or the transient Seeking state.
+_Avoid_: status, mode
+
+**Track Loop**:
+The setting that repeats the current Track according to the Engine's loop information.
+_Avoid_: looped, track mode, repeat
+
+**Navigation Mode**:
+The Ordered, Looped or Shuffle behaviour of Playlist iteration.
+_Avoid_: sequence mode, shuffle mode, repeat mode
+
+**Audio Output**:
+The sample sink writing stereophonic signed 16-bit data to the device.
+_Avoid_: target, backend, output device
+
+**Visualizer**:
+A provider of spectrum levels derived from the current Renderer.
+_Avoid_: analyzer, spectrum view
