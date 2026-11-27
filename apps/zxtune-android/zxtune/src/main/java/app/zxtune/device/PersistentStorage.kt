@@ -19,6 +19,7 @@ import app.zxtune.fs.local.Utils.isMounted
 import app.zxtune.fs.local.Utils.rootId
 import app.zxtune.preferences.Preferences
 import app.zxtune.preferences.ProviderClient
+import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,11 +28,11 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
-import java.io.File
 
 // Location uses platform-dependent uri format to store (treeUri for SAF and file scheme for legacy)
 class PersistentStorage @VisibleForTesting constructor(
-    private val ctx: Context, private val client: ProviderClient,
+    private val ctx: Context,
+    private val client: ProviderClient,
     private val dispatcher: CoroutineDispatcher,
 ) {
     interface State {
@@ -77,7 +78,8 @@ class PersistentStorage @VisibleForTesting constructor(
 
     private fun toSetupIntent(state: State) = if (true != state.location?.isDirectory) {
         ResultActivity.createPersistentStorageLocationRequestIntent(
-            ctx, state.defaultLocationHint
+            ctx,
+            state.defaultLocationHint
         )
     } else {
         null

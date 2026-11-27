@@ -44,7 +44,8 @@ internal class InternalSink(ctx: Context) : Sink {
             }
             item.module.run {
                 addParam(
-                    "type", getProperty(ModuleAttributes.TYPE, UrlsBuilder.DEFAULT_STRING_VALUE)
+                    "type",
+                    getProperty(ModuleAttributes.TYPE, UrlsBuilder.DEFAULT_STRING_VALUE)
                 )
                 addParam(
                     "container",
@@ -86,7 +87,8 @@ internal class InternalSink(ctx: Context) : Sink {
                 addParam("order", ProviderClient.SortOrder.entries.toTypedArray()[param % 100].name)
             } else {
                 addParam(
-                    "count", if (param != 0) param.toLong() else UrlsBuilder.DEFAULT_LONG_VALUE
+                    "count",
+                    if (param != 0) param.toLong() else UrlsBuilder.DEFAULT_LONG_VALUE
                 )
             }
         }.let {
@@ -115,7 +117,10 @@ internal class InternalSink(ctx: Context) : Sink {
     }
 
     override fun sendDbMetrics(
-        name: String, size: Long, tablesRows: HashMap<String, Long>, duration: Long
+        name: String,
+        size: Long,
+        tablesRows: HashMap<String, Long>,
+        duration: Long
     ) = UrlsBuilder("db/stat").apply {
         addParam("name", name)
         addParam("size", size)
@@ -135,7 +140,7 @@ internal class InternalSink(ctx: Context) : Sink {
                 is Int -> addParam(key, second.toLong())
                 is Boolean -> addParam(key, if (second) 1L else 0L)
                 is Uri -> addUri(second)
-                else -> LOG.d { "Unexpected event argument ${key}=${second}" }
+                else -> LOG.d { "Unexpected event argument $key=$second" }
             }
         }
     }.let {
@@ -147,7 +152,6 @@ internal class InternalSink(ctx: Context) : Sink {
     } catch (e: Exception) {
         LOG.w(e) { "Failed to send event" }
     }
-
 
     companion object {
         private val LOG = Logger(InternalSink::class.java.name)

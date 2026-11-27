@@ -16,7 +16,7 @@ class Path private constructor(elements: List<String>, isDir: Boolean) :
             Uri.Builder()
                 .scheme("https")
                 .authority("asma.atari.org")
-                .path("asma/${path}")
+                .path("asma/$path")
                 .build()
         )
     }
@@ -39,11 +39,10 @@ class Path private constructor(elements: List<String>, isDir: Boolean) :
         fun create() = EMPTY
 
         @JvmStatic
-        fun parse(uri: Uri) =
-            if (SCHEME == uri.scheme) {
-                uri.path?.let { EMPTY.getChild(it) as Path } ?: EMPTY
-            } else {
-                null
-            }
+        fun parse(uri: Uri) = if (SCHEME == uri.scheme) {
+            uri.path?.let { EMPTY.getChild(it) as Path } ?: EMPTY
+        } else {
+            null
+        }
     }
 }

@@ -114,10 +114,14 @@ class BrowserFragmentTest {
                     verify(errorsFlow).collect(any())
                     verify(playbackEventsFlow).collect(any())
                 }
-                //verify(model).onCleared()
+                // verify(model).onCleared()
             }.close()
             verifyNoMoreInteractions(
-                stateFlow, progressFlow, notificationsFlow, errorsFlow, playbackEventsFlow
+                stateFlow,
+                progressFlow,
+                notificationsFlow,
+                errorsFlow,
+                playbackEventsFlow
             )
         }
     }
@@ -186,9 +190,9 @@ class BrowserFragmentTest {
                 verifyBlocking(persistentState) {
                     updateCurrentPosition(0)
                 }
-                //verify(model).onClear()
+                // verify(model).onClear()
             }
-            //verifyNoMoreInteractions(modelConstruction.constructedInstance)
+            // verifyNoMoreInteractions(modelConstruction.constructedInstance)
         }
     }
 
@@ -286,9 +290,9 @@ class BrowserFragmentTest {
                     verify(model).filter = "File "
                     verify(model).filter = "Model query"
                     verify(model).search("Model query")
-                    //verify(model).onClear()
+                    // verify(model).onClear()
                 }
-                //verifyNoMoreInteractions(model)
+                // verifyNoMoreInteractions(model)
             }.close()
             flushEvents()
         }
@@ -309,22 +313,19 @@ class BrowserFragmentTest {
     @Test
     fun `selection mode`() {
     }
-    */
+     */
 
     companion object {
         // Resources identifiers cannot be const values
         private fun parentIcon() = R.drawable.ic_launcher
         private fun folderIcon() = R.drawable.ic_browser_vfs_local
 
-        private fun makeState(
-            depth: Int,
-            dirs: Int,
-            files: Int,
-        ): Model.State {
+        private fun makeState(depth: Int, dirs: Int, files: Int,): Model.State {
             val breadcrumbs = ArrayList<BreadcrumbsEntry>(depth).apply {
                 val builder = Uri.Builder().scheme("scheme")
                 for (idx in 0 until depth) {
-                    add(BreadcrumbsEntry(uri = builder.appendPath("p$idx").build(),
+                    add(BreadcrumbsEntry(
+                        uri = builder.appendPath("p$idx").build(),
                         title = "Parent $idx",
                         icon = parentIcon().takeIf { idx == 0 } // only first
                     ))
@@ -341,10 +342,14 @@ class BrowserFragmentTest {
                             title = "Dir$idx",
                             description = "Directory $idx",
                             icon = when (dirs % 3) {
-                                1 -> ListingEntry.DrawableIcon(folderIcon()) // first one
+                                // first one
+                                1 -> ListingEntry.DrawableIcon(folderIcon())
+
                                 2 -> ListingEntry.LoadableIcon("icon://uri/$idx".toUri())
+
                                 else -> null
-                            })
+                            }
+                        )
                     } else {
                         ListingEntry.makeFile(
                             uri = builder.appendEncodedPath("file$idx").build(),

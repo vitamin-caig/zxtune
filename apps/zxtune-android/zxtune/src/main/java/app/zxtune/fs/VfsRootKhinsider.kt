@@ -15,8 +15,11 @@ import app.zxtune.fs.khinsider.Scope
 import app.zxtune.fs.khinsider.TrackAndDetails
 
 class VfsRootKhinsider(
-    override val parent: VfsObject, private val context: Context, http: MultisourceHttpProvider
-) : StubObject(), VfsRoot {
+    override val parent: VfsObject,
+    private val context: Context,
+    http: MultisourceHttpProvider
+) : StubObject(),
+    VfsRoot {
     private val catalog = Catalog.create(context, http)
 
     override val uri
@@ -76,7 +79,9 @@ class VfsRootKhinsider(
             } ?: ""
     }
 
-    inner class CategoryDir(id: Identifier) : BaseObject(id), VfsDir {
+    inner class CategoryDir(id: Identifier) :
+        BaseObject(id),
+        VfsDir {
         private val category
             get() = requireNotNull(id.category)
         private val isRandom
@@ -152,7 +157,9 @@ class VfsRootKhinsider(
         }
     }
 
-    private inner class ScopeDir(id: Identifier) : BaseObject(id), VfsDir {
+    private inner class ScopeDir(id: Identifier) :
+        BaseObject(id),
+        VfsDir {
         private val scope
             get() = requireNotNull(id.scope)
 
@@ -162,7 +169,8 @@ class VfsRootKhinsider(
     }
 
     private inner class AlbumDir(id: Identifier, private var details: AlbumAndDetails?) :
-        BaseObject(id), VfsDir {
+        BaseObject(id),
+        VfsDir {
         private val album
             get() = requireNotNull(id.album)
 
@@ -205,9 +213,9 @@ class VfsRootKhinsider(
         }
     }
 
-    private inner class TrackFile(
-        id: Identifier, val details: TrackAndDetails? = null
-    ) : BaseObject(id), VfsFile {
+    private inner class TrackFile(id: Identifier, val details: TrackAndDetails? = null) :
+        BaseObject(id),
+        VfsFile {
         private val album
             get() = requireNotNull(id.album)
         private val track
@@ -232,7 +240,9 @@ class VfsRootKhinsider(
             }
     }
 
-    private inner class ImageFile(id: Identifier) : BaseObject(id), VfsFile {
+    private inner class ImageFile(id: Identifier) :
+        BaseObject(id),
+        VfsFile {
         private val location = requireNotNull(id.location)
         override val size
             get() = ""

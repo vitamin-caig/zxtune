@@ -31,7 +31,7 @@ object AlbumArt {
         }
 
         val ext = name.subSequence(delimiter + 1, name.length)
-        val extPriority = matchPriority(ext, IMAGES_EXTENSIONS);
+        val extPriority = matchPriority(ext, IMAGES_EXTENSIONS)
         if (0 == extPriority) {
             return null
         }

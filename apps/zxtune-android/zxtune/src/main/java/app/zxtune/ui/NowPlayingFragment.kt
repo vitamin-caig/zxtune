@@ -14,10 +14,14 @@ import androidx.fragment.app.Fragment
 import app.zxtune.MainActivity.PagerTabListener
 import app.zxtune.R
 
-class NowPlayingFragment : Fragment(), PagerTabListener {
+class NowPlayingFragment :
+    Fragment(),
+    PagerTabListener {
 
     override fun onCreateView(
-        inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?
     ) = container?.let {
         inflater.inflate(R.layout.now_playing, it, false)
     }

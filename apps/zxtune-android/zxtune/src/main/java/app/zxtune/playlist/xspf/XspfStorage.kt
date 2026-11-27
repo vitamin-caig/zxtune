@@ -19,7 +19,8 @@ class XspfStorage @VisibleForTesting constructor(
     private val storage: PersistentStorage.Subdirectory,
 ) {
     constructor(ctx: Context) : this(
-        ctx.contentResolver, PersistentStorage.instance.subdirectory(PLAYLISTS_DIR)
+        ctx.contentResolver,
+        PersistentStorage.instance.subdirectory(PLAYLISTS_DIR)
     )
 
     suspend fun enumeratePlaylists() = ArrayList<String>().apply {
@@ -46,7 +47,9 @@ class XspfStorage @VisibleForTesting constructor(
             "cannot create file $name"
         }
         LOG.d { "Playlist $name at ${doc.uri}" }
-        checkNotNull(resolver.openOutputStream(doc.uri)) { "cannot open output stream ${doc.uri}" }.use { stream ->
+        checkNotNull(resolver.openOutputStream(doc.uri)) {
+            "cannot open output stream ${doc.uri}"
+        }.use { stream ->
             Builder(stream).apply {
                 writePlaylistProperties(name, cursor.count)
                 while (cursor.moveToNext()) {

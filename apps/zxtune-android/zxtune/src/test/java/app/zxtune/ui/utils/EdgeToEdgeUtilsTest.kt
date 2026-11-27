@@ -65,7 +65,10 @@ class EdgeToEdgeUtilsTest {
 
     @Test
     fun padsWithDisplayCutout() {
-        assertEquals(Insets.of(15, 0, 0, 0), systemBarPadding(insetsOf(displayCutout = Insets.of(15, 0, 0, 0))))
+        assertEquals(
+            Insets.of(15, 0, 0, 0),
+            systemBarPadding(insetsOf(displayCutout = Insets.of(15, 0, 0, 0)))
+        )
     }
 
     @Test
@@ -138,7 +141,10 @@ class EdgeToEdgeUtilsTest {
         newView().run {
             padWithSystemBars()
             val applied = applyInsets(insetsOf(statusBars = Insets.of(0, 63, 0, 0)))
-            assertEquals(Insets.of(0, 63, 0, 0), applied.getInsets(WindowInsetsCompat.Type.statusBars()))
+            assertEquals(
+                Insets.of(0, 63, 0, 0),
+                applied.getInsets(WindowInsetsCompat.Type.statusBars())
+            )
         }
     }
 }

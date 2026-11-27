@@ -51,7 +51,12 @@ class ListingCursorBuilderTest {
     )
     private val file3 = TestFile(30, "Invalid cache")
     private val fileObject3 = Schema.Listing.File(
-        file3.uri, file3.name, file3.description, null, file3.size, Schema.Listing.File.Type.TRACK
+        file3.uri,
+        file3.name,
+        file3.description,
+        null,
+        file3.size,
+        Schema.Listing.File.Type.TRACK
     )
 
     private val schema = mock<SchemaSource>()
@@ -85,7 +90,8 @@ class ListingCursorBuilderTest {
             assertEquals(1, count)
             moveToFirst()
             assertEquals(
-                Schema.Status.Progress(12, 34), Schema.Object.parse(this) as Schema.Status.Progress
+                Schema.Status.Progress(12, 34),
+                Schema.Object.parse(this) as Schema.Status.Progress
             )
         }
     }

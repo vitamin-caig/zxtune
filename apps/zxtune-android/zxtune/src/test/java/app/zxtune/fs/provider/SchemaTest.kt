@@ -28,16 +28,45 @@ class SchemaTest {
     fun `test listing schema`() {
         testListingDir(URI1, NAME2, DESCRIPTION1, ICON_URI1, false)
         testListingDir(URI2, NAME1, DESCRIPTION2, null, true)
-        testListingFile(URI1, NAME2, DESCRIPTION1, null, DETAILS2, Schema.Listing.File.Type.REMOTE)
-        testListingFile(URI2, NAME1, DESCRIPTION2, null, DETAILS1, Schema.Listing.File.Type.UNKNOWN)
         testListingFile(
-            URI1, NAME2, DESCRIPTION1, ICON_URI1, DETAILS2, Schema.Listing.File.Type.TRACK
+            URI1,
+            NAME2,
+            DESCRIPTION1,
+            null,
+            DETAILS2,
+            Schema.Listing.File.Type.REMOTE
         )
         testListingFile(
-            URI2, NAME1, DESCRIPTION2, ICON_URI1, DETAILS1, Schema.Listing.File.Type.ARCHIVE
+            URI2,
+            NAME1,
+            DESCRIPTION2,
+            null,
+            DETAILS1,
+            Schema.Listing.File.Type.UNKNOWN
         )
         testListingFile(
-            URI1, NAME2, DESCRIPTION1, ICON_URI1, DETAILS2, Schema.Listing.File.Type.UNSUPPORTED
+            URI1,
+            NAME2,
+            DESCRIPTION1,
+            ICON_URI1,
+            DETAILS2,
+            Schema.Listing.File.Type.TRACK
+        )
+        testListingFile(
+            URI2,
+            NAME1,
+            DESCRIPTION2,
+            ICON_URI1,
+            DETAILS1,
+            Schema.Listing.File.Type.ARCHIVE
+        )
+        testListingFile(
+            URI1,
+            NAME2,
+            DESCRIPTION1,
+            ICON_URI1,
+            DETAILS2,
+            Schema.Listing.File.Type.UNSUPPORTED
         )
         testListingError(Exception("Some message"))
         testListingError(Exception("Topmost", Exception("Nested")))
@@ -61,7 +90,11 @@ class SchemaTest {
 }
 
 private fun testListingDir(
-    uri: Uri, name: String, description: String, icon: Uri?, hasFeed: Boolean
+    uri: Uri,
+    name: String,
+    description: String,
+    icon: Uri?,
+    hasFeed: Boolean
 ) = MatrixCursor(Schema.Listing.COLUMNS).apply {
     addRow(Schema.Listing.Dir(uri, name, description, icon, hasFeed).serialize())
 }.use { cursor ->
@@ -101,7 +134,8 @@ private fun testListingError(e: Exception) = MatrixCursor(Schema.Status.COLUMNS)
 }.use { cursor ->
     cursor.moveToFirst()
     assertEquals(
-        e.cause?.message ?: e.message, (Schema.Object.parse(cursor) as Schema.Status.Error).error
+        e.cause?.message ?: e.message,
+        (Schema.Object.parse(cursor) as Schema.Status.Error).error
     )
 }
 
@@ -127,27 +161,25 @@ private fun testListingProgress() = MatrixCursor(Schema.Status.COLUMNS).apply {
     }
 }
 
-private fun testParent(
-    uri: Uri, name: String, icon: Int?
-) = MatrixCursor(Schema.Parents.COLUMNS).apply {
-    addRow(Schema.Parents.Object(uri, name, icon).serialize())
-}.use { cursor ->
-    cursor.moveToFirst()
-    (Schema.Parents.Object.parse(cursor) as Schema.Parents.Object).let { parent ->
-        assertEquals(uri, parent.uri)
-        assertEquals(name, parent.name)
-        assertEquals(icon, parent.icon)
+private fun testParent(uri: Uri, name: String, icon: Int?) =
+    MatrixCursor(Schema.Parents.COLUMNS).apply {
+        addRow(Schema.Parents.Object(uri, name, icon).serialize())
+    }.use { cursor ->
+        cursor.moveToFirst()
+        (Schema.Parents.Object.parse(cursor) as Schema.Parents.Object).let { parent ->
+            assertEquals(uri, parent.uri)
+            assertEquals(name, parent.name)
+            assertEquals(icon, parent.icon)
+        }
     }
-}
 
-private fun testNotification(
-    message: String, action: Intent?
-) = MatrixCursor(Schema.Notifications.COLUMNS).apply {
-    addRow(Schema.Notifications.Object(message, action).serialize())
-}.use { cursor ->
-    cursor.moveToFirst()
-    (Schema.Notifications.Object.parse(cursor) as Schema.Notifications.Object).let { notification ->
-        assertEquals(message, notification.message)
-        assertTrue(action?.filterEquals(notification.action) ?: (notification.action == null))
+private fun testNotification(message: String, action: Intent?) =
+    MatrixCursor(Schema.Notifications.COLUMNS).apply {
+        addRow(Schema.Notifications.Object(message, action).serialize())
+    }.use { cursor ->
+        cursor.moveToFirst()
+        (Schema.Notifications.Object.parse(cursor) as Schema.Notifications.Object).let {
+            assertEquals(message, it.message)
+            assertTrue(action?.filterEquals(it.action) ?: (it.action == null))
+        }
     }
-}

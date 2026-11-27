@@ -20,11 +20,16 @@ import app.zxtune.fs.zxart.RemoteCatalog
 import app.zxtune.fs.zxart.Track
 
 class VfsRootZxart(
-    override val parent: VfsObject, private val context: Context, http: MultisourceHttpProvider
-) : StubObject(), VfsRoot {
+    override val parent: VfsObject,
+    private val context: Context,
+    http: MultisourceHttpProvider
+) : StubObject(),
+    VfsRoot {
     private val catalog = Catalog.create(context, http)
     private val groups = arrayOf(
-        AuthorsDir(), PartiesDir(), TopTracksDir()
+        AuthorsDir(),
+        PartiesDir(),
+        TopTracksDir()
     )
 
     override val name
@@ -35,9 +40,11 @@ class VfsRootZxart(
         get() = Identifier.forRoot().build()
 
     override fun getExtension(id: String) = when (id) {
-        //assume search by authors from root
+        // assume search by authors from root
         VfsExtensions.SEARCH_ENGINE -> AuthorsSearchEngine()
+
         VfsExtensions.ICON -> R.drawable.ic_browser_vfs_zxart
+
         else -> super.getExtension(id)
     }
 
@@ -54,7 +61,9 @@ class VfsRootZxart(
             groups.find { it.path == category }?.resolve(uri, path)
         } ?: this
 
-    private abstract class GroupingDir(val path: String) : StubObject(), VfsDir {
+    private abstract class GroupingDir(val path: String) :
+        StubObject(),
+        VfsDir {
         override val uri: Uri
             get() = id.build()
 
@@ -82,7 +91,8 @@ class VfsRootZxart(
         // use plain resolving to avoid deep hierarchy
         // check most frequent cases first
         override fun resolve(uri: Uri, path: List<String>) = Identifier.findAuthorTrack(
-            uri, path
+            uri,
+            path
         )?.let { track ->
             AuthorTrackFile(uri, track)
         } ?: resolveAuthorDir(uri, path) ?: this
@@ -95,7 +105,9 @@ class VfsRootZxart(
             } ?: AuthorDir(author)
         }
 
-    private inner class AuthorDir(private val author: Author) : StubObject(), VfsDir {
+    private inner class AuthorDir(private val author: Author) :
+        StubObject(),
+        VfsDir {
         override val uri: Uri
             get() = Identifier.forAuthor(author).build()
         override val name
@@ -114,14 +126,20 @@ class VfsRootZxart(
     }
 
     private inner class AuthorYearDir(private val author: Author, private val year: Int) :
-        StubObject(), VfsDir {
+        StubObject(),
+        VfsDir {
         private val id
             get() = Identifier.forAuthor(author, year)
 
         override val uri: Uri
             get() = id.build()
         override val name
-            get() = if (year != 0) year.toString() else context.getString(R.string.vfs_zxart_unknown_year_name)
+            get() = if (year !=
+                0) {
+                year.toString()
+            } else {
+                context.getString(R.string.vfs_zxart_unknown_year_name)
+            }
         override val parent
             get() = AuthorDir(author)
 
@@ -175,7 +193,9 @@ class VfsRootZxart(
             PartyYearDir(year)
         }
 
-    private inner class PartyYearDir(private val year: Int) : StubObject(), VfsDir {
+    private inner class PartyYearDir(private val year: Int) :
+        StubObject(),
+        VfsDir {
         override val uri: Uri
             get() = Identifier.forPartiesYear(year).build()
         override val name
@@ -190,7 +210,9 @@ class VfsRootZxart(
         }
     }
 
-    private inner class PartyDir(private val party: Party) : StubObject(), VfsDir {
+    private inner class PartyDir(private val party: Party) :
+        StubObject(),
+        VfsDir {
         override val uri: Uri
             get() = Identifier.forParty(party).build()
         override val name
@@ -244,7 +266,8 @@ class VfsRootZxart(
 
     // custom ordering by party place
     private inner class PartyCompoDir(private val party: Party, private val compo: String) :
-        StubObject(), VfsDir {
+        StubObject(),
+        VfsDir {
         private val id
             get() = Identifier.forPartyCompo(party, compo)
 
@@ -279,7 +302,8 @@ class VfsRootZxart(
         override fun compare(lh: VfsObject, rh: VfsObject): Int {
             // assume that votes can be compared in lexicographical order
             return -java.lang.String.CASE_INSENSITIVE_ORDER.compare(
-                (lh as VfsFile).size, (rh as VfsFile).size
+                (lh as VfsFile).size,
+                (rh as VfsFile).size
             )
         }
     }
@@ -316,7 +340,8 @@ class VfsRootZxart(
         }
     }
 
-    private abstract class BaseTrackFile(override val uri: Uri, val module: Track) : StubObject(),
+    private abstract class BaseTrackFile(override val uri: Uri, val module: Track) :
+        StubObject(),
         VfsFile {
         override val name
             get() = uri.lastPathSegment ?: ""

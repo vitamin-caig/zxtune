@@ -83,7 +83,9 @@ private fun verifyFile(path: app.zxtune.fs.httpdir.Path) = with(path) {
             get(0).toString()
         )
         assertEquals(
-            "getRemoteUris[1]", "https://asma.atari.org/asma/dir/file.sap", get(1).toString()
+            "getRemoteUris[1]",
+            "https://asma.atari.org/asma/dir/file.sap",
+            get(1).toString()
         )
     }
     assertEquals("getLocalId", "dir/file.sap", getLocalId())

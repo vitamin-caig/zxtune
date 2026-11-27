@@ -9,7 +9,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-open class RemoteCatalogTestBase(protected val remoteUrlIdx : Int) {
+open class RemoteCatalogTestBase(protected val remoteUrlIdx: Int) {
 
     protected lateinit var catalog: RemoteCatalog
 
@@ -34,10 +34,8 @@ open class RemoteCatalogTestBase(protected val remoteUrlIdx : Int) {
             path.getRemoteUris().copyOfRange(remoteUrlIdx, remoteUrlIdx + 1)
     }
 
-    internal class CheckingVisitor(
-        entries: Array<String>,
-        private val mode: Mode
-    ) : Catalog.DirVisitor {
+    internal class CheckingVisitor(entries: Array<String>, private val mode: Mode) :
+        Catalog.DirVisitor {
 
         private val etalon = HashMap<String, String>()
 
@@ -64,14 +62,14 @@ open class RemoteCatalogTestBase(protected val remoteUrlIdx : Int) {
                     assertEquals("Invalid size", expected, size)
                 }
             } else if (mode == Mode.CHECK_ALL || mode == Mode.CHECK_EXISTING) {
-                assertNotNull("Unexpected entry '${name}' $size", expected)
+                assertNotNull("Unexpected entry '$name' $size", expected)
             }
         }
 
         fun check() {
             if (mode == Mode.CHECK_ALL || mode == Mode.CHECK_MISSED) {
                 for ((name, size) in etalon) {
-                    fail("Missed entry '${name}' $size")
+                    fail("Missed entry '$name' $size")
                 }
             }
         }
@@ -89,9 +87,12 @@ class RemoteCatalogParserTest {
 <file mtime="2018-06-27T06:24:42Z" size="1578655">hoot_2018-06-26.7z</file>
 </list>"""
         val entries = arrayOf(
-            "!MDScene_Arcade_VGM", "@2016-09-13T22:05:29Z",
-            "x1", "@2018-06-27T07:25:08Z",
-            "hoot_2018-06-26.7z", "1.5M@2018-06-27T06:24:42Z",
+            "!MDScene_Arcade_VGM",
+            "@2016-09-13T22:05:29Z",
+            "x1",
+            "@2018-06-27T07:25:08Z",
+            "hoot_2018-06-26.7z",
+            "1.5M@2018-06-27T06:24:42Z",
         )
         test(data, entries, RemoteCatalogTestBase.Mode.CHECK_ALL)
     }
@@ -116,8 +117,10 @@ class RemoteCatalogParserTest {
 </body></html>
 """
         val entries = arrayOf(
-            "scene_cpc", "@2018-02-22 00:31",
-            "AT.ay", "7.1K@2018-04-25 03:13",
+            "scene_cpc",
+            "@2018-02-22 00:31",
+            "AT.ay",
+            "7.1K@2018-04-25 03:13",
         )
         test(data, entries, RemoteCatalogTestBase.Mode.CHECK_ALL)
     }
@@ -186,9 +189,12 @@ div.foot { font: 90% monospace; color: #787878; padding-top: 4px;}
 </body></html>
 """
         val entries = arrayOf(
-            "!MDScene_Arcade_VGM", "@2016-09-13 18:05",
-            "x1", "@2018-06-27 03:25",
-            "hoot_2018-06-26.7z", "1.5M@2018-06-27 02:24",
+            "!MDScene_Arcade_VGM",
+            "@2016-09-13 18:05",
+            "x1",
+            "@2018-06-27 03:25",
+            "hoot_2018-06-26.7z",
+            "1.5M@2018-06-27 02:24",
         )
         test(data, entries, RemoteCatalogTestBase.Mode.CHECK_ALL)
     }

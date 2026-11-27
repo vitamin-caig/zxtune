@@ -4,7 +4,7 @@ object DefaultComparator : Comparator<VfsObject> {
 
     override fun compare(lh: VfsObject, rh: VfsObject) = compare(lh.name, rh.name)
 
-    //allow access for test
+    // allow access for test
     @JvmStatic
     fun compare(lh: String, rh: String) = compareAlphaNumeric(lh, rh)
 
@@ -72,11 +72,13 @@ private fun compareNumericNoZeroPrefix(lh: String, rh: String): Int {
             if (compareResult == 0) {
                 compareResult = compare(lhSym.code, rhSym.code)
             }
-        } else return when {
-            rhDigit -> -1
-            lhDigit -> 1
-            compareResult != 0 -> compareResult
-            else -> compareAlphaNumeric(lh.substring(pos), rh.substring(pos))
+        } else {
+            return when {
+                rhDigit -> -1
+                lhDigit -> 1
+                compareResult != 0 -> compareResult
+                else -> compareAlphaNumeric(lh.substring(pos), rh.substring(pos))
+            }
         }
     }
     return when (val byLen = compare(lh.length, rh.length)) {

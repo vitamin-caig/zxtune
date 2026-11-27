@@ -68,7 +68,8 @@ class IdentifierTest {
     fun `test images`() {
         testParseImage("vgmrips:/Image")
         testParseImage(
-            "vgmrips:/Image?location=image%2Flocation", image = FilePath("image/location")
+            "vgmrips:/Image?location=image%2Flocation",
+            image = FilePath("image/location")
         )
     }
 
@@ -146,10 +147,7 @@ private fun testAnalyze(
     assertEquals("findTrack", ifNotNulls(packId, track, ::Pair), Identifier.findTrack(url))
 }
 
-private fun testParseImage(
-    uri: String,
-    image: FilePath? = null,
-) {
+private fun testParseImage(uri: String, image: FilePath? = null,) {
     testAnalyzeImages(uri, image = image)
     image?.let {
         assertEquals("uri", uri, Identifier.forImage(it).toString())

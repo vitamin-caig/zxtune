@@ -1,11 +1,11 @@
 package app.zxtune.utils
 
-import org.xml.sax.ContentHandler
-import org.xml.sax.InputSource
-import org.xml.sax.SAXException
 import java.io.IOException
 import java.io.InputStream
 import javax.xml.parsers.SAXParserFactory
+import org.xml.sax.ContentHandler
+import org.xml.sax.InputSource
+import org.xml.sax.SAXException
 
 object Xml {
 

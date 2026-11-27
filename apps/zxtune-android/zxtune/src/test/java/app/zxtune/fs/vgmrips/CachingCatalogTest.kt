@@ -272,7 +272,8 @@ class CachingCatalogTest(case: TestCase) : CachingCatalogTestBase(case) {
         var result: Pack? = null
         checkedQuery { result = underTest.findRandomPack(tracksVisitor) }
 
-        if ((remoteCatalogueAvailable && !case.isFailedRemote) || (!remoteCatalogueAvailable && case.hasCache)) {
+        if ((remoteCatalogueAvailable && !case.isFailedRemote) ||
+            (!remoteCatalogueAvailable && case.hasCache)) {
             assertEquals(randomPack, result)
         } else {
             assertNull(result)

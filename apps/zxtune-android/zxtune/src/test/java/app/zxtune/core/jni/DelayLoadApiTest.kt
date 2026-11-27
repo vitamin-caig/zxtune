@@ -2,6 +2,7 @@ package app.zxtune.core.jni
 
 import app.zxtune.assertThrows
 import app.zxtune.core.Module
+import java.nio.ByteBuffer
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertSame
@@ -16,7 +17,6 @@ import org.mockito.kotlin.stub
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoMoreInteractions
 import org.robolectric.RobolectricTestRunner
-import java.nio.ByteBuffer
 
 @RunWith(RobolectricTestRunner::class)
 class DelayLoadApiTest {

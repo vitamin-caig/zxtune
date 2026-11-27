@@ -9,7 +9,9 @@ import android.text.TextUtils
 import app.zxtune.core.Identifier
 
 class DirEntry private constructor(
-    @JvmField val path: Identifier, @JvmField val parent: Identifier, @JvmField val filename: String
+    @JvmField val path: Identifier,
+    @JvmField val parent: Identifier,
+    @JvmField val filename: String
 ) {
     val isRoot: Boolean
         get() = filename.isEmpty()
@@ -18,12 +20,12 @@ class DirEntry private constructor(
         @JvmStatic
         fun create(id: Identifier): DirEntry {
             val subpath = id.subPath
-            if (TextUtils.isEmpty(subpath)) {/*
-        * TODO: fix model to avoid conflicts in the next case:
-        *
-        * file.ext - module at the beginning
-        * file.exe?+100 - module at the offset
-        */
+            if (TextUtils.isEmpty(subpath)) { /*
+             * TODO: fix model to avoid conflicts in the next case:
+             *
+             * file.ext - module at the beginning
+             * file.exe?+100 - module at the offset
+             */
                 return DirEntry(id, id, "")
             } else {
                 var parentAndFilename = subpath.splitRight('/')
@@ -35,10 +37,12 @@ class DirEntry private constructor(
                     parentAndFilename = parent.splitRight('/')
                 }
                 assert(parentAndFilename.first.isEmpty())
-                return DirEntry(id,
+                return DirEntry(
+                    id,
                     Identifier(id.dataLocation, ""),
                     parentAndFilename.second.takeUnless { isPacked(it) }
-                        ?: id.dataLocation.lastPathSegment.orEmpty())
+                        ?: id.dataLocation.lastPathSegment.orEmpty()
+                )
             }
         }
     }

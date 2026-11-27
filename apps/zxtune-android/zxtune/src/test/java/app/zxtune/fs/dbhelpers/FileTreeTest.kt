@@ -1,13 +1,13 @@
 package app.zxtune.fs.dbhelpers
 
 import androidx.test.core.app.ApplicationProvider
+import java.io.IOException
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.io.IOException
 
 @RunWith(RobolectricTestRunner::class)
 class FileTreeTest {
@@ -35,7 +35,8 @@ class FileTreeTest {
     @Test
     fun `test content`() {
         val content = arrayListOf(
-            FileTree.Entry("Dir", "some directory", null), FileTree.Entry
+            FileTree.Entry("Dir", "some directory", null),
+            FileTree.Entry
                 ("file", "2020-02-02", "32K")
         )
         underTest.add(existingDir, content)

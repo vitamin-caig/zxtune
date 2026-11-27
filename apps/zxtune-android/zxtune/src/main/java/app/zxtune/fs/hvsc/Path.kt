@@ -18,7 +18,7 @@ class Path private constructor(elements: List<String>, isDir: Boolean) :
             Uri.Builder()
                 .scheme("https")
                 .authority("hvsc.brona.dk")
-                .path("HVSC/C64Music/${path}")
+                .path("HVSC/C64Music/$path")
                 .build(),
         )
     }
@@ -38,22 +38,20 @@ class Path private constructor(elements: List<String>, isDir: Boolean) :
             check(it.getRemoteUris().size == REMOTE_URLS_COUNT)
         }
 
-        private fun stripOldPrefix(path: String?) =
-            if (true == path?.startsWith(OLD_PREFIX)) {
-                path.substring(OLD_PREFIX.length - 1)
-            } else {
-                path
-            }
+        private fun stripOldPrefix(path: String?) = if (true == path?.startsWith(OLD_PREFIX)) {
+            path.substring(OLD_PREFIX.length - 1)
+        } else {
+            path
+        }
 
         @JvmStatic
         fun create() = EMPTY
 
         @JvmStatic
-        fun parse(uri: Uri) =
-            if (SCHEME == uri.scheme) {
-                stripOldPrefix(uri.path)?.let { EMPTY.getChild(it) as Path } ?: EMPTY
-            } else {
-                null
-            }
+        fun parse(uri: Uri) = if (SCHEME == uri.scheme) {
+            stripOldPrefix(uri.path)?.let { EMPTY.getChild(it) as Path } ?: EMPTY
+        } else {
+            null
+        }
     }
 }

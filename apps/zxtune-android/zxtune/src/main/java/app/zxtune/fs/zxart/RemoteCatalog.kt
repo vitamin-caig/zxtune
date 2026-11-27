@@ -56,7 +56,7 @@ open class RemoteCatalog(private val http: MultisourceHttpProvider) : Catalog {
     open fun searchSupported() = http.hasConnection()
 
     override fun findTracks(query: String, visitor: Catalog.FoundTracksVisitor) {
-        LOG.d { "findTracks(query=${query})" }
+        LOG.d { "findTracks(query=$query)" }
         val root = createModulesParserRoot(visitor)
         performQuery(Uris.forSearch(query), root)
     }
@@ -81,15 +81,15 @@ private class Uris {
 
     fun action(action: String) = apply {
         delegate.appendPath("zxtune").appendEncodedPath("language:eng")
-            .appendEncodedPath("action:${action}")
+            .appendEncodedPath("action:$action")
     }
 
     fun field(type: String, id: Int) = apply {
-        delegate.appendEncodedPath("${type}:${id}")
+        delegate.appendEncodedPath("$type:$id")
     }
 
     fun field(type: String, value: String) = apply {
-        delegate.appendEncodedPath("${type}:${Uri.encode(value)}")
+        delegate.appendEncodedPath("$type:${Uri.encode(value)}")
     }
 
     fun download(id: Int) = run {
@@ -312,9 +312,7 @@ private fun createModulesParserRoot(visitor: Catalog.FoundTracksVisitor) =
         }
     }
 
-private fun createModulesParserRoot(
-    callback: (ModuleBuilder) -> Unit
-) = createRootElement().apply {
+private fun createModulesParserRoot(callback: (ModuleBuilder) -> Unit) = createRootElement().apply {
     getChild("responseData").run {
         getChild("tunes").getChild("tune").run {
             val builder = ModuleBuilder()
@@ -328,7 +326,7 @@ private fun createModulesParserRoot(
 
 private fun bindXmlActions(item: Element, builder: ModuleBuilder) = with(item) {
     getChild("id").setEndTextElementListener(builder::setId)
-    //CDATA
+    // CDATA
     getChild("originalFileName").setEndTextElementListener(builder::setFilename)
     getChild("title").setEndTextElementListener(builder::setTitle)
     getChild("internalAuthor").setEndTextElementListener(builder::setInternalAuthor)

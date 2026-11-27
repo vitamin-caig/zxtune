@@ -8,6 +8,7 @@ import app.zxtune.TestUtils.mockCollectorOf
 import app.zxtune.fail
 import app.zxtune.fs.provider.Schema
 import app.zxtune.fs.provider.VfsProviderClient
+import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.channels.Channel
@@ -37,7 +38,6 @@ import org.mockito.kotlin.stub
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoMoreInteractions
 import org.robolectric.RobolectricTestRunner
-import java.util.concurrent.Executors
 
 @RunWith(RobolectricTestRunner::class)
 class ModelTest {
@@ -331,7 +331,10 @@ class ModelTest {
             browseParent()
         }
         inOrder(
-            vfsClient, stateObserver, progressObserver, notificationsObserver
+            vfsClient,
+            stateObserver,
+            progressObserver,
+            notificationsObserver
         ) {
             // setContent
             testParents.last().uri.let { parentUri ->
@@ -432,7 +435,9 @@ class ModelTest {
             verify(stateObserver).invoke(matchState(testUri, testParents))
             verify(stateObserver).invoke(
                 matchState(
-                    testUri, testParents, matchedContent.subList(0, 1)
+                    testUri,
+                    testParents,
+                    matchedContent.subList(0, 1)
                 )
             )
             verify(stateObserver).invoke(matchState(testUri, testParents, matchedContent))
@@ -541,9 +546,7 @@ class ModelTest {
         }
     }
 
-    private fun setContent(
-        breadCrumbs: List<BreadcrumbsEntry>, entries: List<ListingEntry>
-    ) {
+    private fun setContent(breadCrumbs: List<BreadcrumbsEntry>, entries: List<ListingEntry>) {
         CoroutineScope(dispatcher).launch {
             underTest.updateContent(breadCrumbs, entries)
         }
@@ -557,16 +560,26 @@ private fun matchState(
     entries: List<ListingEntry> = listOf(),
     filter: String = ""
 ) = argThat<Model.State> {
-    uri == this.uri && breadCrumbs == this.breadcrumbs && entries == this.entries && filter == this.filter
+    uri == this.uri && breadCrumbs == this.breadcrumbs && entries == this.entries &&
+        filter == this.filter
 }
 
 private fun VfsProviderClient.ListingCallback.feed(entry: ListingEntry) = with(entry) {
     details?.let {
-        onFile(Schema.Listing.File(uri, title, description, icon?.toUri(), it, fileTypeByIcon(additionalIcon)))
+        onFile(
+            Schema.Listing.File(
+                uri,
+                title,
+                description,
+                icon?.toUri(),
+                it,
+                fileTypeByIcon(additionalIcon)
+            )
+        )
     } ?: onDir(Schema.Listing.Dir(uri, title, description, icon?.toUri(), false))
 }
 
-private fun ListingEntry.Icon.toUri() = when(this) {
+private fun ListingEntry.Icon.toUri() = when (this) {
     is ListingEntry.DrawableIcon -> "android.resource:/$id".toUri()
     is ListingEntry.LoadableIcon -> uri
 }

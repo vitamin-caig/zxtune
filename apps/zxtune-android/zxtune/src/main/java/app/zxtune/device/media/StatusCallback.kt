@@ -24,13 +24,14 @@ import app.zxtune.playback.PlayableItem
 import app.zxtune.playback.PlaybackControl
 import app.zxtune.playback.PlaybackService
 import app.zxtune.utils.getParcelableCompat
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
-import java.util.concurrent.atomic.AtomicReference
 
-//! Events gate from local service to mediasession
+// ! Events gate from local service to mediasession
 internal class StatusCallback private constructor(
-    private val ctx: Context, private val session: MediaSessionCompat
+    private val ctx: Context,
+    private val session: MediaSessionCompat
 ) : Callback {
     private val builder = PlaybackStateCompat.Builder()
     private val scope = MainScope()
@@ -42,7 +43,11 @@ internal class StatusCallback private constructor(
 
     init {
         builder.setActions(
-            PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or PlaybackStateCompat.ACTION_PLAY_PAUSE or PlaybackStateCompat.ACTION_PLAY or PlaybackStateCompat.ACTION_PAUSE or PlaybackStateCompat.ACTION_STOP or PlaybackStateCompat.ACTION_SKIP_TO_NEXT
+            PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or PlaybackStateCompat.ACTION_PLAY_PAUSE or
+                PlaybackStateCompat.ACTION_PLAY or
+                PlaybackStateCompat.ACTION_PAUSE or
+                PlaybackStateCompat.ACTION_STOP or
+                PlaybackStateCompat.ACTION_SKIP_TO_NEXT
         )
     }
 
@@ -96,31 +101,30 @@ internal class StatusCallback private constructor(
         LOG.w(e) { "onItemChanged()" }
     }
 
-    private fun fillObjectUrls(
-        dataId: Identifier, builder: MediaMetadataCompat.Builder
-    ): Uri? = with(builder) {
-        try {
-            val obj = Vfs.resolve(dataId.dataLocation)
-            putNonEmptyString(VfsExtensions.SHARE_URL, obj.shareUrl)
-            coverartClient.getMediaUris(dataId)?.let { uris ->
-                var preferableResult: Uri? = null
-                for (key in arrayOf(
-                    MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON_URI,
-                    MediaMetadataCompat.METADATA_KEY_ALBUM_ART_URI,
-                    MediaMetadataCompat.METADATA_KEY_ART_URI
-                )) {
-                    uris.getParcelableCompat<Uri>(key)?.let {
-                        preferableResult = it
-                        putString(key, it.toString())
+    private fun fillObjectUrls(dataId: Identifier, builder: MediaMetadataCompat.Builder): Uri? =
+        with(builder) {
+            try {
+                val obj = Vfs.resolve(dataId.dataLocation)
+                putNonEmptyString(VfsExtensions.SHARE_URL, obj.shareUrl)
+                coverartClient.getMediaUris(dataId)?.let { uris ->
+                    var preferableResult: Uri? = null
+                    for (key in arrayOf(
+                        MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON_URI,
+                        MediaMetadataCompat.METADATA_KEY_ALBUM_ART_URI,
+                        MediaMetadataCompat.METADATA_KEY_ART_URI
+                    )) {
+                        uris.getParcelableCompat<Uri>(key)?.let {
+                            preferableResult = it
+                            putString(key, it.toString())
+                        }
                     }
+                    return preferableResult
                 }
-                return preferableResult
+            } catch (e: Exception) {
+                LOG.w(e) { "Failed to get object urls" }
             }
-        } catch (e: Exception) {
-            LOG.w(e) { "Failed to get object urls" }
+            return null
         }
-        return null
-    }
 
     override fun onError(e: String) {
         scope.launch {
@@ -152,14 +156,13 @@ internal class StatusCallback private constructor(
         private val LOG = Logger(StatusCallback::class.java.name)
 
         @JvmStatic
-        fun subscribe(
-            ctx: Context, svc: PlaybackService, session: MediaSessionCompat
-        ) = svc.subscribe(StatusCallback(ctx, session).also {
-            svc.playbackControl.run {
-                session.setShuffleMode(sequenceMode.toShuffleMode())
-                session.setRepeatMode(trackMode.toRepeatMode())
-            }
-        })
+        fun subscribe(ctx: Context, svc: PlaybackService, session: MediaSessionCompat) =
+            svc.subscribe(StatusCallback(ctx, session).also {
+                svc.playbackControl.run {
+                    session.setShuffleMode(sequenceMode.toShuffleMode())
+                    session.setRepeatMode(trackMode.toRepeatMode())
+                }
+            })
     }
 }
 

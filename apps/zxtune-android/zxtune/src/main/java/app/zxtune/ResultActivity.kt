@@ -29,11 +29,17 @@ class ResultActivity : ComponentActivity() {
         private const val ACTION_ADD_TRACKS_TO_PLAYLIST = "add_tracks_to_playlist"
 
         fun createStoragePermissionRequestIntent(ctx: Context, treeUri: Uri) = Intent(
-            ACTION_REQUEST_STORAGE_PERMISSION, treeUri, ctx, ResultActivity::class.java
+            ACTION_REQUEST_STORAGE_PERMISSION,
+            treeUri,
+            ctx,
+            ResultActivity::class.java
         )
 
         fun createPersistentStorageLocationRequestIntent(ctx: Context, treeUri: Uri) = Intent(
-            ACTION_REQUEST_PERSISTENT_STORAGE_LOCATION, treeUri, ctx, ResultActivity::class.java
+            ACTION_REQUEST_PERSISTENT_STORAGE_LOCATION,
+            treeUri,
+            ctx,
+            ResultActivity::class.java
         )
 
         fun createSetupPowerManagementIntent(ctx: Context) =
@@ -67,7 +73,8 @@ class ResultActivity : ComponentActivity() {
 
         private fun needRequestNotificationsPermission(ctx: Context) =
             Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(
-                ctx, android.Manifest.permission.POST_NOTIFICATIONS
+                ctx,
+                android.Manifest.permission.POST_NOTIFICATIONS
             ) != PackageManager.PERMISSION_GRANTED
     }
 
@@ -105,11 +112,14 @@ class ResultActivity : ComponentActivity() {
         }
     private val notificationPermissionRequest by lazy {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { isGranted ->
-            intent.takeIf { isGranted }?.extras?.getParcelableArrayCompat<Uri>(ScanService.EXTRA_PATHS)
+            intent.takeIf {
+                isGranted
+            }?.extras?.getParcelableArrayCompat<Uri>(ScanService.EXTRA_PATHS)
                 ?.let { uris ->
                     ScanService.add(
                         applicationContext,
-                        Array(uris.size) { idx -> uris[idx] as Uri })
+                        Array(uris.size) { idx -> uris[idx] as Uri }
+                    )
                 }
             finish()
         }
@@ -132,7 +142,11 @@ class ResultActivity : ComponentActivity() {
             )
 
             ACTION_REQUEST_PERMISSIONS -> permissionRequest.launch(
-                requireNotNull(intent.getStringArrayExtra(ActivityResultContracts.RequestMultiplePermissions.EXTRA_PERMISSIONS))
+                requireNotNull(
+                    intent.getStringArrayExtra(
+                        ActivityResultContracts.RequestMultiplePermissions.EXTRA_PERMISSIONS
+                    )
+                )
             )
 
             ACTION_ADD_TRACKS_TO_PLAYLIST -> if (needRequestNotificationsPermission(this)) {

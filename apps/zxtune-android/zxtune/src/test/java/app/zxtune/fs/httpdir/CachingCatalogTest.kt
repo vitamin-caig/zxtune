@@ -80,7 +80,7 @@ class CachingCatalogTest(case: TestCase) : CachingCatalogTestBase(case) {
     }
 }
 
-//TODO: extract
+// TODO: extract
 fun Catalog.DirVisitor.feed(entry: FileTree.Entry) = if (entry.isDir) {
     acceptDir(entry.name, entry.descr)
 } else {

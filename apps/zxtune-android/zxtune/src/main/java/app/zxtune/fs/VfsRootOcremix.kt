@@ -12,8 +12,11 @@ import app.zxtune.fs.ocremix.Remix
 import app.zxtune.fs.ocremix.RemoteCatalog
 
 class VfsRootOcremix(
-    override val parent: VfsObject, private val context: Context, http: MultisourceHttpProvider
-) : StubObject(), VfsRoot {
+    override val parent: VfsObject,
+    private val context: Context,
+    http: MultisourceHttpProvider
+) : StubObject(),
+    VfsRoot {
     private val catalog = Catalog.create(context, http)
     private val roots by lazy {
         HashMap<Identifier.AggregateType, VfsDir>().apply {
@@ -48,6 +51,7 @@ class VfsRootOcremix(
 
     private fun resolveChain(chain: Array<Identifier.PathElement>) = when {
         chain.isEmpty() -> this@VfsRootOcremix
+
         chain.size == 1 -> when (val tail = chain.last()) {
             is Identifier.AggregateElement -> roots[tail.aggregate]
             is Identifier.PictureElement -> PictureFile(tail)
@@ -81,7 +85,8 @@ class VfsRootOcremix(
     private inner class AggregateDir(
         chain: Array<Identifier.PathElement>,
         private val aggregate: Identifier.AggregateType,
-    ) : BaseObject(chain), VfsDir {
+    ) : BaseObject(chain),
+        VfsDir {
         override val name
             get() = context.getString(aggregate.localized)
 
@@ -102,7 +107,9 @@ class VfsRootOcremix(
             }
 
         private fun child(
-            entity: Identifier.PathElement, description: String = "", image: FilePath? = null
+            entity: Identifier.PathElement,
+            description: String = "",
+            image: FilePath? = null
         ) = EntityDir(chain + entity, description, image)
 
         private fun querySystems(visitor: VfsDir.Visitor) = catalog.querySystems { sys, image ->
@@ -118,9 +125,11 @@ class VfsRootOcremix(
             catalog.queryGames(scope, { game, system, organization, image ->
                 visitor.onDir(
                     child(
-                        Identifier.GameElement(game), "${system.title}/${
+                        Identifier.GameElement(game),
+                        "${system.title}/${
                             organization?.title ?: ""
-                        }", image
+                        }",
+                        image
                     )
                 )
             }, visitor)
@@ -142,7 +151,8 @@ class VfsRootOcremix(
         chain: Array<Identifier.PathElement>,
         override val description: String = "",
         private val image: FilePath? = null,
-    ) : BaseObject(chain), VfsDir {
+    ) : BaseObject(chain),
+        VfsDir {
         init {
             check(chain.size >= 2)
             check(chain[chain.size - 2] is Identifier.AggregateElement)
@@ -202,7 +212,8 @@ class VfsRootOcremix(
         chain: Array<Identifier.PathElement>,
         private val remix: Remix,
         override val description: String = "",
-    ) : BaseObject(chain), VfsFile {
+    ) : BaseObject(chain),
+        VfsFile {
         private val path by lazy {
             catalog.findRemixPath(remix.id)
         }
@@ -215,13 +226,17 @@ class VfsRootOcremix(
 
             // do not imply findRemixPath for cache availability check
             VfsExtensions.CACHE_PATH -> remix.id.value
+
             else -> super.getExtension(id)
         }
     }
 
     private inner class File(
-        chain: Array<Identifier.PathElement>, private val path: FilePath, override val size: String
-    ) : BaseObject(chain), VfsFile {
+        chain: Array<Identifier.PathElement>,
+        private val path: FilePath,
+        override val size: String
+    ) : BaseObject(chain),
+        VfsFile {
         override fun getExtension(id: String) = when (id) {
             VfsExtensions.DOWNLOAD_URIS -> RemoteCatalog.getRemoteUris(path)
             VfsExtensions.CACHE_PATH -> path.value
@@ -253,7 +268,8 @@ class VfsRootOcremix(
         private val tail: Identifier.PictureElement,
         override val parent: VfsObject? = null,
         override val size: String = ""
-    ) : StubObject(), VfsFile {
+    ) : StubObject(),
+        VfsFile {
         override val uri
             get() = Identifier.forElementsChain(arrayOf(tail))
         override val name

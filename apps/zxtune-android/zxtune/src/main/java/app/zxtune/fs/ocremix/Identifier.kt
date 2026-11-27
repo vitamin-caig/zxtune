@@ -168,7 +168,8 @@ object Identifier {
 
     class PictureElement(val type: Type, val path: FilePath) : PathElement {
         enum class Type {
-            Image, Thumb,
+            Image,
+            Thumb,
         }
 
         override val title
@@ -208,7 +209,8 @@ object Identifier {
                 if (path != null) {
                     val asPath =
                         FileElement.tryFind(path, aggregateOrFilename) ?: PictureElement.tryFind(
-                            path, aggregateOrFilename
+                            path,
+                            aggregateOrFilename
                         )
                     if (asPath != null) {
                         add(asPath)

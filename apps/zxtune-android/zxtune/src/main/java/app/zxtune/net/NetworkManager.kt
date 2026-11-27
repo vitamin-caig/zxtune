@@ -25,13 +25,14 @@ import kotlinx.coroutines.flow.stateIn
 private val LOG = Logger(NetworkManager::class.java.name)
 
 class NetworkManager @VisibleForTesting constructor(
-    src: NetworkStateSource, dispatcher: CoroutineDispatcher
+    src: NetworkStateSource,
+    dispatcher: CoroutineDispatcher
 ) {
 
     val networkAvailable = callbackFlow {
         LOG.d { "Start monitoring" }
         val handle = src.monitorChanges {
-            LOG.d { "NetworkState=${it}" }
+            LOG.d { "NetworkState=$it" }
             trySend(it)
         }
         awaitClose {
@@ -51,7 +52,8 @@ class NetworkManager @VisibleForTesting constructor(
 
     class Factory : Initializer<NetworkManager> {
         override fun create(ctx: Context) = NetworkManager(
-            NetworkStateSource.create(ctx), Dispatchers.Main.immediate
+            NetworkStateSource.create(ctx),
+            Dispatchers.Main.immediate
         )
 
         override fun dependencies(): List<Class<out Initializer<*>>> = emptyList()

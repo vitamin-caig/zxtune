@@ -1,13 +1,13 @@
 package app.zxtune.core.jni
 
 import app.zxtune.Releaseable
+import java.lang.ref.ReferenceQueue
+import java.lang.ref.WeakReference
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
-import java.lang.ref.ReferenceQueue
-import java.lang.ref.WeakReference
-import java.util.concurrent.atomic.AtomicReference
 
 internal object JniGC {
     private val queue = ReferenceQueue<Any>()
@@ -15,7 +15,8 @@ internal object JniGC {
     private var destroyedObjects = 0
 
     init {
-        @OptIn(DelicateCoroutinesApi::class) GlobalScope.launch(Dispatchers.IO) {
+        @OptIn(DelicateCoroutinesApi::class)
+        GlobalScope.launch(Dispatchers.IO) {
             while (true) {
                 cleanup()
             }
@@ -37,11 +38,8 @@ internal object JniGC {
         Releaseable { it.destroy() }
     }
 
-    private class HandleReference(
-        queue: ReferenceQueue<Any>,
-        owner: Any,
-        res: Releaseable,
-    ) : WeakReference<Any>(owner, queue) {
+    private class HandleReference(queue: ReferenceQueue<Any>, owner: Any, res: Releaseable,) :
+        WeakReference<Any>(owner, queue) {
 
         private val handle = AtomicReference(res)
 

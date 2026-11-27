@@ -108,7 +108,10 @@ class CoverartServiceTest {
     fun `test ImagesSet`() {
         val underTest = ImagesSet(
             listOf(
-                "dir/sub/art/front.jpg", "dir/sub/art/back.jpg", "dir/image.png", "IMG_3456.JPG"
+                "dir/sub/art/front.jpg",
+                "dir/sub/art/back.jpg",
+                "dir/image.png",
+                "IMG_3456.JPG"
             )
         )
         assertEquals("dir/sub/art/front.jpg", underTest.selectAlbumArt("dir/sub/track.mp3"))
@@ -165,7 +168,7 @@ class CoverartServiceTest {
             on { addImage(any(), any()) } doAnswer {
                 Picture(it.getArgument<ByteArray>(1))
             }
-            on { addIcon(any(), any())} doAnswer {
+            on { addIcon(any(), any()) } doAnswer {
                 Picture(it.getArgument<ByteArray>(1))
             }
             on { findEmbedded(any()) } doReturn null
@@ -228,7 +231,9 @@ class CoverartServiceTest {
 
         assertEquals("unknown", null, underTest.coverArtUriOf(archivedModuleId))
         assertEquals(
-            "known", Reference.Target(embeddedPicId), underTest.coverArtOf(archivedModuleId)
+            "known",
+            Reference.Target(embeddedPicId),
+            underTest.coverArtOf(archivedModuleId)
         )
 
         verify(db, times(2)).findEmbedded(archivedModuleId)
@@ -359,9 +364,10 @@ class CoverartServiceTest {
             on { parent } doReturn obj
         }
         db.stub {
-            on { queryImageReferences(any()) } doReturn null doReturn null doReturn Reference.Target(
-                picUri
-            )
+            on { queryImageReferences(any()) } doReturn null doReturn null doReturn
+                Reference.Target(
+                    picUri
+                )
         }
         assertEquals(Reference.Target(picUri), underTest.albumArtOf(moduleId, obj))
         inOrder(db, obj) {

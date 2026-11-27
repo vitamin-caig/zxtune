@@ -10,13 +10,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.zxtune.core.PropertiesModifier
 import app.zxtune.preferences.SharedPreferencesBridge.subscribe
 import app.zxtune.use
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.*
-import java.util.concurrent.locks.ReentrantLock
-import kotlin.concurrent.withLock
 
 @RunWith(AndroidJUnit4::class)
 class SharedPreferencesBridgeTest {
@@ -87,7 +87,7 @@ class SharedPreferencesBridgeTest {
         verify(target).setProperty(eq("zxtune.boolean2"), eq(1L))
         verify(target).setProperty(eq("zxtune.int"), eq(234L))
         verify(target).setProperty(eq("zxtune.int2"), eq(345L))
-        //verify(target).setProperty(eq("zxtune.long"), eq(567L));
+        // verify(target).setProperty(eq("zxtune.long"), eq(567L));
         verify(target).setProperty(eq("zxtune.long2"), eq(678L))
         verify(target).setProperty(eq("zxtune.string"), eq("update"))
         verify(target).setProperty(eq("zxtune.string2"), eq("new"))

@@ -29,7 +29,9 @@ class CachingCatalog(private val remote: RemoteCatalog, private val db: Database
         })
 
     override fun queryAlbums(
-        scope: Scope.Id, visitor: Consumer<AlbumAndDetails>, progress: ProgressCallback
+        scope: Scope.Id,
+        visitor: Consumer<AlbumAndDetails>,
+        progress: ProgressCallback
     ) = executor.executeQuery("albums", object : QueryCommand {
         private val lifetime = db.getLifetime(scope.value, ALBUMS_TTL)
 
@@ -47,13 +49,12 @@ class CachingCatalog(private val remote: RemoteCatalog, private val db: Database
         override fun queryFromCache() = db.queryAlbums(scope, visitor)
     })
 
-    override fun queryAlbumDetails(
-        album: Album.Id, visitor: Consumer<TrackAndDetails>
-    ) = if (album == Catalog.RANDOM_ALBUM) {
-        queryRandomAlbum(visitor)
-    } else {
-        queryRegularAlbum(album, visitor)
-    }
+    override fun queryAlbumDetails(album: Album.Id, visitor: Consumer<TrackAndDetails>) =
+        if (album == Catalog.RANDOM_ALBUM) {
+            queryRandomAlbum(visitor)
+        } else {
+            queryRegularAlbum(album, visitor)
+        }
 
     private fun queryRandomAlbum(visitor: Consumer<TrackAndDetails>) =
         if (remote.isNetworkAvailable()) {
@@ -84,11 +85,11 @@ class CachingCatalog(private val remote: RemoteCatalog, private val db: Database
         return result
     }
 
-
     private fun updateLifetime(album: Album.Id) = db.getLifetime(album.value, ALBUM_TTL).update()
 
     private fun queryRegularAlbum(
-        album: Album.Id, visitor: Consumer<TrackAndDetails>
+        album: Album.Id,
+        visitor: Consumer<TrackAndDetails>
     ): AlbumAndDetails? {
         var result: AlbumAndDetails? = null
         executor.executeQuery("album", object : QueryCommand {

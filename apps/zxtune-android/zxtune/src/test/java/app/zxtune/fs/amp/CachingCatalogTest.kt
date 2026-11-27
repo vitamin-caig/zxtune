@@ -2,6 +2,7 @@ package app.zxtune.fs.amp
 
 import app.zxtune.fs.CachingCatalogTestBase
 import app.zxtune.fs.dbhelpers.Utils
+import java.io.IOException
 import org.junit.After
 import org.junit.Assert.assertSame
 import org.junit.Test
@@ -15,7 +16,6 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.verifyNoMoreInteractions
 import org.mockito.kotlin.whenever
 import org.robolectric.ParameterizedRobolectricTestRunner
-import java.io.IOException
 
 @RunWith(ParameterizedRobolectricTestRunner::class)
 class CachingCatalogTest(case: TestCase) : CachingCatalogTestBase(case) {

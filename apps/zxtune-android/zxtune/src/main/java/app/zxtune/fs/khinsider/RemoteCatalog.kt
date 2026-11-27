@@ -31,7 +31,9 @@ class RemoteCatalog(private val http: MultisourceHttpProvider) : Catalog {
         }
 
     override fun queryAlbums(
-        scope: Scope.Id, visitor: Consumer<AlbumAndDetails>, progress: ProgressCallback
+        scope: Scope.Id,
+        visitor: Consumer<AlbumAndDetails>,
+        progress: ProgressCallback
     ) = (1..Int.MAX_VALUE).forEach { page ->
         val doc = readPage(scope, page)
         doc.select("table>tbody>tr:has(td.albumIcon)").forEach { row ->
@@ -66,15 +68,20 @@ class RemoteCatalog(private val http: MultisourceHttpProvider) : Catalog {
         }
     }
 
-    override fun queryAlbumDetails(
-        album: Album.Id, visitor: Consumer<TrackAndDetails>
-    ) = queryAlbumDetails(
-        if (album == Catalog.RANDOM_ALBUM) RANDOM_ALBUM else Scope.Id("game-soundtracks/album/${album.value}"),
-        visitor
-    )
+    override fun queryAlbumDetails(album: Album.Id, visitor: Consumer<TrackAndDetails>) =
+        queryAlbumDetails(
+            if (album ==
+                Catalog.RANDOM_ALBUM) {
+                RANDOM_ALBUM
+            } else {
+                Scope.Id("game-soundtracks/album/${album.value}")
+            },
+            visitor
+        )
 
     private fun queryAlbumDetails(
-        scope: Scope.Id, trackVisitor: Consumer<TrackAndDetails>
+        scope: Scope.Id,
+        trackVisitor: Consumer<TrackAndDetails>
     ): AlbumAndDetails? = readPage(scope).run {
         val id = findFirst("td.clickable-row>a[href^=/game-soundtracks/album/]")?.attr("href")
             ?.substringAfter("/game-soundtracks/album/")?.substringBefore('/')
@@ -120,17 +127,20 @@ class RemoteCatalog(private val http: MultisourceHttpProvider) : Catalog {
                 ?: return@forEachIndexed
             visitor.accept(
                 TrackAndDetails(
-                    album, Track(Track.Id(Uri.decode(Uri.decode(id))), title), idx, duration, size
+                    album,
+                    Track(Track.Id(Uri.decode(Uri.decode(id))), title),
+                    idx,
+                    duration,
+                    size
                 )
             )
         }
 
-    override fun findTrackLocation(
-        album: Album.Id, track: Track.Id
-    ) =
-        readPage(Scope.Id("game-soundtracks/album/${album.value}/${Uri.encode(track.value)}")).findFirst(
-            "p>a:has(>span.songDownloadLink)"
-        )?.attr("href")?.toUri()
+    override fun findTrackLocation(album: Album.Id, track: Track.Id) = readPage(
+        Scope.Id("game-soundtracks/album/${album.value}/${Uri.encode(track.value)}")
+    ).findFirst(
+        "p>a:has(>span.songDownloadLink)"
+    )?.attr("href")?.toUri()
 
     fun isNetworkAvailable() = http.hasConnection()
 
@@ -144,10 +154,12 @@ class RemoteCatalog(private val http: MultisourceHttpProvider) : Catalog {
     }.build().let {
         LOG.d { "Load page $it" }
         // TODO: Proxy?
-        val input = if (scope === RANDOM_ALBUM)
-        // https -> http -> http redirects require manual resolving
+        val input = if (scope === RANDOM_ALBUM) {
+            // https -> http -> http redirects require manual resolving
             http.getObject(arrayOf(it)).input
-        else http.getInputStream(it)
+        } else {
+            http.getInputStream(it)
+        }
         HtmlUtils.parseDoc(input)
     }
 
@@ -159,7 +171,8 @@ class RemoteCatalog(private val http: MultisourceHttpProvider) : Catalog {
             get() = Uri.Builder().scheme("https").authority("downloads.khinsider.com")
 
         fun getRemoteUris(path: FilePath) = arrayOf(
-            Cdn.khinsider(requireNotNull(path.value.path).substringAfter('/')), path.value
+            Cdn.khinsider(requireNotNull(path.value.path).substringAfter('/')),
+            path.value
         )
 
         fun getRemoteUri(album: Album.Id, track: Track.Id) = Cdn.khinsider(

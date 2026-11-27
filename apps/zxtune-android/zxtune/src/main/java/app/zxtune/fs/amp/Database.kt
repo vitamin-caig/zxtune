@@ -160,7 +160,7 @@ private class Helper(context: Context) : SQLiteOpenHelper(context, NAME, null, V
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         LOG.d { "Upgrading database $oldVersion -> $newVersion" }
         if (newVersion == 2) {
-            //light update
+            // light update
             db.execSQL(Tables.Groups.CREATE_QUERY)
             db.execSQL(Tables.GroupAuthors.CREATE_QUERY)
         } else {
@@ -177,7 +177,9 @@ private class Tables {
         companion object {
             const val NAME = "authors"
             const val CREATE_QUERY =
-                "CREATE TABLE authors (" + "_id INTEGER PRIMARY KEY, " + "handle TEXT NOT NULL, " + "real_name TEXT NOT NULL" + ");"
+                "CREATE TABLE authors (" + "_id INTEGER PRIMARY KEY, " + "handle TEXT NOT NULL, " +
+                    "real_name TEXT NOT NULL" +
+                    ");"
             const val FIELDS_COUNT = 3
 
             fun createAuthor(cursor: Cursor) = run {
@@ -189,10 +191,12 @@ private class Tables {
 
             fun getSelection(subquery: String) = "_id IN ($subquery)"
 
-            fun getHandlesSelection(filter: String) =
-                if (Catalog.NON_LETTER_FILTER == filter) "SUBSTR(handle, 1, 1) NOT BETWEEN 'A' AND 'Z' COLLATE NOCASE"
-                else "handle LIKE '${filter}%'"
-
+            fun getHandlesSelection(filter: String) = if (Catalog.NON_LETTER_FILTER ==
+                filter) {
+                "SUBSTR(handle, 1, 1) NOT BETWEEN 'A' AND 'Z' COLLATE NOCASE"
+            } else {
+                "handle LIKE '$filter%'"
+            }
         }
     }
 
@@ -202,7 +206,9 @@ private class Tables {
         companion object {
             const val NAME = "tracks"
             const val CREATE_QUERY =
-                "CREATE TABLE tracks (" + "_id INTEGER PRIMARY KEY, " + "filename TEXT NOT NULL, " + "size INTEGER NOT NULL" + ");"
+                "CREATE TABLE tracks (" + "_id INTEGER PRIMARY KEY, " + "filename TEXT NOT NULL, " +
+                    "size INTEGER NOT NULL" +
+                    ");"
             const val FIELDS_COUNT = 3
 
             fun createTrack(cursor: Cursor, fieldOffset: Int = 0) = run {
@@ -232,7 +238,10 @@ private class Tables {
         companion object {
             const val NAME = "author_pictures"
             const val CREATE_QUERY =
-                "CREATE TABLE author_pictures (" + "author INTEGER NOT NULL, " + "path TEXT NOT NULL, " + "PRIMARY KEY(author, path)" + ");"
+                "CREATE TABLE author_pictures (" + "author INTEGER NOT NULL, " +
+                    "path TEXT NOT NULL, " +
+                    "PRIMARY KEY(author, path)" +
+                    ");"
             const val FIELDS_COUNT = 2
         }
     }

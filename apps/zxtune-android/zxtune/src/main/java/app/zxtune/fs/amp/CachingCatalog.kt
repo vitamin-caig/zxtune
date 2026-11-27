@@ -44,7 +44,6 @@ class CachingCatalog internal constructor(
                 lifetime.update()
             }
 
-
             override fun queryFromCache() = db.queryAuthors(handleFilter, visitor)
         })
 
@@ -97,7 +96,6 @@ class CachingCatalog internal constructor(
                 }
                 lifetime.update()
             }
-
 
             override fun queryFromCache() = db.queryTracks(author, visitor)
         })

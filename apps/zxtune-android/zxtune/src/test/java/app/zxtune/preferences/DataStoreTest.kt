@@ -20,7 +20,7 @@ class DataStoreTest {
             putLong("none.long", 567)
             putString("none.string", "none")
         }
-        val client = mock<ProviderClient>() {
+        val client = mock<ProviderClient> {
             on { all } doReturn cache
         }
         val store = DataStore(client)

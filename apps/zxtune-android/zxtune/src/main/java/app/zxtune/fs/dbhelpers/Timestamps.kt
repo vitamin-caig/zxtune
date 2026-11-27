@@ -21,7 +21,8 @@ class Timestamps @VisibleForTesting internal constructor(
 ) {
     private object Table {
         const val CREATE_QUERY =
-            "CREATE TABLE timestamps (" + "_id  TEXT PRIMARY KEY, " + "stamp DATETIME NOT NULL" + ");"
+            "CREATE TABLE timestamps (" + "_id  TEXT PRIMARY KEY, " + "stamp DATETIME NOT NULL" +
+                ");"
         const val QUERY_STATEMENT =
             "SELECT strftime('%s', 'now') - strftime('%s', stamp) FROM timestamps WHERE _id = ?;"
         const val INSERT_STATEMENT = "REPLACE INTO timestamps VALUES (?, CURRENT_TIMESTAMP);"
@@ -56,10 +57,8 @@ class Timestamps @VisibleForTesting internal constructor(
         updateStatement.executeInsert()
     }
 
-    private inner class DbLifetime(
-        private val objId: String,
-        private val TTL: TimeStamp
-    ) : Lifetime {
+    private inner class DbLifetime(private val objId: String, private val TTL: TimeStamp) :
+        Lifetime {
         override val isExpired
             get() = try {
                 TimeStamp.fromSeconds(queryAge(objId)) > TTL
@@ -81,7 +80,8 @@ class Timestamps @VisibleForTesting internal constructor(
         @Query("REPLACE INTO timestamps VALUES (:id, strftime('%s'))")
         protected abstract fun touch(id: String)
 
-        private inner class LifetimeImpl(private val objId: String, private val ttl: TimeStamp) : Lifetime {
+        private inner class LifetimeImpl(private val objId: String, private val ttl: TimeStamp) :
+            Lifetime {
             override val isExpired
                 get() = queryAge(objId)?.let { TimeStamp.fromSeconds(it) > ttl } ?: true
 

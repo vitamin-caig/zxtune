@@ -1,6 +1,8 @@
 package app.zxtune.fs.http
 
 import android.net.Uri
+import java.io.IOException
+import java.io.InputStream
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -9,8 +11,6 @@ import org.junit.runner.RunWith
 import org.mockito.InOrder
 import org.mockito.kotlin.*
 import org.robolectric.RobolectricTestRunner
-import java.io.IOException
-import java.io.InputStream
 
 @RunWith(RobolectricTestRunner::class)
 class MultisourceHttpProviderTest {
@@ -157,7 +157,10 @@ class MultisourceHttpProviderTest {
             for (delay in 2..3600) {
                 now += delay * 1000
                 verifyBadHostBannedTill(now)
-                assertSame(stream, underTest.getInputStream(urisWithLimiterOf(badHostUri, goodHostUri)))
+                assertSame(
+                    stream,
+                    underTest.getInputStream(urisWithLimiterOf(badHostUri, goodHostUri))
+                )
             }
             clearInvocations(delegate, timeSource)
 
@@ -187,7 +190,10 @@ class MultisourceHttpProviderTest {
         run {
             repeat(1800) {
                 now += 1000
-                assertSame(stream, underTest.getInputStream(urisWithLimiterOf(badHostUri, goodHostUri)))
+                assertSame(
+                    stream,
+                    underTest.getInputStream(urisWithLimiterOf(badHostUri, goodHostUri))
+                )
             }
             clearInvocations(delegate, timeSource)
 

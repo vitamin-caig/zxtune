@@ -1,6 +1,8 @@
 package app.zxtune.io
 
 import app.zxtune.assertThrows
+import java.io.File
+import java.io.IOException
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -13,8 +15,6 @@ import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoMoreInteractions
 import org.robolectric.RobolectricTestRunner
-import java.io.File
-import java.io.IOException
 
 @RunWith(RobolectricTestRunner::class)
 class TorrentFileTest {
@@ -39,7 +39,8 @@ class TorrentFileTest {
         )
         verify(filesVisitor, times(114)).invoke(argThat { startsWith("Arcadia Legends/") }, gt(0L))
         verify(filesVisitor, times(47)).invoke(
-            argThat { startsWith("Arcadia Legends/MP3") }, gt(0L)
+            argThat { startsWith("Arcadia Legends/MP3") },
+            gt(0L)
         )
     }
 
@@ -65,7 +66,13 @@ class TorrentFileTest {
             }
         }
         for (case in arrayOf(
-            "3:str", "i10e", "le", "de", "detail", "d4:infodee", "d4:infod4:name4:pathee"
+            "3:str",
+            "i10e",
+            "le",
+            "de",
+            "detail",
+            "d4:infodee",
+            "d4:infod4:name4:pathee"
         )) {
             with(TorrentFile.parse(case.encodeToByteArray())) {
                 assertThrows<IllegalArgumentException> { forEachFile(filesVisitor) }
@@ -85,8 +92,9 @@ class TorrentFileTest {
     }
 }
 
-private fun getTorrent(name: String) =
-    requireNotNull(TorrentFileTest::class.java.classLoader).getResourceAsStream("torrents/${name}.torrent")
-        .use {
-            it.readBytes()
-        }
+private fun getTorrent(name: String) = requireNotNull(
+    TorrentFileTest::class.java.classLoader
+).getResourceAsStream("torrents/$name.torrent")
+    .use {
+        it.readBytes()
+    }

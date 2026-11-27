@@ -15,7 +15,8 @@ private val GENRES_TTL = fromDays(30)
 private val TRACKS_TTL = fromDays(2)
 
 class CachingCatalog internal constructor(
-    private val remote: RemoteCatalog, private val db: Database
+    private val remote: RemoteCatalog,
+    private val db: Database
 ) : Catalog {
     private val executor: CommandExecutor = CommandExecutor("modarchive")
 
@@ -48,7 +49,9 @@ class CachingCatalog internal constructor(
         })
 
     override fun queryTracks(
-        author: Author, visitor: Catalog.Visitor<Track>, progress: ProgressCallback
+        author: Author,
+        visitor: Catalog.Visitor<Track>,
+        progress: ProgressCallback
     ) {
         executor.executeQuery("tracks", object : QueryCommand {
             private val lifetime = db.getAuthorTracksLifetime(author, TRACKS_TTL)
@@ -68,7 +71,9 @@ class CachingCatalog internal constructor(
     }
 
     override fun queryTracks(
-        genre: Genre, visitor: Catalog.Visitor<Track>, progress: ProgressCallback
+        genre: Genre,
+        visitor: Catalog.Visitor<Track>,
+        progress: ProgressCallback
     ) = executor.executeQuery("tracks", object : QueryCommand {
         private val lifetime = db.getGenreTracksLifetime(genre, TRACKS_TTL)
         override val isCacheExpired: Boolean
@@ -92,7 +97,7 @@ class CachingCatalog internal constructor(
             db.findTracks(query, visitor)
         }
 
-    //TODO: another method?
+    // TODO: another method?
     override fun findRandomTracks(visitor: Catalog.Visitor<Track>) = if (remote.searchSupported()) {
         remote.findRandomTracks(TracksCacher(visitor))
     } else {

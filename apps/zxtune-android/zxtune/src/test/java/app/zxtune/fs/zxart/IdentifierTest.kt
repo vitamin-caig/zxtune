@@ -48,12 +48,17 @@ class IdentifierTest {
         testParse("zxart:/Parties", category = Identifier.CATEGORY_PARTIES)
         testParse("zxart:/Parties/1999", category = Identifier.CATEGORY_PARTIES, year = 1999)
         testParse(
-            "zxart:/Parties/2018/CC?party=123", category = Identifier.CATEGORY_PARTIES,
-            year = 2018, party = Party(123, "CC", 2018)
+            "zxart:/Parties/2018/CC?party=123",
+            category = Identifier.CATEGORY_PARTIES,
+            year = 2018,
+            party = Party(123, "CC", 2018)
         )
         testParse(
-            "zxart:/Parties/2020/DiHalt/AY?party=234", category = Identifier.CATEGORY_PARTIES,
-            year = 2020, party = Party(234, "DiHalt", 2020), compo = "AY"
+            "zxart:/Parties/2020/DiHalt/AY?party=234",
+            category = Identifier.CATEGORY_PARTIES,
+            year = 2020,
+            party = Party(234, "DiHalt", 2020),
+            compo = "AY"
         )
         testParse(
             "zxart:/Parties/2019/Paradox/Wild/nothing.mp3?party=345&track=4567",
@@ -168,12 +173,14 @@ private fun testAnalyze(
             assertEquals("findAuthorYear", year, Identifier.findAuthorYear(url, path))
             assertEquals("findAuthorTrack", track, Identifier.findAuthorTrack(url, path))
         }
+
         Identifier.CATEGORY_PARTIES -> {
             assertEquals("findParty", party, Identifier.findParty(url, path))
             assertEquals("findPartiesYear", year, Identifier.findPartiesYear(url, path))
             assertEquals("findPartyCompo", compo, Identifier.findPartyCompo(url, path))
             assertEquals("findPartyTrack", track, Identifier.findPartyTrack(url, path))
         }
+
         Identifier.CATEGORY_TOP -> {
             assertEquals("findTopTrack", track, Identifier.findTopTrack(url, path))
         }

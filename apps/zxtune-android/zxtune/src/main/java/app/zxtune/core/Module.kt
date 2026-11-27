@@ -6,16 +6,19 @@ import app.zxtune.TimeStamp
 /**
  * Module interface
  */
-interface Module : PropertiesAccessor, AdditionalFiles, Releaseable {
-  /**
-   * @return Module's duration in milliseconds
-   */
-  val duration: TimeStamp
+interface Module :
+    PropertiesAccessor,
+    AdditionalFiles,
+    Releaseable {
+    /**
+     * @return Module's duration in milliseconds
+     */
+    val duration: TimeStamp
 
-  /**
-   * Creates new player object
-   *
-   * @throws RuntimeException in case of error
-   */
-  fun createPlayer(samplerate: Int): Player
+    /**
+     * Creates new player object
+     *
+     * @throws RuntimeException in case of error
+     */
+    fun createPlayer(samplerate: Int): Player
 }

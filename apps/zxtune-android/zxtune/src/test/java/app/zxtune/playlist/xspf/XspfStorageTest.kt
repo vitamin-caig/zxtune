@@ -7,6 +7,8 @@ import androidx.core.net.toFile
 import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import app.zxtune.device.PersistentStorage
+import java.io.File
+import java.io.FileOutputStream
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -17,8 +19,6 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.mock
 import org.robolectric.RobolectricTestRunner
-import java.io.File
-import java.io.FileOutputStream
 
 @RunWith(RobolectricTestRunner::class)
 class XspfStorageTest {
@@ -41,10 +41,11 @@ class XspfStorageTest {
         }
         val subdir = object : PersistentStorage.Subdirectory {
             override suspend fun tryGet(createIfAbsent: Boolean) =
-                if (root.isDirectory || (createIfAbsent && root.mkdirs()))
+                if (root.isDirectory || (createIfAbsent && root.mkdirs())) {
                     DocumentFile.fromFile(root)
-                else
+                } else {
                     null
+                }
         }
         underTest = XspfStorage(resolver, subdir)
         assertEquals(true, storage.exists())

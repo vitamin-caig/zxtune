@@ -51,19 +51,17 @@ class PreferencesActivity :
         Analytics.sendUiEvent(Analytics.UiAction.PREFERENCES)
     }
 
-    override fun onPreferenceStartFragment(
-        caller: PreferenceFragmentCompat,
-        pref: Preference
-    ) = if ("zxtune.sound.mixer.3" == pref.key) {
-        supportFragmentManager
-            .beginTransaction()
-            .replace(android.R.id.content, makeFragment(R.xml.preferences_mixer3))
-            .addToBackStack(null)
-            .commit()
-        true
-    } else {
-        false
-    }
+    override fun onPreferenceStartFragment(caller: PreferenceFragmentCompat, pref: Preference) =
+        if ("zxtune.sound.mixer.3" == pref.key) {
+            supportFragmentManager
+                .beginTransaction()
+                .replace(android.R.id.content, makeFragment(R.xml.preferences_mixer3))
+                .addToBackStack(null)
+                .commit()
+            true
+        } else {
+            false
+        }
 
     private fun makeFragment(@XmlRes layout: Int) = PrefFragment().apply {
         this.layout = layout

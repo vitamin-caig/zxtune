@@ -5,6 +5,7 @@ import app.zxtune.fs.DatabaseTestUtils.testCheckObjectGrouping
 import app.zxtune.fs.DatabaseTestUtils.testFindObjects
 import app.zxtune.fs.DatabaseTestUtils.testQueryObjects
 import app.zxtune.fs.DatabaseTestUtils.testVisitor
+import java.io.IOException
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -15,7 +16,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.inOrder
 import org.robolectric.RobolectricTestRunner
-import java.io.IOException
 
 @RunWith(RobolectricTestRunner::class)
 class DatabaseTest {
@@ -162,4 +162,4 @@ private fun makeAuthor(id: Int, letter: Char) = Author(id, "$letter - $id", "Aut
 private fun makeAuthor(id: Int) = Author(id, "author $id", "Author $id")
 private fun makeCountry(id: Int) = Country(id, "Country $id")
 private fun makeGroup(id: Int) = Group(id, "Group $id")
-private fun makeTrack(id: Int) = Track(id, "track${id}", id * 1024)
+private fun makeTrack(id: Int) = Track(id, "track$id", id * 1024)

@@ -13,10 +13,13 @@ internal class VfsRootAminet private constructor(
     parent: VfsObject,
     private val context: Context,
     private val remote: RemoteCatalog
-) : HttpRootBase(parent, Catalog.create(context, remote, "aminet"), Path.create()), VfsRoot {
+) : HttpRootBase(parent, Catalog.create(context, remote, "aminet"), Path.create()),
+    VfsRoot {
 
     constructor(parent: VfsObject, context: Context, http: MultisourceHttpProvider) : this(
-        parent, context, RemoteCatalog(http)
+        parent,
+        context,
+        RemoteCatalog(http)
     )
 
     override val name: String

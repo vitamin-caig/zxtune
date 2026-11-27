@@ -15,8 +15,8 @@ internal interface Sink {
     fun sendSocialEvent(path: Uri, app: String, action: Analytics.SocialAction)
     fun sendUiEvent(action: Analytics.UiAction)
 
-    //! @param scopeSize - uris count for add, selection size else
-    //TODO: cleanup
+    // ! @param scopeSize - uris count for add, selection size else
+    // TODO: cleanup
     fun sendPlaylistEvent(action: Analytics.PlaylistAction, param: Int)
     fun sendVfsEvent(id: String, scope: String, action: Analytics.VfsAction, duration: Long)
     fun sendNoTracksFoundEvent(uri: Uri)

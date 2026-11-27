@@ -29,7 +29,9 @@ class Model @VisibleForTesting internal constructor(
 ) : AndroidViewModel(application) {
 
     private val _filter = MutableSharedFlow<String>(
-        replay = 0, extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST
+        replay = 0,
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
     )
     private val _updates
         get() = client.observeContent()
@@ -91,7 +93,8 @@ class Model @VisibleForTesting internal constructor(
 
         private fun matchEntry(entry: Entry, filter: String) =
             entry.title.contains(filter, true) || entry.author.contains(
-                filter, true
+                filter,
+                true
             ) || entry.location.displayFilename.contains(filter, true)
     }
 }

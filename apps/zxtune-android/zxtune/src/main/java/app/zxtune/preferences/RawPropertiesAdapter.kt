@@ -29,12 +29,11 @@ class RawPropertiesAdapter(val target: PropertiesModifier) {
         }
     }
 
-    private fun setProperty(name: String, value: String) =
-        if (isNumber(value)) {
-            target.setProperty(name, value.toLong())
-        } else {
-            target.setProperty(name, value)
-        }
+    private fun setProperty(name: String, value: String) = if (isNumber(value)) {
+        target.setProperty(name, value.toLong())
+    } else {
+        target.setProperty(name, value)
+    }
 }
 
 private fun isNumber(seq: CharSequence) = when (seq.firstOrNull()) {

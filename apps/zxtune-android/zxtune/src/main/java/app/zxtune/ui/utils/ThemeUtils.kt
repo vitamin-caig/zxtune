@@ -24,11 +24,14 @@ object ThemeUtils {
             require(THEME_DEFAULT == ctx.getString(R.string.pref_ui_theme_default))
             require(
                 arrayOf(
-                    THEME_DARK, THEME_LIGHT, THEME_SYSTEM
+                    THEME_DARK,
+                    THEME_LIGHT,
+                    THEME_SYSTEM
                 ).contentEquals(ctx.resources.getStringArray(R.array.pref_ui_theme_values))
             )
             val value = Preferences.getDefaultSharedPreferences(ctx).getString(
-                PREF_KEY, THEME_DEFAULT
+                PREF_KEY,
+                THEME_DEFAULT
             )
             applyTheme(value!!)
         }

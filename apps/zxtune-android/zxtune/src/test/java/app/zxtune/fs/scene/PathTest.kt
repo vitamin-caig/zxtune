@@ -47,7 +47,9 @@ private fun verifyRoot(path: app.zxtune.fs.httpdir.Path) = with(path) {
     with(getRemoteUris()) {
         assertEquals("getRemoteUris.length", 2, size)
         assertEquals(
-            "getRemoteUris[0]", "${BuildConfig.CDN_ROOT}/browse/scene/music/", get(0).toString()
+            "getRemoteUris[0]",
+            "${BuildConfig.CDN_ROOT}/browse/scene/music/",
+            get(0).toString()
         )
         assertEquals("getRemoteUris[1]", "https://archive.scene.org/pub/music/", get(1).toString())
     }
@@ -68,7 +70,9 @@ private fun verifyDir(path: app.zxtune.fs.httpdir.Path) = with(path) {
             get(0).toString()
         )
         assertEquals(
-            "getRemoteUris[1]", "https://archive.scene.org/pub/music/dir/", get(1).toString()
+            "getRemoteUris[1]",
+            "https://archive.scene.org/pub/music/dir/",
+            get(1).toString()
         )
     }
     assertEquals("getLocalId", "dir", getLocalId())

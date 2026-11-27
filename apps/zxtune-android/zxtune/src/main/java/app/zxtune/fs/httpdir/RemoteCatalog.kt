@@ -7,10 +7,10 @@ import app.zxtune.fs.Jsoup.findFirst
 import app.zxtune.fs.Jsoup.findFirstText
 import app.zxtune.fs.Jsoup.nextSibling
 import app.zxtune.fs.http.MultisourceHttpProvider
-import org.jsoup.nodes.Document
-import org.jsoup.nodes.Element
 import java.io.IOException
 import java.io.InputStream
+import org.jsoup.nodes.Document
+import org.jsoup.nodes.Element
 
 open class RemoteCatalog(protected val http: MultisourceHttpProvider) : Catalog {
 
@@ -94,8 +94,8 @@ private fun parseTableMarkup(doc: Document, visitor: Catalog.DirVisitor): Boolea
         }
         val description = row.findFirstText(
             "td:has(a) ~ td:matches(^ *([0-9]{4}-" +
-                    "([01][0-9]|[JFMASOND][a-z][a-z])-[0-3][0-9] " +
-                    "[0-5][0-9](:[0-5][0-9])+) *$)"
+                "([01][0-9]|[JFMASOND][a-z][a-z])-[0-3][0-9] " +
+                "[0-5][0-9](:[0-5][0-9])+) *$)"
         )?.trim() ?: ""
         row.findFirst("td:has(a) ~ td:matches(^ *([0-9.]+[KM]?) *$)")?.let { size ->
             visitor.acceptFile(name, description, size.text().trim())
@@ -134,7 +134,7 @@ private fun parsePreMarkup(doc: Document, visitor: Catalog.DirVisitor): Boolean 
 private fun findEntryHref(anchor: Element): String? {
     val href = Uri.decode(anchor.attr("href"))
     val text = anchor.text()
-    //text may be truncated/ellipsized/etc
+    // text may be truncated/ellipsized/etc
     val minMatchedSymbols = 16
     val toMatch = minOf(href.length, text.length, minMatchedSymbols)
     return href.takeIf { href.regionMatches(0, text, 0, toMatch) }

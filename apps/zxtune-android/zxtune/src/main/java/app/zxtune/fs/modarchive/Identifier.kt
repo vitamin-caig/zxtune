@@ -24,7 +24,7 @@ object Identifier {
     private const val POS_AUTHOR_NAME = 1
     private const val POS_GENRE_NAME = 1
 
-    //private const val POS_TRACK_FILENAME = 2
+    // private const val POS_TRACK_FILENAME = 2
     private const val PARAM_AUTHOR = "author"
     private const val PARAM_GENRE = "genre"
     private const val PARAM_TRACK = "track"

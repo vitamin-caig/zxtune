@@ -132,7 +132,8 @@ private class Tables {
         companion object {
             const val NAME = "authors"
             const val CREATE_QUERY =
-                "CREATE TABLE authors (" + "_id  INTEGER PRIMARY KEY, " + "nickname TEXT NOT NULL, " + "name TEXT, " + "has_photo INTEGER);"
+                "CREATE TABLE authors (" + "_id  INTEGER PRIMARY KEY, " +
+                    "nickname TEXT NOT NULL, " + "name TEXT, " + "has_photo INTEGER);"
             const val FIELDS_COUNT = 4
 
             fun createAuthor(cursor: Cursor) = run {
@@ -151,7 +152,10 @@ private class Tables {
         companion object {
             const val NAME = "tracks"
             const val CREATE_QUERY =
-                "CREATE TABLE tracks (" + "_id INTEGER PRIMARY KEY, " + "filename TEXT NOT NULL, " + "title TEXT, " + "duration INTEGER, " + "date INTEGER);"
+                "CREATE TABLE tracks (" + "_id INTEGER PRIMARY KEY, " + "filename TEXT NOT NULL, " +
+                    "title TEXT, " +
+                    "duration INTEGER, " +
+                    "date INTEGER);"
             const val FIELDS_COUNT = 5
 
             fun createTrack(cursor: Cursor, fieldOffset: Int = 0) = run {

@@ -77,7 +77,8 @@ class RemoteCatalogTest {
         verify(visitor).accept(argThat { matches(5607, "Ozzyoss", 5) })
         verify(visitor, atLeast(groupsApprox)).accept(any())
         verify(progress, atLeast(pagesMin)).onProgressUpdate(
-            gt(groupsApprox / pagesMin), gt(groupsApprox)
+            gt(groupsApprox / pagesMin),
+            gt(groupsApprox)
         )
         verifyNoMoreInteractions(visitor, progress)
     }
@@ -93,7 +94,8 @@ class RemoteCatalogTest {
         verify(visitor).accept(argThat { matches(264, "MVX Module", 12) })
         verify(visitor, atLeast(groupsApprox)).accept(any())
         verify(progress, atLeast(pagesMin)).onProgressUpdate(
-            gt(groupsApprox / pagesMin), gt(groupsApprox)
+            gt(groupsApprox / pagesMin),
+            gt(groupsApprox)
         )
         verifyNoMoreInteractions(visitor, progress)
     }
@@ -102,7 +104,8 @@ class RemoteCatalogTest {
     fun `test getTrackUris`() = with(RemoteCatalog.getTrackUris("/pub/modules/track.gz")) {
         assertEquals(2L, size.toLong())
         assertEquals(
-            "${BuildConfig.CDN_ROOT}/download/modland/pub/modules/track.gz", get(0).toString()
+            "${BuildConfig.CDN_ROOT}/download/modland/pub/modules/track.gz",
+            get(0).toString()
         )
         assertEquals(
             "https://ftp.amigascne.org/mirrors/ftp.modland.com/pub/modules/track.gz",
@@ -113,4 +116,3 @@ class RemoteCatalogTest {
 
 private fun Group.matches(id: Int, name: String, tracksMin: Int) =
     this.id == id && this.name == name && this.tracks >= tracksMin
-

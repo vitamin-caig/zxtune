@@ -3,9 +3,8 @@ package app.zxtune.fs.httpdir
 const val DELIMITER = '/'
 const val DELIMITER_STR = DELIMITER.toString()
 
-abstract class PathBase protected constructor(
-    val elements: List<String>, val isDir: Boolean
-) : Path {
+abstract class PathBase protected constructor(val elements: List<String>, val isDir: Boolean) :
+    Path {
 
     protected fun getRemoteId() = getLocalId().let { local ->
         if (isDir && local.isNotEmpty()) {

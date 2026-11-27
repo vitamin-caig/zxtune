@@ -60,11 +60,10 @@ class TransactionalOutputStream(private val target: File) : OutputStream() {
         write(b)
     }
 
-    private fun onDelegate(op: OutputStream.() -> Unit) =
-        try {
-            op(delegate!!)
-        } catch (e: IOException) {
-            confirmed = false
-            throw e
-        }
+    private fun onDelegate(op: OutputStream.() -> Unit) = try {
+        op(delegate!!)
+    } catch (e: IOException) {
+        confirmed = false
+        throw e
+    }
 }

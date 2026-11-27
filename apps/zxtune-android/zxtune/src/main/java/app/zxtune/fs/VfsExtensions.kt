@@ -70,10 +70,12 @@ val VfsDir.searchEngine
     get() = getExtension(VfsExtensions.SEARCH_ENGINE) as? VfsExtensions.SearchEngine
 
 val VfsDir.comparator
-    @Suppress("UNCHECKED_CAST") get() = getExtension(VfsExtensions.COMPARATOR) as? Comparator<VfsObject>
+    @Suppress("UNCHECKED_CAST")
+    get() = getExtension(VfsExtensions.COMPARATOR) as? Comparator<VfsObject>
 
 val VfsDir.feed
-    @Suppress("UNCHECKED_CAST") get() = getExtension(VfsExtensions.FEED) as? Iterator<VfsFile>
+    @Suppress("UNCHECKED_CAST")
+    get() = getExtension(VfsExtensions.FEED) as? Iterator<VfsFile>
 
 val VfsFile.file
     get() = getExtension(VfsExtensions.FILE) as? File

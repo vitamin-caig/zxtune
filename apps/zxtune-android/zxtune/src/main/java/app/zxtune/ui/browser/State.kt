@@ -16,7 +16,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 internal class State @VisibleForTesting constructor(
-    ctx: Context, private val ioDispatcher: CoroutineDispatcher
+    ctx: Context,
+    private val ioDispatcher: CoroutineDispatcher
 ) {
     private val prefs = getDataStore(ctx)
     private var _current: PathAndPosition? = null

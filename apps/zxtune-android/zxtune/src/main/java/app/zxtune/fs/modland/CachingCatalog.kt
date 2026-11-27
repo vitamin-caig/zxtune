@@ -47,7 +47,8 @@ class CachingCatalog internal constructor(remote: RemoteCatalog, private val db:
 
             override fun updateCache() = db.runInTransaction {
                 remote.queryGroups(
-                    filter, { obj -> db.addGroup(category, obj) },
+                    filter,
+                    { obj -> db.addGroup(category, obj) },
                     progress
                 )
                 lifetime.update()
@@ -97,7 +98,7 @@ class CachingCatalog internal constructor(remote: RemoteCatalog, private val db:
                         }
                     }, StubProgressCallback.instance())
                     return found
-                        ?: throw IOException("Failed to get track '${filename}' from group=${id}")
+                        ?: throw IOException("Failed to get track '$filename' from group=$id")
                 }
             })
     }

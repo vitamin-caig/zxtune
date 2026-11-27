@@ -41,7 +41,7 @@ class MainService : MediaBrowserServiceCompat() {
     private var weakDelegate: Delegate? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        LOG.d { "onStartCommand(${intent})" }
+        LOG.d { "onStartCommand($intent)" }
         when (intent?.action) {
             Intent.ACTION_MEDIA_BUTTON -> MediaButtonReceiver.handleIntent(delegate.session, intent)
         }
@@ -49,9 +49,11 @@ class MainService : MediaBrowserServiceCompat() {
     }
 
     override fun onGetRoot(
-        clientPackageName: String, clientUid: Int, rootHints: Bundle?
+        clientPackageName: String,
+        clientUid: Int,
+        rootHints: Bundle?
     ): BrowserRoot? {
-        LOG.d { "onGetRoot(${clientPackageName})" }
+        LOG.d { "onGetRoot($clientPackageName)" }
         return if (clientPackageName == packageName) {
             delegate // preload
             BrowserRoot(getString(R.string.app_name), null)
@@ -61,7 +63,8 @@ class MainService : MediaBrowserServiceCompat() {
     }
 
     override fun onLoadChildren(
-        parentId: String, result: Result<List<MediaBrowserCompat.MediaItem>>
+        parentId: String,
+        result: Result<List<MediaBrowserCompat.MediaItem>>
     ) = result.sendError(null)
 
     override fun onDestroy() {
@@ -76,7 +79,9 @@ class MainService : MediaBrowserServiceCompat() {
     }
 
     private class Delegate(
-        svc: Service, trace: Analytics.BaseTrace, private val scope: CoroutineScope
+        svc: Service,
+        trace: Analytics.BaseTrace,
+        private val scope: CoroutineScope
     ) {
 
         private val resources = ArrayList<Releaseable>()
@@ -116,7 +121,7 @@ class MainService : MediaBrowserServiceCompat() {
             val api = Api.load().await()
             runCatching {
                 LOG.d { "JNI is ready" }
-                val prefs = getDefaultSharedPreferences(ctx);
+                val prefs = getDefaultSharedPreferences(ctx)
                 val options = api.getOptions()
                 addResource(subscribe(prefs, options))
             }.onFailure {

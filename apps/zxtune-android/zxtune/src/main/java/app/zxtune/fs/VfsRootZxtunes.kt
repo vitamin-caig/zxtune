@@ -19,8 +19,11 @@ import app.zxtune.fs.zxtunes.RemoteCatalog
 import app.zxtune.fs.zxtunes.Track
 
 class VfsRootZxtunes(
-    override val parent: VfsObject, private val context: Context, http: MultisourceHttpProvider
-) : StubObject(), VfsRoot {
+    override val parent: VfsObject,
+    private val context: Context,
+    http: MultisourceHttpProvider
+) : StubObject(),
+    VfsRoot {
     private val catalog = Catalog.create(context, http)
     private val groups = arrayOf<GroupingDir>(AuthorsDir())
 
@@ -32,10 +35,12 @@ class VfsRootZxtunes(
         get() = context.getString(R.string.vfs_zxtunes_root_description)
 
     override fun getExtension(id: String) = when (id) {
-        //assume root will search by authors
-        VfsExtensions.SEARCH_ENGINE -> if (catalog.searchSupported()) AuthorsSearchEngine() else null
+        // assume root will search by authors
+        VfsExtensions.SEARCH_ENGINE ->
+            if (catalog.searchSupported()) AuthorsSearchEngine() else null
 
         VfsExtensions.ICON -> R.drawable.ic_browser_vfs_zxtunes
+
         else -> super.getExtension(id)
     }
 
@@ -59,7 +64,9 @@ class VfsRootZxtunes(
             ImageFile(it)
         }
 
-    private abstract inner class GroupingDir(val path: String) : StubObject(), VfsDir {
+    private abstract inner class GroupingDir(val path: String) :
+        StubObject(),
+        VfsDir {
         override val uri: Uri
             get() = Identifier.forCategory(path).build()
 
@@ -75,8 +82,11 @@ class VfsRootZxtunes(
             get() = this@VfsRootZxtunes
 
         override fun getExtension(id: String) = when (id) {
-            VfsExtensions.SEARCH_ENGINE -> if (catalog.searchSupported()) AuthorsSearchEngine()
-            else null
+            VfsExtensions.SEARCH_ENGINE -> if (catalog.searchSupported()) {
+                AuthorsSearchEngine()
+            } else {
+                null
+            }
 
             else -> super.getExtension(id)
         }
@@ -89,7 +99,6 @@ class VfsRootZxtunes(
         override fun resolve(uri: Uri, path: List<String>) = Identifier.findTrack(uri, path)?.let {
             TrackFile(uri, it)
         } ?: resolveDir(uri, path) ?: this
-
     }
 
     private fun resolveDir(uri: Uri, path: List<String>) =
@@ -99,7 +108,9 @@ class VfsRootZxtunes(
             } ?: AuthorDir(author)
         }
 
-    private inner class AuthorDir(private val author: Author) : StubObject(), VfsDir {
+    private inner class AuthorDir(private val author: Author) :
+        StubObject(),
+        VfsDir {
         override val uri: Uri
             get() = Identifier.forAuthor(author).build()
         override val name
@@ -125,17 +136,22 @@ class VfsRootZxtunes(
         override fun getExtension(id: String) = when (id) {
             VfsExtensions.COVER_ART_URI -> catalog.queryAuthor(author.id)
                 ?.takeIf { true == it.hasPhoto }?.let { Identifier.forPhotoOf(it) }
+
             // assume called on enumerated object with full Author
             VfsExtensions.ICON_URI -> author.takeIf { true == it.hasPhoto }?.let {
                 Identifier.forPhotoOf(it)
             }
+
             else -> super.getExtension(id)
         }
     }
 
     private inner class AuthorDateDir(
-        private val author: Author, private val date: Int, private val count: Int
-    ) : StubObject(), VfsDir {
+        private val author: Author,
+        private val date: Int,
+        private val count: Int
+    ) : StubObject(),
+        VfsDir {
         override val uri: Uri
             get() = Identifier.forAuthor(author, date).build()
         override val name
@@ -153,7 +169,8 @@ class VfsRootZxtunes(
         }
     }
 
-    private inner class TrackFile(override val uri: Uri, private val module: Track) : StubObject(),
+    private inner class TrackFile(override val uri: Uri, private val module: Track) :
+        StubObject(),
         VfsFile {
         override val name
             get() = requireNotNull(uri.lastPathSegment)
@@ -184,7 +201,8 @@ class VfsRootZxtunes(
         private val author: Author,
         override val parent: VfsObject? = null,
         override val size: String = ""
-    ) : StubObject(), VfsFile {
+    ) : StubObject(),
+        VfsFile {
         override val uri: Uri
             get() = Identifier.forPhotoOf(author)
         override val name

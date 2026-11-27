@@ -17,7 +17,7 @@ class Path private constructor(elements: List<String>, isDir: Boolean) :
             Cdn.joshw(catalogue, path),
             Uri.Builder()
                 .scheme("https")
-                .authority("${catalogue}.joshw.info")
+                .authority("$catalogue.joshw.info")
                 .path(path)
                 .build()
         )
@@ -27,8 +27,7 @@ class Path private constructor(elements: List<String>, isDir: Boolean) :
 
     override fun getUri(): Uri = Uri.Builder().scheme(SCHEME).path(getRemoteId()).build()
 
-    override fun build(elements: List<String>, isDir: Boolean) =
-        // roots are always directories
+    override fun build(elements: List<String>, isDir: Boolean) = // roots are always directories
         Path(elements, isDir || elements.size < 2)
 
     fun isCatalogue() = elements.size == 1
@@ -49,11 +48,10 @@ class Path private constructor(elements: List<String>, isDir: Boolean) :
         fun create() = EMPTY
 
         @JvmStatic
-        fun parse(uri: Uri) =
-            if (SCHEME == uri.scheme) {
-                uri.path?.let { EMPTY.getChild(it) as Path } ?: EMPTY
-            } else {
-                null
-            }
+        fun parse(uri: Uri) = if (SCHEME == uri.scheme) {
+            uri.path?.let { EMPTY.getChild(it) as Path } ?: EMPTY
+        } else {
+            null
+        }
     }
 }

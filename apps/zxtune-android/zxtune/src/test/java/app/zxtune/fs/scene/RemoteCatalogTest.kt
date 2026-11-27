@@ -22,10 +22,14 @@ class RemoteCatalogTest(remoteUrlIdx: Int) : RemoteCatalogTestBase(remoteUrlIdx)
     @Test
     fun `test root`() = with(Path.create()) {
         val entries = arrayOf(
-            "artists", "",
-            "compos", "",
-            "disks", "",
-            "groups", ""
+            "artists",
+            "",
+            "compos",
+            "",
+            "disks",
+            "",
+            "groups",
+            ""
         )
         test(this, entries, Mode.CHECK_MISSED)
     }
@@ -33,9 +37,12 @@ class RemoteCatalogTest(remoteUrlIdx: Int) : RemoteCatalogTestBase(remoteUrlIdx)
     @Test
     fun `test listing`() = with(Path.parse(Uri.parse("scene:/groups/farb-rausch/"))!!) {
         val entries = arrayOf(
-            "005-mentz-last_shadow.mp3", "7.2M",
-            "018-rp-axodry.mp3", if (remoteUrlIdx == 0) "3.6M" else "3.5M",
-            "wayfinder-fr-025_(single_edit).mp3", "4.2M"
+            "005-mentz-last_shadow.mp3",
+            "7.2M",
+            "018-rp-axodry.mp3",
+            if (remoteUrlIdx == 0) "3.6M" else "3.5M",
+            "wayfinder-fr-025_(single_edit).mp3",
+            "4.2M"
         )
         test(this, entries, Mode.CHECK_MISSED)
     }

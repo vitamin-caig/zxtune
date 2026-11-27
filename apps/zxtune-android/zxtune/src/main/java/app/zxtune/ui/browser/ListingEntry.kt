@@ -33,9 +33,8 @@ data class ListingEntry(
         }
 
     companion object {
-        fun makeFolder(
-            uri: Uri, title: String, description: String, icon: Icon? = null
-        ) = ListingEntry(uri, title, description, null, icon, null)
+        fun makeFolder(uri: Uri, title: String, description: String, icon: Icon? = null) =
+            ListingEntry(uri, title, description, null, icon, null)
 
         fun makeFile(
             uri: Uri,

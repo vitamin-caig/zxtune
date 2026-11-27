@@ -50,6 +50,7 @@ internal class ControlCallback(
 
     override fun onCustomAction(action: String, extra: Bundle?) = when (action) {
         MainService.CUSTOM_ACTION_ADD_CURRENT -> addCurrent()
+
         MainService.CUSTOM_ACTION_ADD -> extra?.getParcelableArrayCompat<Uri>("uris")?.let {
             ScanService.add(ctx, Array(it.size) { idx -> it[idx] as Uri })
         } ?: Unit
@@ -60,14 +61,17 @@ internal class ControlCallback(
     override fun onCommand(command: String?, extras: Bundle?, cb: ResultReceiver?) =
         when (command) {
             MainService.COMMAND_SET_CURRENT_PARAMETERS -> ifNotNulls(
-                extras, svc.playbackProperties
+                extras,
+                svc.playbackProperties
             ) { data, props ->
                 setProperties(data, props)
                 cb?.send(0, data)
             } ?: cb?.send(-1, null) ?: Unit
 
             MainService.COMMAND_GET_CURRENT_PARAMETERS -> ifNotNulls(
-                extras, svc.playbackProperties, cb
+                extras,
+                svc.playbackProperties,
+                cb
             ) { query, props, receiver ->
                 getProperties(props, query)
                 receiver.send(0, query)

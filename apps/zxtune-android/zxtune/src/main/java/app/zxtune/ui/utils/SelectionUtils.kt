@@ -14,7 +14,9 @@ import androidx.recyclerview.selection.SelectionTracker
 import app.zxtune.R
 
 class SelectionUtils<T : Any>(
-    parent: ViewGroup, private val tracker: SelectionTracker<T>, private val client: Client<T>
+    parent: ViewGroup,
+    private val tracker: SelectionTracker<T>,
+    private val client: Client<T>
 ) : SelectionTracker.SelectionObserver<T>() {
     interface Client<T> {
         fun getTitle(count: Int): String
@@ -49,17 +51,16 @@ class SelectionUtils<T : Any>(
 
     override fun onSelectionRestored() = onSelectionChanged()
 
-    private class ActionLayout(
-        parent: ViewGroup,
-        setupToolbar: Toolbar.() -> Unit,
-    ) {
+    private class ActionLayout(parent: ViewGroup, setupToolbar: Toolbar.() -> Unit,) {
         init {
             require(parent.childCount == 1)
         }
 
         private val userContent = parent[0]
         private val panel = LayoutInflater.from(parent.context).inflate(
-            R.layout.selection, parent, false
+            R.layout.selection,
+            parent,
+            false
         ) as Toolbar
 
         private val animation = AnimatorSet().apply {
@@ -149,7 +150,9 @@ class SelectionUtils<T : Any>(
     companion object {
         @JvmStatic
         fun <T : Any> install(
-            parent: FrameLayout, tracker: SelectionTracker<T>, client: Client<T>
+            parent: FrameLayout,
+            tracker: SelectionTracker<T>,
+            client: Client<T>
         ) {
             tracker.addObserver(SelectionUtils(parent, tracker, client))
         }

@@ -17,7 +17,8 @@ internal class VfsRootAsma(
     parent: VfsObject,
     private val context: Context,
     http: MultisourceHttpProvider
-) : HttpRootBase(parent, Catalog.create(context, http, "asma"), Path.create()), VfsRoot {
+) : HttpRootBase(parent, Catalog.create(context, http, "asma"), Path.create()),
+    VfsRoot {
 
     override val name: String
         get() = context.getString(R.string.vfs_asma_root_name)

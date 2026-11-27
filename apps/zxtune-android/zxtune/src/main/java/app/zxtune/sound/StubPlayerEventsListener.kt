@@ -5,11 +5,12 @@
  */
 package app.zxtune.sound
 
-open class StubPlayerEventsListener  // permit inheritance
-protected constructor() : PlayerEventsListener {
-  override fun onStart() {}
-  override fun onSeeking() {}
-  override fun onFinish() {}
-  override fun onStop() {}
-  override fun onError(e: Exception) {}
+open class StubPlayerEventsListener // permit inheritance
+protected constructor() :
+    PlayerEventsListener {
+    override fun onStart() {}
+    override fun onSeeking() {}
+    override fun onFinish() {}
+    override fun onStop() {}
+    override fun onError(e: Exception) {}
 }

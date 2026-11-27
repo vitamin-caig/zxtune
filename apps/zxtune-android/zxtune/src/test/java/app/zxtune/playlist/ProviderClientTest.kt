@@ -51,7 +51,12 @@ class ProviderClientTest {
             }
             on {
                 query(
-                    any(), anyOrNull(), anyOrNull(), anyOrNull(), anyOrNull(), any()
+                    any(),
+                    anyOrNull(),
+                    anyOrNull(),
+                    anyOrNull(),
+                    anyOrNull(),
+                    any()
                 )
             } doReturn mock()
         }
@@ -68,7 +73,12 @@ class ProviderClientTest {
         inOrder(resolver) {
             verify(resolver).registerContentObserver(PlaylistQuery.ALL, true, observer)
             verify(resolver, times(10)).query(
-                eq(PlaylistQuery.ALL), eq(null), eq(null), eq(null), eq(null), any()
+                eq(PlaylistQuery.ALL),
+                eq(null),
+                eq(null),
+                eq(null),
+                eq(null),
+                any()
             )
             verify(resolver).unregisterContentObserver(observer)
         }
@@ -81,7 +91,13 @@ class ProviderClientTest {
         val content = MatrixCursor(columns, 1).apply {
             addRow(
                 arrayOf(
-                    123, 0, "scheme://host/path#fragment", "author", "title", 123456L, byteArrayOf()
+                    123,
+                    0,
+                    "scheme://host/path#fragment",
+                    "author",
+                    "title",
+                    123456L,
+                    byteArrayOf()
                 )
             )
         }
@@ -89,7 +105,12 @@ class ProviderClientTest {
         resolver.stub {
             on {
                 query(
-                    any(), anyOrNull(), anyOrNull(), anyOrNull(), anyOrNull(), any()
+                    any(),
+                    anyOrNull(),
+                    anyOrNull(),
+                    anyOrNull(),
+                    anyOrNull(),
+                    any()
                 )
             } doAnswer {
                 signal = it.getArgument(5)
@@ -101,7 +122,8 @@ class ProviderClientTest {
             get(0).run {
                 assertEquals(123, id)
                 assertEquals(
-                    Identifier.parse("scheme://host/path#fragment"), location
+                    Identifier.parse("scheme://host/path#fragment"),
+                    location
                 )
                 assertEquals("author", author)
                 assertEquals("title", title)
@@ -111,5 +133,5 @@ class ProviderClientTest {
         verify(resolver).query(PlaylistQuery.ALL, null, null, null, null, signal)
     }
 
-    //TODO: add another tests
+    // TODO: add another tests
 }

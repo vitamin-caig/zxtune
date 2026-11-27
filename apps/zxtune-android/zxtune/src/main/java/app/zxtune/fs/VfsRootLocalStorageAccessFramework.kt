@@ -21,7 +21,9 @@ import app.zxtune.fs.local.Utils.rootId
 import java.io.File
 
 @RequiresApi(29)
-class VfsRootLocalStorageAccessFramework(private val context: Context) : StubObject(), VfsRoot {
+class VfsRootLocalStorageAccessFramework(private val context: Context) :
+    StubObject(),
+    VfsRoot {
     private val manager by lazy {
         requireNotNull(context.getSystemService<StorageManager>())
     }
@@ -63,11 +65,13 @@ class VfsRootLocalStorageAccessFramework(private val context: Context) : StubObj
 
     private fun resolve(id: Identifier): VfsObject? = when {
         id == Identifier.EMPTY -> this
+
         id.root.isEmpty() -> convertLegacyIdentifier(id)?.let {
             resolve(it)
         }
 
         id.path.isEmpty() -> StorageRoot(id)
+
         else -> accessibleDirectories.findAncestor(id)?.let { treeId ->
             DocumentFile.fromTreeUri(context, id.getDocumentUriUsingTree(treeId))?.run {
                 if (isDirectory) LocalDir(id, treeId) else LocalFile(id, treeId)
@@ -82,9 +86,7 @@ class VfsRootLocalStorageAccessFramework(private val context: Context) : StubObj
 
     private fun query(uri: Uri, vararg columns: String) = resolver.query(uri, columns, null, null)
 
-    private abstract inner class BaseObject(
-        protected val id: Identifier,
-    ) : StubObject() {
+    private abstract inner class BaseObject(protected val id: Identifier,) : StubObject() {
 
         override val uri: Uri
             get() = id.fsUri
@@ -94,27 +96,28 @@ class VfsRootLocalStorageAccessFramework(private val context: Context) : StubObj
             get() = resolve(id.parent)
     }
 
-    private inner class StorageRoot(
-        id: Identifier,
-        override val description: String = "",
-    ) : BaseObject(id), VfsDir {
+    private inner class StorageRoot(id: Identifier, override val description: String = "",) :
+        BaseObject(id),
+        VfsDir {
 
         override fun enumerate(visitor: VfsDir.Visitor) = getPhantomDirs(id, visitor)
 
         override val parent = this@VfsRootLocalStorageAccessFramework
 
         override fun getExtension(id: String) = when (id) {
-            VfsExtensions.PERMISSION_QUERY_INTENT -> ResultActivity.createStoragePermissionRequestIntent(
-                context, this.id.rootUri
-            )
+            VfsExtensions.PERMISSION_QUERY_INTENT ->
+                ResultActivity.createStoragePermissionRequestIntent(context, this.id.rootUri)
 
             else -> super.getExtension(id)
         }
     }
 
     private inner class LocalDir(
-        id: Identifier, treeId: Identifier? = null, override val description: String = ""
-    ) : BaseObject(id), VfsDir {
+        id: Identifier,
+        treeId: Identifier? = null,
+        override val description: String = ""
+    ) : BaseObject(id),
+        VfsDir {
 
         private val treeId by lazy {
             treeId ?: accessibleDirectories.findAncestor(id)
@@ -131,13 +134,11 @@ class VfsRootLocalStorageAccessFramework(private val context: Context) : StubObj
                 }
 
             VfsExtensions.COVER_ART_URI -> AlbumArt.forDir(this)
+
             else -> super.getExtension(id)
         }
 
-        private fun getDocumentChildren(
-            treeId: Identifier,
-            visitor: VfsDir.Visitor,
-        ) = query(
+        private fun getDocumentChildren(treeId: Identifier, visitor: VfsDir.Visitor,) = query(
             id.getTreeChildDocumentUri(treeId),
             DocumentsContract.Document.COLUMN_DOCUMENT_ID,
             DocumentsContract.Document.COLUMN_MIME_TYPE,
@@ -168,7 +169,8 @@ class VfsRootLocalStorageAccessFramework(private val context: Context) : StubObj
         treeId: Identifier? = null,
         override val description: String = "",
         override val size: String = "",
-    ) : BaseObject(id), VfsFile {
+    ) : BaseObject(id),
+        VfsFile {
 
         private val treeId by lazy {
             treeId ?: accessibleDirectories.findAncestor(id)
@@ -176,7 +178,8 @@ class VfsRootLocalStorageAccessFramework(private val context: Context) : StubObj
 
         override fun getExtension(id: String) = when (id) {
             VfsExtensions.FILE_DESCRIPTOR -> resolver.openFileDescriptor(
-                fileUri, "r"
+                fileUri,
+                "r"
             )?.fileDescriptor
 
             else -> super.getExtension(id)
@@ -201,7 +204,11 @@ class VfsRootLocalStorageAccessFramework(private val context: Context) : StubObj
     companion object {
         private fun String.extractRelativePath(subpath: String) = when {
             this == subpath -> ""
-            startsWith(subpath) && getOrNull(subpath.length) == File.separatorChar -> drop(subpath.length + 1)
+
+            startsWith(
+                subpath
+            ) && getOrNull(subpath.length) == File.separatorChar -> drop(subpath.length + 1)
+
             else -> null
         }
     }

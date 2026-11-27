@@ -15,6 +15,7 @@ import app.zxtune.fs.provider.Schema
 import app.zxtune.fs.provider.VfsProviderClient
 import app.zxtune.fs.provider.VfsProviderClient.ParentsCallback
 import app.zxtune.ui.utils.FilteredListState
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineName
@@ -42,7 +43,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
-import java.util.concurrent.atomic.AtomicReference
 
 /*
 TODO:
@@ -103,10 +103,7 @@ class Model @VisibleForTesting internal constructor(
         }
     }
 
-    data class Notification(
-        val message: String,
-        val action: Intent?,
-    )
+    data class Notification(val message: String, val action: Intent?,)
 
     // Use SharedFlow(replay=1) to support initial value absence - no redundant data in _state
     // Current directory content snapshot. Use SharedFlow to support re-sending in cancelSearch
@@ -119,13 +116,16 @@ class Model @VisibleForTesting internal constructor(
 
     // Dynamic search content
     private val _searchContent = MutableSharedFlow<SearchingContent>(
-        extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
     )
 
     // Mixin. Should be state in order to get latest content
     @OptIn(FlowPreview::class)
     private val _state = merge(
-        _content, _filter.debounce(500), _searchContent
+        _content,
+        _filter.debounce(500),
+        _searchContent
     ).runningFold(EMPTY_STATE) { state, update ->
         when (update) {
             is FilterContent -> {
@@ -134,10 +134,13 @@ class Model @VisibleForTesting internal constructor(
             }
 
             is ListingContent -> state.withContent(update.breadcrumbs, update.entries)
+
             is SearchingContent -> state.withEntries(update.entries)
         }
     }.flowOn(defaultDispatcher).stateIn(
-        viewModelScope, SharingStarted.WhileSubscribed(5000), EMPTY_STATE
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        EMPTY_STATE
     )
 
     // Notifications. Should be state to get latest value
@@ -166,7 +169,10 @@ class Model @VisibleForTesting internal constructor(
 
     @Suppress("UNUSED")
     constructor(application: Application) : this(
-        application, VfsProviderClient(application), Dispatchers.IO, Dispatchers.Default
+        application,
+        VfsProviderClient(application),
+        Dispatchers.IO,
+        Dispatchers.Default
     )
 
     val state: Flow<State>
@@ -262,9 +268,8 @@ class Model @VisibleForTesting internal constructor(
     }
 
     @VisibleForTesting
-    suspend fun updateContent(
-        breadcrumbs: List<BreadcrumbsEntry>, entries: List<ListingEntry>
-    ) = _content.emit(ListingContent(breadcrumbs, entries))
+    suspend fun updateContent(breadcrumbs: List<BreadcrumbsEntry>, entries: List<ListingEntry>) =
+        _content.emit(ListingContent(breadcrumbs, entries))
 
     private inner class BrowseTask(private val uri: Uri) : AsyncOperation {
 
@@ -273,6 +278,7 @@ class Model @VisibleForTesting internal constructor(
 
         override suspend fun execute() = when (resolve(uri)) {
             ObjectType.FILE, ObjectType.DIR_WITH_FEED -> coroutineScope { _toPlay.send(uri) }
+
             ObjectType.DIR -> coroutineScope {
                 val entries = async { getEntries(uri) }
                 val parents = getParents()
@@ -352,7 +358,9 @@ class Model @VisibleForTesting internal constructor(
     }
 
     internal enum class ObjectType {
-        DIR, DIR_WITH_FEED, FILE
+        DIR,
+        DIR_WITH_FEED,
+        FILE
     }
 
     private suspend fun resolve(uri: Uri): ObjectType? {

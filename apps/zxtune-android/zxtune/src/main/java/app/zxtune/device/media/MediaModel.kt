@@ -173,7 +173,7 @@ class MediaModel(app: Application) : AndroidViewModel(app) {
         private fun extractBinder(extras: Bundle, key: String) = if (Build.VERSION.SDK_INT >= 18) {
             extras.getBinder(key)
         } else {
-            //required for proper deserialization
+            // required for proper deserialization
             extras.classLoader = ParcelableBinder::class.java.classLoader
             ParcelableBinder.deserialize(extras.getParcelableCompat<ParcelableBinder>(key))
         }

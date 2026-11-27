@@ -20,7 +20,10 @@ internal object Query {
         get() = Uri.Builder().scheme(ContentResolver.SCHEME_CONTENT).authority(AUTHORITY)
 
     enum class Case(val path: String) {
-        RAW("raw"), RES("res"), IMAGE("image"), ICON("icon"),
+        RAW("raw"),
+        RES("res"),
+        IMAGE("image"),
+        ICON("icon"),
     }
 
     private val uriTemplate = UriMatcher(UriMatcher.NO_MATCH).apply {

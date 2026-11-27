@@ -13,7 +13,7 @@ import app.zxtune.playback.Visualizer
 object VisualizerStub : Visualizer {
     override fun getSpectrum(levels: ByteArray) = 0
 
-    //TODO: remove
+    // TODO: remove
     @JvmStatic
     fun instance() = VisualizerStub
 }

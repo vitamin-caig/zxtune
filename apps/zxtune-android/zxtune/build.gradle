@@ -15,7 +15,7 @@ spotless {
         // .editorconfig to rule execution, so suppress the non-autofixable rules
         // (same list as in .editorconfig; keep in sync) that the codebase does
         // not follow instead of failing apply/check on legitimate patterns
-        ['no-wildcard-imports', 'max-line-length', 'kdoc', 'enum-entry-name-case',
+        ['no-wildcard-imports', 'kdoc', 'enum-entry-name-case',
          'comment-wrapping', 'backing-property-naming', 'property-naming',
          'wrapping', 'trailing-comma-on-call-site',
          'trailing-comma-on-declaration-site', 'filename',
@@ -25,12 +25,6 @@ spotless {
                 shortCode = "standard:${rule}"
             }
         }
-    }
-    java {
-        target 'src/**/*.java'
-        // 1.28.0 is the newest release running on the project's Java 17 toolchain
-        // (1.30.0 and newer require JDK 21 internals)
-        googleJavaFormat('1.28.0').aosp()
     }
 }
 

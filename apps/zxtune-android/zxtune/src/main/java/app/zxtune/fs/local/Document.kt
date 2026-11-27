@@ -16,6 +16,7 @@ object Document {
     @JvmStatic
     fun tryResolve(context: Context, uri: Uri): VfsFile? = when {
         DocumentFile.isDocumentUri(context, uri) -> tryCreateDocumentFile(context, uri)
+
         isMediaUri(uri) -> try {
             getDocumentUriByMedia(context, uri)?.let {
                 tryResolve(context, it)
@@ -23,6 +24,7 @@ object Document {
         } catch (e: SecurityException) {
             tryCreateDocumentFile(context, uri)
         }
+
         else -> tryCreateDocumentFile(context, uri)
     }
 
@@ -46,7 +48,8 @@ object Document {
     private class VfsDocumentFile(
         private val resolver: ContentResolver,
         private val doc: DocumentFile
-    ) : StubObject(), VfsFile {
+    ) : StubObject(),
+        VfsFile {
         override val uri: Uri
             get() = doc.uri
         override val name by lazy {
@@ -63,6 +66,7 @@ object Document {
                 doc.uri,
                 "r"
             )?.fileDescriptor
+
             else -> super.getExtension(id)
         }
     }

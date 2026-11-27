@@ -18,7 +18,7 @@ object IteratorStub : Iterator {
 
     override fun prev() = false
 
-    //TODO: remove
+    // TODO: remove
     @JvmStatic
     fun instance() = IteratorStub
 }

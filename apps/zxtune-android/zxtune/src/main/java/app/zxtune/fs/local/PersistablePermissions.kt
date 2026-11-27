@@ -26,7 +26,7 @@ internal class PersistablePermissions(private val resolver: ContentResolver) {
 
     companion object {
         private fun String.isSubPathTo(rh: String) = rh.isEmpty() ||
-                (startsWith(rh) && Identifier.PATH_DELIMITER == elementAtOrNull(rh.length))
+            (startsWith(rh) && Identifier.PATH_DELIMITER == elementAtOrNull(rh.length))
 
         private fun String.nextLevelSubPathTo(rh: String) = if (isSubPathTo(rh)) {
             val end = indexOf(Identifier.PATH_DELIMITER, rh.length + 1)

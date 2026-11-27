@@ -13,6 +13,7 @@ import app.zxtune.TestUtils.mockCollectorOf
 import app.zxtune.fs.local.Identifier
 import app.zxtune.fs.local.Utils
 import app.zxtune.preferences.ProviderClient
+import java.io.File
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -37,7 +38,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowEnvironment
-import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(shadows = [ShadowDocumentFile::class, ShadowUtils::class])
@@ -116,7 +116,8 @@ class PersistentStorageTest {
         }
         verify(stateObserver).invoke(argThat {
             subdir.toUri() == location?.uri && File(
-                storage, "ZXTune"
+                storage,
+                "ZXTune"
             ).toUri() == defaultLocationHint
         })
         verify(intentObserver).invoke(null)
@@ -133,13 +134,15 @@ class PersistentStorageTest {
             underTest.subdirectory("dir").run {
                 assertEquals(null, tryGet())
                 assertEquals(
-                    File(storage, "ZXTune/dir").toUri(), tryGet(createIfAbsent = true)?.uri
+                    File(storage, "ZXTune/dir").toUri(),
+                    tryGet(createIfAbsent = true)?.uri
                 )
             }
         }
         verify(stateObserver).invoke(argThat {
             defaultLocationHint == location?.uri && File(
-                storage, "ZXTune"
+                storage,
+                "ZXTune"
             ).toUri() == defaultLocationHint
         })
         verify(intentObserver).invoke(null)
@@ -161,7 +164,8 @@ class PersistentStorageTest {
         }
         verify(stateObserver).invoke(argThat {
             storage.toUri() == location?.uri && File(
-                storage, "ZXTune"
+                storage,
+                "ZXTune"
             ).toUri() == defaultLocationHint
         })
         verify(intentObserver).invoke(null)
@@ -234,7 +238,8 @@ class PersistentStorageTest {
         }
         verify(stateObserver).invoke(argThat {
             storedLocation == location?.uri && Identifier(
-                "primary_mounted", "ZXTune"
+                "primary_mounted",
+                "ZXTune"
             ).documentUri == defaultLocationHint
         })
         verify(intentObserver).invoke(null)

@@ -393,11 +393,16 @@ class CachingCatalogTest(case: TestCase) : CachingCatalogTestBase(case) {
             val hasChiptune = (flag and 1) != 0
             val hasImage = (flag and 2) != 0
             clearInvocations(*allMocks)
-            val reply = Game.Details(cachedMusicFiles.firstOrNull().takeIf { hasChiptune }?.path,
-                cachedImage.takeIf { hasImage })
+            val reply = Game.Details(
+                cachedMusicFiles.firstOrNull().takeIf { hasChiptune }?.path,
+                cachedImage.takeIf { hasImage }
+            )
             workingRemote.stub {
-                on { queryGameDetails(any()) } doReturn Game.Details(musics[1].path.takeIf { hasChiptune },
-                    images[1].takeIf { hasImage })
+                on { queryGameDetails(any()) } doReturn
+                    Game.Details(
+                        musics[1].path.takeIf { hasChiptune },
+                        images[1].takeIf { hasImage }
+                    )
             }
             database.stub {
                 on { queryImage(id) } doReturn reply.image
@@ -455,7 +460,6 @@ class CachingCatalogTest(case: TestCase) : CachingCatalogTestBase(case) {
         }
     }
 
-
     @Test
     fun `test queryAlbumImage failed`(): Unit = with(CachingCatalog(remote, database)) {
         workingRemote.stub {
@@ -493,10 +497,10 @@ class CachingCatalogTest(case: TestCase) : CachingCatalogTestBase(case) {
             Album(Album.Id("album/$id"), "Album $id")
         }
         private val images = Array(4) { id ->
-            FilePath("image/${id}.jpg")
+            FilePath("image/$id.jpg")
         }
         private val musics = Array(4) { id ->
-            QueriedMusic(FilePath("music/${id}.mp3"), id * 10L)
+            QueriedMusic(FilePath("music/$id.mp3"), id * 10L)
         }
 
         private val System.asScope

@@ -7,7 +7,8 @@ import java.io.InputStreamReader
 import java.io.Reader
 
 internal class LegacyStoragesSource
-@VisibleForTesting constructor(private val delegate: Delegate) : StoragesSource {
+@VisibleForTesting constructor(private val delegate: Delegate) :
+    StoragesSource {
     fun interface Delegate {
         fun getMounts(): Reader
     }
@@ -22,7 +23,7 @@ internal class LegacyStoragesSource
     private fun getMounts() = DirectoriesSet().apply {
         delegate.getMounts().use { reader ->
             reader.forEachLine { line ->
-                //assume no comments in file
+                // assume no comments in file
                 line.split(' ').takeIf { it.size == 6 }?.run {
                     val device = get(0)
                     val mountpoint = get(1)
@@ -38,9 +39,8 @@ internal class LegacyStoragesSource
         }
     }
 
-    private fun isBlacklisted(mountpoint: String) =
-        mountpoint == "/mnt/secure/asec" ||
-                mountpoint.startsWith("/mnt/runtime/")
+    private fun isBlacklisted(mountpoint: String) = mountpoint == "/mnt/secure/asec" ||
+        mountpoint.startsWith("/mnt/runtime/")
 
     private class DirectoriesSet : ArrayList<String>() {
         fun insertElement(newOne: String) {
@@ -48,6 +48,7 @@ internal class LegacyStoragesSource
                 val existing = get(idx)
                 when {
                     newOne == existing || newOne.isSubdirOf(existing) -> return
+
                     existing.isSubdirOf(newOne) -> {
                         set(idx, newOne)
                         return

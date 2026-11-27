@@ -5,6 +5,7 @@ import android.os.Environment
 import android.os.UserHandle
 import android.os.storage.StorageManager
 import android.os.storage.StorageVolume
+import java.io.File
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -12,7 +13,6 @@ import org.junit.runner.RunWith
 import org.mockito.kotlin.*
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.shadows.StorageVolumeBuilder
-import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 class Api24StoragesSourceTest {

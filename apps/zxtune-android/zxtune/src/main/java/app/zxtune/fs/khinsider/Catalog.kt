@@ -8,7 +8,10 @@ import app.zxtune.utils.ProgressCallback
 
 interface Catalog {
     enum class ScopeType {
-        SERIES, PLATFORMS, TYPES, YEARS,
+        SERIES,
+        PLATFORMS,
+        TYPES,
+        YEARS,
     }
 
     fun queryScopes(type: ScopeType, visitor: Consumer<Scope>)

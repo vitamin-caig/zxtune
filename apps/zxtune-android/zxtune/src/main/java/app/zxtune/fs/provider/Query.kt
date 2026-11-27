@@ -58,9 +58,8 @@ internal object Query {
     fun getUriType(uri: Uri) = Type.entries.getOrNull(uriTemplate.match(uri))
 
     fun getPathFrom(uri: Uri): Uri = when (getUriType(uri)) {
-        Type.RESOLVE, Type.LISTING, Type.PARENTS, Type.SEARCH, Type.FILE, Type.NOTIFICATION -> uri.pathSegments.getOrNull(
-            1
-        )?.let { Uri.parse(it) } ?: Uri.EMPTY
+        Type.RESOLVE, Type.LISTING, Type.PARENTS, Type.SEARCH, Type.FILE, Type.NOTIFICATION ->
+            uri.pathSegments.getOrNull(1)?.let { Uri.parse(it) } ?: Uri.EMPTY
 
         else -> throw IllegalArgumentException("Wrong URI: $uri")
     }

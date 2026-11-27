@@ -36,5 +36,4 @@ internal class ProviderClient(ctx: Context, dispatcher: CoroutineDispatcher = Di
     }.onFailure {
         LOG.w(it) { "Failed to push url" }
     }
-
 }

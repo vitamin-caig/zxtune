@@ -10,12 +10,14 @@ import kotlin.concurrent.read
 import kotlin.concurrent.write
 
 internal class CoversSource(
-    maxCacheSize: Int, private val factory: (Query.Case, String, size: Point?) -> ByteBuffer?
+    maxCacheSize: Int,
+    private val factory: (Query.Case, String, size: Point?) -> ByteBuffer?
 ) {
     private val storage = lruCache<Uri, AtomicReference<ByteBuffer?>>(
         maxCacheSize,
         sizeOf = { _, value -> value.get()?.capacity() ?: 16 },
-        onEntryRemoved = { _, uri, _, _ -> Provider.LOG.d { "Remove cached cover for $uri" } })
+        onEntryRemoved = { _, uri, _, _ -> Provider.LOG.d { "Remove cached cover for $uri" } }
+    )
     private val lock = ReentrantReadWriteLock()
 
     fun query(uri: Uri, size: Point? = null): ByteBuffer? = lock.read {
@@ -30,7 +32,8 @@ internal class CoversSource(
             Provider.LOG.d {
                 "Cache $uri (${res?.capacity() ?: 0} bytes, ${size ?: "<any size>"})"
             }
-            lock.write { // upgrade lock, safe to nest
+            lock.write {
+                // upgrade lock, safe to nest
                 storage.put(uri, AtomicReference(res))
             }
         }

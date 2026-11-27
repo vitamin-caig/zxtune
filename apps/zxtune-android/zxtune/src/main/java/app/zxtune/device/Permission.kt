@@ -19,12 +19,14 @@ object Permission {
     @RequiresApi(19)
     fun requestStorageAccess(ctx: Context, uri: Uri) =
         ctx.contentResolver.takePersistableUriPermission(
-            uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+            uri,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION
         )
 
     @RequiresApi(19)
     fun requestPersistentStorageAccess(ctx: Context, uri: Uri) =
         ctx.contentResolver.takePersistableUriPermission(
-            uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            uri,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         )
 }

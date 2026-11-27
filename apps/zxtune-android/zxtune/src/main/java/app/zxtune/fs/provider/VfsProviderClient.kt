@@ -46,7 +46,8 @@ class VfsProviderClient(ctx: Context) {
     }
 
     suspend fun search(uri: Uri, query: String, cb: ListingCallback) = fetchListing(
-        Query.searchUriFor(uri, query), cb
+        Query.searchUriFor(uri, query),
+        cb
     )
 
     private suspend fun fetchListing(resolverUri: Uri, cb: ListingCallback) = coroutineScope {

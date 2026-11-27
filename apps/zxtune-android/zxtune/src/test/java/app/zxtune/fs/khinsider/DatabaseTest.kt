@@ -232,7 +232,8 @@ class DatabaseTest {
 
         private fun makeAlbum(id: Int) = Album(Album.Id("album/$id"), "Album $id")
         private fun makeTrack(id: Int) = Track(Track.Id("track_$id.mp3"), "Track $id")
-        private fun makeTrackDetails(album: Album, id: Int) = TrackAndDetails(album, makeTrack(id), id, "$id:00", "$id KB")
+        private fun makeTrackDetails(album: Album, id: Int) =
+            TrackAndDetails(album, makeTrack(id), id, "$id:00", "$id KB")
 
         private inline fun <reified T : Any> withMock(block: T.() -> Unit) = mock<T>().run {
             block()

@@ -147,7 +147,14 @@ class SearchOperationTest {
 
     companion object {
         private fun makeFileObject(file: VfsFile) = with(file) {
-            Schema.Listing.File(uri, name, description, null, size, Schema.Listing.File.Type.UNKNOWN)
+            Schema.Listing.File(
+                uri,
+                name,
+                description,
+                null,
+                size,
+                Schema.Listing.File.Type.UNKNOWN
+            )
         }
     }
 }

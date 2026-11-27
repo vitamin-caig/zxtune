@@ -10,15 +10,17 @@ interface PlaybackControl {
      * Current state
      */
     enum class State {
-        STOPPED, PLAYING, SEEKING
+        STOPPED,
+        PLAYING,
+        SEEKING
     }
 
     /**
      * Track playback mode
      */
     enum class TrackMode {
-        /// Play track from start to end
-        REGULAR,  /// Loop track according to internal information
+        // / Play track from start to end
+        REGULAR, // / Loop track according to internal information
         LOOPED
     }
 
@@ -26,9 +28,9 @@ interface PlaybackControl {
      * Tracks collection playback mode
      */
     enum class SequenceMode {
-        /// Play collection from start to end
-        ORDERED,  /// Loop collection (if possible)
-        LOOPED,  /// Random position
+        // / Play collection from start to end
+        ORDERED, // / Loop collection (if possible)
+        LOOPED, // / Random position
         SHUFFLE
     }
 

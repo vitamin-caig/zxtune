@@ -5,6 +5,7 @@ import app.zxtune.fs.DatabaseTestUtils.testCheckObjectGrouping
 import app.zxtune.fs.DatabaseTestUtils.testFindObjects
 import app.zxtune.fs.DatabaseTestUtils.testQueryObjects
 import app.zxtune.fs.DatabaseTestUtils.testVisitor
+import java.io.IOException
 import org.junit.After
 import org.junit.Assert
 import org.junit.Assert.assertFalse
@@ -12,7 +13,6 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.io.IOException
 
 @RunWith(RobolectricTestRunner::class)
 class DatabaseTest {
@@ -90,4 +90,3 @@ class DatabaseTest {
 
 private fun makeAuthor(id: Int) = Author(id, "author$id", hasPhoto = 0 == id % 2)
 private fun makeTrack(id: Int) = Track(id, "track$id", duration = 0, date = 0)
-

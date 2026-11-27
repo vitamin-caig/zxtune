@@ -21,9 +21,7 @@ import java.io.InputStream
 object XspfIterator {
     @Throws(IOException::class)
     @JvmStatic
-    fun create(stream: InputStream): ReferencesIterator {
-        return ReferencesArrayIterator(parse(stream))
-    }
+    fun create(stream: InputStream): ReferencesIterator = ReferencesArrayIterator(parse(stream))
 
     @Throws(IOException::class)
     @JvmStatic
@@ -36,7 +34,7 @@ object XspfIterator {
 private fun createPlaylistParseRoot(entries: ArrayList<ReferencesIterator.Entry>) =
     RootElement(Meta.XMLNS, Tags.PLAYLIST).apply {
         val builder = EntriesBuilder()
-        //TODO: check extension
+        // TODO: check extension
         getChild(Meta.XMLNS, Tags.EXTENSION).getChild(Meta.XMLNS, Tags.PROPERTY)
             .setTextElementListener(object : TextElementListener {
                 private var propName: String? = null
@@ -70,7 +68,7 @@ private fun createPlaylistParseRoot(entries: ArrayList<ReferencesIterator.Entry>
             getChild(Meta.XMLNS, Tags.DURATION).setEndTextElementListener {
                 it?.let { builder.setDuration(it) }
             }
-            //TODO: parse rest properties
+            // TODO: parse rest properties
         }
     }
 
@@ -82,8 +80,8 @@ private class EntriesBuilder {
 
     fun setLocation(location: String) {
         result.location = if (desktopPaths) {
-            location //subpath for ay/sid containers
-                .replace("?#", "#%23") //rest paths with subpath
+            location // subpath for ay/sid containers
+                .replace("?#", "#%23") // rest paths with subpath
                 .replace('?', '#')
         } else {
             location

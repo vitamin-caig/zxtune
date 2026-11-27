@@ -88,28 +88,31 @@ class SoundOutputSamplesTarget private constructor(
             return SoundOutputSamplesTarget(bufSize, target, effectControl)
         }
 
-        private fun createTrack(freqRate: Int, bufSize: Int): AudioTrack = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            createAudioTrackBuilder(freqRate, bufSize)
-        } else {
-            @Suppress("DEPRECATION")
-            AudioTrack(STREAM, freqRate, CHANNEL_OUT, ENCODING, bufSize, AudioTrack.MODE_STREAM)
-        }
+        private fun createTrack(freqRate: Int, bufSize: Int): AudioTrack =
+            if (Build.VERSION.SDK_INT >=
+                Build.VERSION_CODES.M) {
+                createAudioTrackBuilder(freqRate, bufSize)
+            } else {
+                @Suppress("DEPRECATION")
+                AudioTrack(STREAM, freqRate, CHANNEL_OUT, ENCODING, bufSize, AudioTrack.MODE_STREAM)
+            }
 
         @TargetApi(Build.VERSION_CODES.M)
-        private fun createAudioTrackBuilder(freqRate: Int, bufSize: Int): AudioTrack = AudioTrack.Builder()
-            .setAudioAttributes(
-                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()
-            )
-            .setAudioFormat(
-                AudioFormat.Builder()
-                    .setSampleRate(freqRate)
-                    .setChannelMask(CHANNEL_OUT)
-                    .setEncoding(ENCODING)
-                    .build()
-            )
-            .setBufferSizeInBytes(bufSize)
-            .setTransferMode(AudioTrack.MODE_STREAM)
-            .build()
+        private fun createAudioTrackBuilder(freqRate: Int, bufSize: Int): AudioTrack =
+            AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setSampleRate(freqRate)
+                        .setChannelMask(CHANNEL_OUT)
+                        .setEncoding(ENCODING)
+                        .build()
+                )
+                .setBufferSizeInBytes(bufSize)
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .build()
     }
 }
 

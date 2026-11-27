@@ -2,6 +2,10 @@ package app.zxtune.fs.api
 
 import app.zxtune.BuildConfig
 import app.zxtune.net.Http
+import java.io.IOException
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import org.junit.After
 import org.junit.Assert.assertSame
 import org.junit.Assert.fail
@@ -21,10 +25,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
-import java.io.IOException
-import java.io.InputStream
-import java.net.HttpURLConnection
-import java.net.URL
 
 @RunWith(RobolectricTestRunner::class)
 @Config(shadows = [ShadowHttp::class])
@@ -92,7 +92,9 @@ class ApiTest {
         }
 
         inOrder(ShadowHttp.createConnection, connection).run {
-            verify(ShadowHttp.createConnection).invoke("${BuildConfig.API_ROOT}/events/networkerror")
+            verify(
+                ShadowHttp.createConnection
+            ).invoke("${BuildConfig.API_ROOT}/events/networkerror")
             verify(connection).requestMethod = "POST"
             verify(connection).connect()
             verify(connection).disconnect()
@@ -152,7 +154,9 @@ class ApiTest {
         }
 
         inOrder(ShadowHttp.createConnection, connection).run {
-            verify(ShadowHttp.createConnection).invoke("${BuildConfig.API_ROOT}/events/wrongredirect")
+            verify(
+                ShadowHttp.createConnection
+            ).invoke("${BuildConfig.API_ROOT}/events/wrongredirect")
             verify(connection).requestMethod = "POST"
             verify(connection).connect()
             verify(connection).responseCode

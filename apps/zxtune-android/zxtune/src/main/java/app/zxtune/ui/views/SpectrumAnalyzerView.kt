@@ -22,22 +22,27 @@ import app.zxtune.Logger
 import app.zxtune.R
 import app.zxtune.analytics.Analytics
 import app.zxtune.playback.Visualizer
+import kotlin.math.max
+import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlin.math.max
-import kotlin.math.min
 
 private val LOG = Logger("SpectrumAnalyzer")
 
 class SpectrumAnalyzerView @JvmOverloads constructor(
-    context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0
 ) : SurfaceView(context, attrs, defStyleAttr) {
     private val visualizer = context.theme.obtainStyledAttributes(
-        attrs, R.styleable.AnalyzerView, defStyleAttr, 0
+        attrs,
+        R.styleable.AnalyzerView,
+        defStyleAttr,
+        0
     ).use {
         createSpectrumVisualizer(it)
     }
@@ -56,7 +61,7 @@ class SpectrumAnalyzerView @JvmOverloads constructor(
             } else {
                 Rect(0, 0, w, h)
             }
-            LOG.d { "surfaceChanged(${w}x${h} visible=${visibleRect})" }
+            LOG.d { "surfaceChanged(${w}x$h visible=$visibleRect)" }
             visualizer.sizeChanged(visibleRect)
         }
 
@@ -83,7 +88,7 @@ class SpectrumAnalyzerView @JvmOverloads constructor(
             val now = now()
             val passed = now - lastFrameTime
             if (passed > maxFrameDuration) {
-                ++lostFrames;
+                ++lostFrames
                 lastFrameTime = now
             } else {
                 delay((maxFrameDuration - passed) / 1_000)
@@ -160,7 +165,9 @@ class SpectrumAnalyzerView @JvmOverloads constructor(
 }
 
 private class SpectrumVisualizer(
-    @ColorInt barColor: Int, private val maxBarsCount: Int, private val minBarWidth: Int
+    @ColorInt barColor: Int,
+    private val maxBarsCount: Int,
+    private val minBarWidth: Int
 ) {
     var bars = maxBarsCount
         private set

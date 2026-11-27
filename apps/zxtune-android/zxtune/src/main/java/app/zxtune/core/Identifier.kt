@@ -76,7 +76,8 @@ class Identifier private constructor(builder: Uri.Builder) {
         do {
             val next = path.indexOf(SUBPATH_DELIMITER, start)
             val part = if (next == -1) path.substring(start) else path.substring(start, next)
-            if (!part.startsWith(PACKED_DATA_PREFIX) && (!part.startsWith(TRACK_INDEX_PREFIX) || acceptTrackIndex)) {
+            if (!part.startsWith(PACKED_DATA_PREFIX) &&
+                (!part.startsWith(TRACK_INDEX_PREFIX) || acceptTrackIndex)) {
                 result = part
             }
             start = next + 1

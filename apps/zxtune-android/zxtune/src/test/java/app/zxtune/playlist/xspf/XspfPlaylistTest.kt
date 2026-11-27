@@ -6,12 +6,12 @@ import app.zxtune.core.Identifier
 import app.zxtune.io.Io.copy
 import app.zxtune.playlist.Item
 import app.zxtune.playlist.xspf.XspfIterator.parse
+import java.io.ByteArrayOutputStream
+import java.io.IOException
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.io.ByteArrayOutputStream
-import java.io.IOException
 
 /**
  * TODO:
@@ -33,7 +33,7 @@ class XspfPlaylistTest {
     @Test
     fun `test parse minimal`() = parse(getPlaylistResource("minimal")).let { list ->
         assertEquals(1, list.size.toLong())
-        with (list[0]) {
+        with(list[0]) {
             assertEquals("file:/folder/escaped%20path", location)
             assertEquals(TimeStamp.EMPTY, duration)
             assertEquals("", title)

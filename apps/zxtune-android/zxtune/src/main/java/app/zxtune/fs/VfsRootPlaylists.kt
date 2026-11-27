@@ -9,10 +9,12 @@ import android.content.Context
 import android.net.Uri
 import app.zxtune.R
 import app.zxtune.playlist.ProviderClient.Companion.create
-import kotlinx.coroutines.runBlocking
 import java.io.FileNotFoundException
+import kotlinx.coroutines.runBlocking
 
-internal class VfsRootPlaylists(private val context: Context) : StubObject(), VfsRoot {
+internal class VfsRootPlaylists(private val context: Context) :
+    StubObject(),
+    VfsRoot {
     private val client by lazy { create(context) }
 
     override val uri: Uri
@@ -49,7 +51,8 @@ internal class VfsRootPlaylists(private val context: Context) : StubObject(), Vf
     }
 
     private inner class PlaylistFile(override val name: String, private var path: String? = null) :
-        StubObject(), VfsFile {
+        StubObject(),
+        VfsFile {
         override val uri: Uri
             get() = rootUriBuilder().appendPath(name).build()
 

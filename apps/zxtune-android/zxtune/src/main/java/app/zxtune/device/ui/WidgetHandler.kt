@@ -23,7 +23,9 @@ import app.zxtune.Releaseable
 
 class WidgetHandler : AppWidgetProvider() {
     override fun onUpdate(
-        context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetIds: IntArray
     ) = update(context, createView(context))
 
     private class WidgetNotification(private val ctx: Context) : MediaControllerCompat.Callback() {
@@ -45,7 +47,8 @@ class WidgetHandler : AppWidgetProvider() {
             description.subtitle.let {
                 views.setTextViewText(R.id.widget_subtitle, it)
                 views.setViewVisibility(
-                    R.id.widget_subtitle, if (TextUtils.isEmpty(it)) View.GONE else View.VISIBLE
+                    R.id.widget_subtitle,
+                    if (TextUtils.isEmpty(it)) View.GONE else View.VISIBLE
                 )
             }
             updateView()
@@ -65,7 +68,8 @@ class WidgetHandler : AppWidgetProvider() {
             AppWidgetManager.getInstance(ctx).run {
                 getAppWidgetIds(
                     ComponentName(
-                        ctx, WidgetHandler::class.java
+                        ctx,
+                        WidgetHandler::class.java
                     )
                 ).takeIf { it.isNotEmpty() }?.let {
                     updateAppWidget(it, widgetView)
@@ -73,24 +77,32 @@ class WidgetHandler : AppWidgetProvider() {
             }
 
         private fun createView(ctx: Context) = RemoteViews(
-            ctx.packageName, R.layout.widget
+            ctx.packageName,
+            R.layout.widget
         ).apply {
             setOnClickPendingIntent(
-                android.R.id.background, MainActivity.createPendingIntent(ctx)
+                android.R.id.background,
+                MainActivity.createPendingIntent(ctx)
             )
             setOnClickPendingIntent(
-                R.id.widget_ctrl_prev, MediaButtonReceiver.buildMediaButtonPendingIntent(
-                    ctx, PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS
+                R.id.widget_ctrl_prev,
+                MediaButtonReceiver.buildMediaButtonPendingIntent(
+                    ctx,
+                    PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS
                 )
             )
             setOnClickPendingIntent(
-                R.id.widget_ctrl_play_pause, MediaButtonReceiver.buildMediaButtonPendingIntent(
-                    ctx, PlaybackStateCompat.ACTION_PLAY_PAUSE
+                R.id.widget_ctrl_play_pause,
+                MediaButtonReceiver.buildMediaButtonPendingIntent(
+                    ctx,
+                    PlaybackStateCompat.ACTION_PLAY_PAUSE
                 )
             )
             setOnClickPendingIntent(
-                R.id.widget_ctrl_next, MediaButtonReceiver.buildMediaButtonPendingIntent(
-                    ctx, PlaybackStateCompat.ACTION_SKIP_TO_NEXT
+                R.id.widget_ctrl_next,
+                MediaButtonReceiver.buildMediaButtonPendingIntent(
+                    ctx,
+                    PlaybackStateCompat.ACTION_SKIP_TO_NEXT
                 )
             )
         }

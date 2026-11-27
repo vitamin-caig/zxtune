@@ -17,7 +17,8 @@ internal class VfsRootHvsc(
     parent: VfsObject,
     private val context: Context,
     http: MultisourceHttpProvider
-) : HttpRootBase(parent, Catalog.create(context, http, "hvsc"), Path.create()), VfsRoot {
+) : HttpRootBase(parent, Catalog.create(context, http, "hvsc"), Path.create()),
+    VfsRoot {
 
     override val name: String
         get() = context.getString(R.string.vfs_hvsc_root_name)

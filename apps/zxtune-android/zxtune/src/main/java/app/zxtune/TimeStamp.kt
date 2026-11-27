@@ -24,10 +24,11 @@ class TimeStamp private constructor(private val value: Long) : Comparable<TimeSt
         val totalHour = totalMin / 60
         val min = totalMin % 60
         val sec = totalSec % 60
-        if (totalHour != 0L)
+        if (totalHour != 0L) {
             "%d:%02d:%02d".format(totalHour, min, sec)
-        else
+        } else {
             "%d:%02d".format(min, sec)
+        }
     }
 
     override fun hashCode() = (value xor (value ushr 32)).toInt()

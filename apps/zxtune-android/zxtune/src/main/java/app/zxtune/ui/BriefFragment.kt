@@ -33,7 +33,9 @@ class BriefFragment : Fragment() {
 
         fun setText(txt: CharSequence?, font: Typeface) {
             requiredHeight = txt?.run {
-                view.lineHeight * (1 + count { it == '\n' }).coerceAtMost(MAX_LINES) + view.paddingTop + view.paddingBottom
+                view.lineHeight * (1 + count { it == '\n' }).coerceAtMost(MAX_LINES) +
+                    view.paddingTop +
+                    view.paddingBottom
             } ?: 0
             resize(slow = true)
             if (shown) {
@@ -83,7 +85,9 @@ class BriefFragment : Fragment() {
     private lateinit var detailsToggle: ImageButton
 
     override fun onCreateView(
-        inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?
     ) = container?.let {
         inflater.inflate(R.layout.brief, it, false).apply {
             title = findViewById(R.id.brief_title)
@@ -113,7 +117,9 @@ class BriefFragment : Fragment() {
                         } else {
                             details.setText(comment, Typeface.DEFAULT)
                         }
-                        detailsToggle.updateVisibility(!strings.isNullOrEmpty() || !comment.isNullOrEmpty())
+                        detailsToggle.updateVisibility(
+                            !strings.isNullOrEmpty() || !comment.isNullOrEmpty()
+                        )
                     }
                 }
             }

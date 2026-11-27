@@ -4,7 +4,5 @@ import android.content.Context
 
 object Factory {
     @JvmStatic
-    fun createClientEndpoint(ctx: Context): UrlsSink {
-        return ProviderClient(ctx)
-    }
+    fun createClientEndpoint(ctx: Context): UrlsSink = ProviderClient(ctx)
 }

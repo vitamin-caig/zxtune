@@ -1,9 +1,9 @@
 package app.zxtune.ui
 
 import androidx.recyclerview.widget.AsyncDifferConfig
+import java.util.concurrent.Executor
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
-import java.util.concurrent.Executor
 
 class AsyncDifferInMainThreadRule : TestWatcher() {
 

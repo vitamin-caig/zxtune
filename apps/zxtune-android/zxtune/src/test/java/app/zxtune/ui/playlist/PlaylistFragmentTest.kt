@@ -145,7 +145,9 @@ class PlaylistFragmentTest {
                 startScenario().onFragment {
                     requireNotNull(it.view).run {
                         val adapter =
-                            requireNotNull(findViewById<RecyclerView>(R.id.playlist_content).adapter)
+                            requireNotNull(
+                                findViewById<RecyclerView>(R.id.playlist_content).adapter
+                            )
                         findViewById<SearchView>(R.id.playlist_search).let { view ->
                             flushEvents()
                             assertEquals(3, adapter.itemCount)

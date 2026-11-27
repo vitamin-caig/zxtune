@@ -47,7 +47,7 @@ class UrlsBuilder @VisibleForTesting internal constructor(type: String, ts: Long
     private fun cleanupUri(uri: Uri) = when (val scheme = uri.scheme) {
         null -> "root"
         "file" -> scheme
-        "content" -> "${scheme}://${uri.host}"
+        "content" -> "$scheme://${uri.host}"
         else -> uri.toString()
     }
 

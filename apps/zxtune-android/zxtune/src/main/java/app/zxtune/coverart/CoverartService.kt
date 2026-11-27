@@ -58,22 +58,23 @@ open class CoverartService @VisibleForTesting constructor(private val db: Databa
         null
     }
 
-    fun addIconOrPicture(id: Identifier, data: InputStream) = BitmapFactory.decodeStream(data)?.use { bitmap ->
-        if (maxOf(bitmap.width, bitmap.height) >= MIN_ICON_AS_PIC_SIZE) {
-            bitmap.publish(MAX_PICTURE_SIZE) to bitmap.publish(MAX_ICON_SIZE)
-        } else {
-            null to bitmap.publish(MAX_ICON_SIZE)
+    fun addIconOrPicture(id: Identifier, data: InputStream) =
+        BitmapFactory.decodeStream(data)?.use { bitmap ->
+            if (maxOf(bitmap.width, bitmap.height) >= MIN_ICON_AS_PIC_SIZE) {
+                bitmap.publish(MAX_PICTURE_SIZE) to bitmap.publish(MAX_ICON_SIZE)
+            } else {
+                null to bitmap.publish(MAX_ICON_SIZE)
+            }
+        }?.let { (image, icon) ->
+            LOG.d { "Added ${image?.size}/${icon.size} bytes image/icon for $id" }
+            image?.let {
+                db.addImage(id, it)
+            }
+            db.addIcon(id, icon)
+        } ?: run {
+            LOG.d { "Failed to parse raw image at $id" }
+            null
         }
-    }?.let { (image, icon) ->
-        LOG.d { "Added ${image?.size}/${icon.size} bytes image/icon for $id"}
-        image?.let {
-            db.addImage(id, it)
-        }
-        db.addIcon(id, icon)
-    } ?: run {
-        LOG.d { "Failed to parse raw image at $id"}
-        null
-    }
 
     private fun addReference(id: Identifier, uri: Uri) = db.addInferred(id, uri).also {
         LOG.d { "Added external picture $uri for $id" }
@@ -211,6 +212,7 @@ class Location(val path: String) {
 
         private fun directDistance(from: CharSequence, to: CharSequence) = when {
             from.isEmpty() -> 1 + to.count { it == '/' }
+
             to.startsWith(from) && to[from.length] == '/' -> to.drop(from.length)
                 .count { it == '/' }
 
@@ -251,7 +253,10 @@ class ImagesSet(paths: List<String>) {
             val distance = loc.directDistanceTo(candidate)
             when {
                 distance == null -> continue
-                distance == 0 -> return candidate.path // this dir
+
+                // this dir
+                distance == 0 -> return candidate.path
+
                 distance > 0 && (nestedCandidate == null || nestedCandidate.second > distance) -> {
                     nestedCandidate = candidate.path to distance
                 }

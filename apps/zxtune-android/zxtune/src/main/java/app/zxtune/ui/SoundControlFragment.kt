@@ -25,9 +25,9 @@ import app.zxtune.device.media.MediaModel
 import app.zxtune.ui.utils.await
 import app.zxtune.ui.utils.combineTransformLatest
 import app.zxtune.ui.utils.whenLifecycleStarted
-import kotlinx.coroutines.launch
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
+import kotlinx.coroutines.launch
 
 class SoundControlFragment : DialogFragment() {
     companion object {
@@ -53,9 +53,7 @@ class SoundControlFragment : DialogFragment() {
             }
     }
 
-    private suspend fun fillUi(
-        view: View, channels: List<String>?, ctrl: MediaControllerCompat?
-    ) {
+    private suspend fun fillUi(view: View, channels: List<String>?, ctrl: MediaControllerCompat?) {
         val channelsMuting = view.findViewById<ViewGroup>(R.id.channels_muting_group)
         channelsMuting.alphaTo(0f)
         val availableButtons = channelsMuting.childCount
@@ -63,7 +61,9 @@ class SoundControlFragment : DialogFragment() {
         val inflater = requireActivity().layoutInflater
         for (idx in 0..<maxOf(availableButtons, requiredButtons)) {
             val button = (channelsMuting.getChildAt(idx) ?: inflater.inflate(
-                R.layout.toggled_button, channelsMuting, false
+                R.layout.toggled_button,
+                channelsMuting,
+                false
             ).apply {
                 channelsMuting.addView(this)
             }) as TextView
@@ -105,9 +105,7 @@ private fun TextView.setToggled(value: Boolean) {
 private val MediaMetadataCompat.channelsNames
     get() = getString(ModuleAttributes.CHANNELS_NAMES)?.split('\n')
 
-private class ChannelsControl(
-    private val ctrl: MediaControllerCompat, private val params: Bundle
-) {
+private class ChannelsControl(private val ctrl: MediaControllerCompat, private val params: Bundle) {
     private var currentMask = params.getInt(Properties.Core.CHANNELS_MASK, 0)
 
     fun isChannelMuted(idx: Int) = 0 != (currentMask and (1 shl idx))
@@ -129,11 +127,13 @@ private suspend fun MediaControllerCompat.sendCommand(cmd: String, extra: Bundle
     }
 
 private suspend fun MediaControllerCompat.getCurrentParameters() = sendCommand(
-    MainService.COMMAND_GET_CURRENT_PARAMETERS, bundleOf(Properties.Core.CHANNELS_MASK to 0)
+    MainService.COMMAND_GET_CURRENT_PARAMETERS,
+    bundleOf(Properties.Core.CHANNELS_MASK to 0)
 )
 
 private suspend fun MediaControllerCompat.setCurrentParameters(params: Bundle) = sendCommand(
-    MainService.COMMAND_SET_CURRENT_PARAMETERS, params
+    MainService.COMMAND_SET_CURRENT_PARAMETERS,
+    params
 )
 
 private suspend fun View.alphaTo(alpha: Float) = animate().alpha(alpha).await()

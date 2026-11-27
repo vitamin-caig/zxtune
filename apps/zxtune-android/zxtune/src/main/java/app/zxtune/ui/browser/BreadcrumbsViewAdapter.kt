@@ -21,7 +21,8 @@ internal class BreadcrumbsViewAdapter :
         val binding: BrowserBreadcrumbsEntryBinding = DataBindingUtil.inflate(
             inflater,
             R.layout.browser_breadcrumbs_entry,
-            parent, false
+            parent,
+            false
         )
         return ViewHolder(binding)
     }

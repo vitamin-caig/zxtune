@@ -2,13 +2,13 @@ package app.zxtune.fs.modarchive
 
 import app.zxtune.fs.CachingCatalogTestBase
 import app.zxtune.fs.dbhelpers.Utils
+import java.io.IOException
 import org.junit.After
 import org.junit.Assert
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.*
 import org.robolectric.ParameterizedRobolectricTestRunner
-import java.io.IOException
 
 @RunWith(ParameterizedRobolectricTestRunner::class)
 class CachingCatalogTest(case: TestCase) : CachingCatalogTestBase(case) {

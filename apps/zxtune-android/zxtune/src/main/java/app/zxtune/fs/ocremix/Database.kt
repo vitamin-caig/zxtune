@@ -50,28 +50,35 @@ class Database @VisibleForTesting constructor(private val db: OcremixDatabaseDel
         }
     }
 
-    fun querySystems(visitor: Catalog.SystemsVisitor) = db.catalog().querySystems().onEach { visitor.accept(it.system, it.image) }.isNotEmpty()
+    fun querySystems(visitor: Catalog.SystemsVisitor) = db.catalog().querySystems().onEach {
+        visitor.accept(it.system, it.image)
+    }.isNotEmpty()
 
     fun addOrganization(organization: Organization) = db.catalog().add(organization)
 
-    fun queryOrganizations(visitor: Catalog.Visitor<Organization>) = db.catalog().queryOrganizations().onEach { visitor.accept(it) }.isNotEmpty()
+    fun queryOrganizations(visitor: Catalog.Visitor<Organization>) =
+        db.catalog().queryOrganizations().onEach {
+            visitor.accept(it)
+        }.isNotEmpty()
 
-    fun addGame(game: Game, system: System, organization: Organization?, image: FilePath?) = with(db.catalog()) {
-        add(game)
-        add(system)
-        add(game ownedBy system)
-        organization?.let {
-            add(it)
-            add(game ownedBy it)
+    fun addGame(game: Game, system: System, organization: Organization?, image: FilePath?) =
+        with(db.catalog()) {
+            add(game)
+            add(system)
+            add(game ownedBy system)
+            organization?.let {
+                add(it)
+                add(game ownedBy it)
+            }
+            image?.let {
+                addImage(game.id.value, it)
+            }
+            add(game ownedBy ALL_GAMES_SCOPE)
         }
-        image?.let {
-            addImage(game.id.value, it)
-        }
-        add(game ownedBy ALL_GAMES_SCOPE)
-    }
 
-    fun queryGames(scope: Catalog.Scope?, visitor: Catalog.GamesVisitor) = db.catalog().queryGames(scope?.id ?: ALL_GAMES_SCOPE)
-        .onEach { visitor.accept(it.game, it.system, it.organization, it.image) }.isNotEmpty()
+    fun queryGames(scope: Catalog.Scope?, visitor: Catalog.GamesVisitor) =
+        db.catalog().queryGames(scope?.id ?: ALL_GAMES_SCOPE)
+            .onEach { visitor.accept(it.game, it.system, it.organization, it.image) }.isNotEmpty()
 
     fun addRemix(scope: Catalog.Scope?, remix: Remix, game: Game) = with(db.catalog()) {
         add(game)
@@ -84,8 +91,9 @@ class Database @VisibleForTesting constructor(private val db: OcremixDatabaseDel
         add(remix ownedBy ALL_REMIXES_SCOPE)
     }
 
-    fun queryRemixes(scope: Catalog.Scope?, visitor: Catalog.RemixesVisitor) = db.catalog().queryRemixes(scope?.id ?: ALL_REMIXES_SCOPE)
-        .onEach { visitor.accept(it.remix, it.game) }.isNotEmpty()
+    fun queryRemixes(scope: Catalog.Scope?, visitor: Catalog.RemixesVisitor) =
+        db.catalog().queryRemixes(scope?.id ?: ALL_REMIXES_SCOPE)
+            .onEach { visitor.accept(it.remix, it.game) }.isNotEmpty()
 
     fun addAlbum(scope: Catalog.Scope?, album: Album, image: FilePath?) = with(db.catalog()) {
         add(album)
@@ -98,10 +106,12 @@ class Database @VisibleForTesting constructor(private val db: OcremixDatabaseDel
         add(album ownedBy ALL_ALBUMS_SCOPE)
     }
 
-    fun queryAlbums(scope: Catalog.Scope?, visitor: Catalog.AlbumsVisitor) = db.catalog().queryAlbums(scope?.id ?: ALL_ALBUMS_SCOPE)
-        .onEach { visitor.accept(it.album, it.image) }.isNotEmpty()
+    fun queryAlbums(scope: Catalog.Scope?, visitor: Catalog.AlbumsVisitor) =
+        db.catalog().queryAlbums(scope?.id ?: ALL_ALBUMS_SCOPE)
+            .onEach { visitor.accept(it.album, it.image) }.isNotEmpty()
 
-    fun addMusicFile(id: String, path: FilePath, size: Long? = null) = db.catalog().add(MusicRecord(id, path, size))
+    fun addMusicFile(id: String, path: FilePath, size: Long? = null) =
+        db.catalog().add(MusicRecord(id, path, size))
 
     fun deleteMusicFiles(id: String) = db.catalog().deleteMusic(id)
     fun queryMusicFiles(id: String) = db.catalog().queryMusic(id)
@@ -113,14 +123,10 @@ class Database @VisibleForTesting constructor(private val db: OcremixDatabaseDel
 // TODO: migrate to embedded entity after migration to room 2.6.0
 
 @Entity(tableName = "systems", primaryKeys = ["id"])
-class SystemRecord(
-    @Embedded val system: System
-)
+class SystemRecord(@Embedded val system: System)
 
 @Entity(tableName = "organizations", primaryKeys = ["id"])
-class OrganizationRecord(
-    @Embedded val organization: Organization
-)
+class OrganizationRecord(@Embedded val organization: Organization)
 
 @DatabaseView(
     """
@@ -128,38 +134,22 @@ class OrganizationRecord(
     INNER JOIN organizations ON scopes.scope=organizations.id""",
     viewName = "organizations_owned"
 )
-class OrganizationsOwned(
-    @PrimaryKey val owned: String,
-    @Embedded val organization: Organization
-)
+class OrganizationsOwned(@PrimaryKey val owned: String, @Embedded val organization: Organization)
 
 @Entity(tableName = "games", primaryKeys = ["id"])
-class GameRecord(
-    @Embedded val game: Game
-)
+class GameRecord(@Embedded val game: Game)
 
 @Entity(tableName = "remixes", primaryKeys = ["id"])
-class RemixRecord(
-    @Embedded val remix: Remix
-)
+class RemixRecord(@Embedded val remix: Remix)
 
 @Entity(tableName = "albums", primaryKeys = ["id"])
-class AlbumRecord(
-    @Embedded val album: Album
-)
+class AlbumRecord(@Embedded val album: Album)
 
 @Entity(tableName = "images")
-class ImageRecord(
-    @PrimaryKey val id: String,
-    val path: FilePath,
-)
+class ImageRecord(@PrimaryKey val id: String, val path: FilePath,)
 
 @Entity(tableName = "music", primaryKeys = ["id", "path"])
-class MusicRecord(
-    val id: String,
-    val path: FilePath,
-    val size: Long?,
-)
+class MusicRecord(val id: String, val path: FilePath, val size: Long?,)
 
 @Entity(tableName = "scopes", primaryKeys = ["id", "scope"])
 class ScopeRecord(
@@ -186,10 +176,7 @@ const val ALL_GAMES_SCOPE = "all_games"
 const val ALL_REMIXES_SCOPE = "all_remixes"
 const val ALL_ALBUMS_SCOPE = "all_albums"
 
-class QueriedSystem(
-    @Embedded val system: System,
-    val image: FilePath?,
-)
+class QueriedSystem(@Embedded val system: System, val image: FilePath?,)
 
 class QueriedGame(
     @Embedded(prefix = "g_") val game: Game,
@@ -203,15 +190,9 @@ class QueriedRemix(
     @Embedded(prefix = "g_") val game: Game,
 )
 
-class QueriedAlbum(
-    @Embedded val album: Album,
-    val image: FilePath?,
-)
+class QueriedAlbum(@Embedded val album: Album, val image: FilePath?,)
 
-data class QueriedMusic(
-    val path: FilePath,
-    val size: Long?,
-)
+data class QueriedMusic(val path: FilePath, val size: Long?,)
 
 @Dao
 interface CatalogDao {
@@ -331,7 +312,11 @@ object Converters {
 }
 
 @androidx.room.Database(
-    entities = [SystemRecord::class, OrganizationRecord::class, GameRecord::class, RemixRecord::class, AlbumRecord::class, ImageRecord::class, MusicRecord::class, ScopeRecord::class, TimestampRecord::class],
+    entities = [
+        SystemRecord::class, OrganizationRecord::class, GameRecord::class, RemixRecord::class,
+        AlbumRecord::class, ImageRecord::class, MusicRecord::class, ScopeRecord::class,
+        TimestampRecord::class,
+    ],
     views = [OrganizationsOwned::class],
     version = VERSION
 )

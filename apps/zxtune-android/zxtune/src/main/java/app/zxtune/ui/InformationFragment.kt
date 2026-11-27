@@ -74,7 +74,7 @@ private fun StringBuilder.addAnyField(name: String, value: CharSequence) = apply
         append(LINEBREAK)
     }
     val escaped = TextUtils.htmlEncode(value.toString())
-    append("<b><big>${name}:</big></b><br>&nbsp;${escaped.replaceLinebreaks()}")
+    append("<b><big>$name:</big></b><br>&nbsp;${escaped.replaceLinebreaks()}")
 }
 
 private fun StringBuilder.addAnyRawField(value: CharSequence) = apply {
@@ -88,7 +88,8 @@ private fun StringBuilder.addAnyRawField(value: CharSequence) = apply {
 private fun StringBuilder.asHtml() = if (Build.VERSION.SDK_INT >= 24) {
     Html.fromHtml(toString(), Html.FROM_HTML_MODE_LEGACY)
 } else {
-    @Suppress("DEPRECATION") Html.fromHtml(toString())
+    @Suppress("DEPRECATION")
+    Html.fromHtml(toString())
 }
 
 private fun String.replaceLinebreaks() = replace("\n", LINEBREAK)

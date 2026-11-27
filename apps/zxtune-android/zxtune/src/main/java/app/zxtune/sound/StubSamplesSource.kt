@@ -9,7 +9,7 @@ object StubSamplesSource : SamplesSource {
         get() = TimeStamp.EMPTY
         set(_) {}
 
-    //TODO: remove
+    // TODO: remove
     @JvmStatic
     fun instance() = StubSamplesSource
 }

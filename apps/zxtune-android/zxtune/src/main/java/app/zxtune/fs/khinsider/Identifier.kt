@@ -28,7 +28,8 @@ data class Identifier(
         Types(R.string.vfs_khinsider_types_name), //
         AlbumsByLetter(R.string.vfs_khinsider_albumsletters_name), //
         AlbumsByYear(R.string.vfs_khinsider_albumsyears_name), //
-        Image, Thumb;
+        Image,
+        Thumb;
 
         val isImage
             get() = this == Image || this == Thumb
@@ -79,8 +80,12 @@ data class Identifier(
                     location?.let {
                         Identifier(category, location = it)
                     }
-                } else Identifier(category)
-            } else null
+                } else {
+                    Identifier(category)
+                }
+            } else {
+                null
+            }
             val album = path.nextOrNull()?.let { title ->
                 uri.getQueryParameter(PARAM_ALBUM)?.let { id ->
                     Album(Album.Id(id), title)
@@ -92,7 +97,9 @@ data class Identifier(
                 }
             }
             Identifier(category, scope, album, track)
-        } else null
+        } else {
+            null
+        }
     }
 }
 

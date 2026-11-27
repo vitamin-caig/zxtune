@@ -66,7 +66,8 @@ class Provider : ContentProvider() {
         addParam("sdk", Build.VERSION.SDK_INT.toLong())
 
         addParam(
-            "samplerate", AudioTrack.getNativeOutputSampleRate(AudioManager.STREAM_MUSIC).toLong()
+            "samplerate",
+            AudioTrack.getNativeOutputSampleRate(AudioManager.STREAM_MUSIC).toLong()
         )
     }.run {
         doPush(result)
@@ -84,7 +85,8 @@ class Provider : ContentProvider() {
                 }
             }
         } else {
-            @Suppress("DEPRECATION") addParam("locale", cfg.locale.toString())
+            @Suppress("DEPRECATION")
+            addParam("locale", cfg.locale.toString())
         }
         addParam("density", metrics.densityDpi.toLong())
         addParam("width", cfg.screenWidthDp.toLong())
@@ -117,7 +119,10 @@ class Provider : ContentProvider() {
     override fun delete(uri: Uri, selection: String?, selectionArgs: Array<String>?) = 0
 
     override fun update(
-        uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<String>?
+        uri: Uri,
+        values: ContentValues?,
+        selection: String?,
+        selectionArgs: Array<String>?
     ) = 0
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
@@ -149,6 +154,11 @@ private fun UrlsBuilder.addIndexedParam(name: String, idx: Int, value: String) =
     addParam(if (idx == 0) name else name + (idx + 1), value)
 
 @Suppress("DEPRECATION")
-private fun supportedAbis() = if (Build.VERSION.SDK_INT >= 21) Build.SUPPORTED_ABIS else arrayOf(
-    Build.CPU_ABI, Build.CPU_ABI2
-)
+private fun supportedAbis() = if (Build.VERSION.SDK_INT >= 21) {
+    Build.SUPPORTED_ABIS
+} else {
+    arrayOf(
+        Build.CPU_ABI,
+        Build.CPU_ABI2
+    )
+}

@@ -5,6 +5,7 @@ import app.zxtune.fs.DatabaseTestUtils.testCheckObjectGrouping
 import app.zxtune.fs.DatabaseTestUtils.testFindObjects
 import app.zxtune.fs.DatabaseTestUtils.testQueryObjects
 import app.zxtune.fs.DatabaseTestUtils.testVisitor
+import java.io.IOException
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -12,7 +13,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.verify
 import org.robolectric.RobolectricTestRunner
-import java.io.IOException
 
 @RunWith(RobolectricTestRunner::class)
 class DatabaseTest {
@@ -65,14 +65,14 @@ class DatabaseTest {
     fun `test queryAuthors`() = testQueryObjects(
         addObject = ::addAuthor,
         queryObjects = underTest::queryAuthors,
-        checkAccept = {visitor, author -> visitor.accept(author)}
+        checkAccept = { visitor, author -> visitor.accept(author) }
     )
 
     @Test
     fun `test queryGenres`() = testQueryObjects(
         addObject = ::addGenre,
         queryObjects = underTest::queryGenres,
-        checkAccept = {visitor, genre -> visitor.accept(genre)}
+        checkAccept = { visitor, genre -> visitor.accept(genre) }
     )
 
     @Test
@@ -81,7 +81,7 @@ class DatabaseTest {
         addGroup = ::makeAuthor,
         addObjectToGroup = underTest::addAuthorTrack,
         queryObjects = underTest::queryTracks,
-        checkAccept = {visitor, track -> visitor.accept(track)}
+        checkAccept = { visitor, track -> visitor.accept(track) }
     )
 
     @Test
@@ -90,7 +90,7 @@ class DatabaseTest {
         addGroup = ::makeGenre,
         addObjectToGroup = underTest::addGenreTrack,
         queryObjects = underTest::queryTracks,
-        checkAccept = {visitor, track -> visitor.accept(track)}
+        checkAccept = { visitor, track -> visitor.accept(track) }
     )
 
     @Test
@@ -108,11 +108,12 @@ class DatabaseTest {
         addObject = ::addTrack,
         addGroup = ::addAuthor,
         addObjectToGroup = underTest::addAuthorTrack,
-        findAll = { visitor -> underTest.findTracks("", visitor)},
-        findSpecific = {visitor -> underTest.findTracks("3", visitor)
+        findAll = { visitor -> underTest.findTracks("", visitor) },
+        findSpecific = { visitor ->
+            underTest.findTracks("3", visitor)
             makeTrack(3)
         },
-        checkAccept = {visitor, author, track -> visitor.accept(author, track)}
+        checkAccept = { visitor, author, track -> visitor.accept(author, track) }
     )
 
     private fun addAuthor(id: Int) = makeAuthor(id).also(underTest::addAuthor)

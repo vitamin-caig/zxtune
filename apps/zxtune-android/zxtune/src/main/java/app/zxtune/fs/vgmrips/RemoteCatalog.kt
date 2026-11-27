@@ -63,21 +63,25 @@ open class RemoteCatalog(val http: MultisourceHttpProvider) : Catalog {
         fun getRemoteUris(path: FilePath) =
             when (path.value.substringAfterLast('.', "").lowercase()) {
                 "zip" -> getUris("files/${path.value}")
+
                 "vgz" -> getTrackUris(path.value)
+
                 "png", "jpg" -> path.value.run {
                     require(startsWith("images/") || startsWith("icons/"))
-                    getUris("packs/${this}")
+                    getUris("packs/$this")
                 }
 
                 else -> emptyArray<Uri>()
             }
 
         private fun getUris(path: String) = arrayOf(
-            Cdn.vgmrips(path), buildBaseUri(path).build()
+            Cdn.vgmrips(path),
+            buildBaseUri(path).build()
         )
 
         private fun getTrackUris(path: String) = arrayOf(
-            Cdn.vgmrips(path), buildBaseUri("packs/vgm/$path").build()
+            Cdn.vgmrips(path),
+            buildBaseUri("packs/vgm/$path").build()
         )
     }
 
@@ -97,7 +101,9 @@ open class RemoteCatalog(val http: MultisourceHttpProvider) : Catalog {
             }
 
         override fun queryPacks(
-            id: Group.Id, visitor: Catalog.Visitor<Pack>, progress: ProgressCallback
+            id: Group.Id,
+            visitor: Catalog.Visitor<Pack>,
+            progress: ProgressCallback
         ) = parsePacks("${COMPANIES_FILE_PREFIX}${id.value}/developed", visitor, progress)
     }
 
@@ -115,7 +121,9 @@ open class RemoteCatalog(val http: MultisourceHttpProvider) : Catalog {
                 }
 
         override fun queryPacks(
-            id: Group.Id, visitor: Catalog.Visitor<Pack>, progress: ProgressCallback
+            id: Group.Id,
+            visitor: Catalog.Visitor<Pack>,
+            progress: ProgressCallback
         ) = parsePacks("${COMPOSERS_FILE_PREFIX}${id.value}", visitor, progress)
     }
 
@@ -134,7 +142,9 @@ open class RemoteCatalog(val http: MultisourceHttpProvider) : Catalog {
         }
 
         override fun queryPacks(
-            id: Group.Id, visitor: Catalog.Visitor<Pack>, progress: ProgressCallback
+            id: Group.Id,
+            visitor: Catalog.Visitor<Pack>,
+            progress: ProgressCallback
         ) = parsePacks("${CHIPS_FILE_PREFIX}${id.value}", visitor, progress)
     }
 
@@ -152,12 +162,16 @@ open class RemoteCatalog(val http: MultisourceHttpProvider) : Catalog {
             }
 
         override fun queryPacks(
-            id: Group.Id, visitor: Catalog.Visitor<Pack>, progress: ProgressCallback
+            id: Group.Id,
+            visitor: Catalog.Visitor<Pack>,
+            progress: ProgressCallback
         ) = parsePacks("${SYSTEMS_FILE_PREFIX}${id.value}", visitor, progress)
     }
 
     private fun parsePacks(
-        path: String, visitor: Catalog.Visitor<Pack>, progress: ProgressCallback
+        path: String,
+        visitor: Catalog.Visitor<Pack>,
+        progress: ProgressCallback
     ) = (0..Int.MAX_VALUE).forEach { page ->
         val uri = buildPagedUri(path, page)
         parsePacksPage(uri, visitor)?.run {
@@ -217,7 +231,7 @@ private fun parsePack(el: Element): Pack? = el.run {
     val title = img.attr("alt").takeIf { it.isNotEmpty() } ?: return null
     val archive = download.extract("href", "/files/") ?: return null
     val image = img.extract("src", "/packs/images/small/")
-    //[X,songs,*,Y,KB]
+    // [X,songs,*,Y,KB]
     val details = download.text().split(' ').takeIf { it.size == 5 }
     val songs = details?.getOrNull(0)?.let { tryParseIntPrefix(it) } ?: 0
     val size = details?.takeLast(2)?.joinToString(" ") ?: ""
@@ -234,4 +248,3 @@ private fun parsePacksProgress(el: Element) =
                 Pair(done, total)
             }.firstOrNull()
     }
-

@@ -54,11 +54,17 @@ class Database @VisibleForTesting constructor(private val db: DatabaseDelegate) 
     fun queryBlob(id: Long) = db.dao().queryBlob(id)
 
     fun queryImageReferences(id: Identifier) = db.dao().queryReference(
-        id.dataLocation, id.subPath, Reference.DIRECT_PIC, Reference.INFERRED_PIC
+        id.dataLocation,
+        id.subPath,
+        Reference.DIRECT_PIC,
+        Reference.INFERRED_PIC
     )
 
     fun queryImage(id: Identifier) = db.dao().queryPicOrUrl(
-        id.dataLocation, id.subPath, Reference.DIRECT_PIC, Reference.INFERRED_PIC
+        id.dataLocation,
+        id.subPath,
+        Reference.DIRECT_PIC,
+        Reference.INFERRED_PIC
     )
 
     fun queryIcon(id: Identifier) = db.dao()
@@ -103,27 +109,27 @@ data class Reference(
         internal const val BOUND_ICON = 4
     }
 
-    data class Target(
-        val pic: Long?,
-        val url: Uri?,
-    ) {
+    data class Target(val pic: Long?, val url: Uri?,) {
         constructor(pic: Long) : this(pic, null)
         constructor(url: Uri) : this(null, url)
     }
 
     constructor(id: Identifier, flags: Int, uri: Uri?) : this(
-        id.dataLocation, id.subPath, flags, Target(null, uri)
+        id.dataLocation,
+        id.subPath,
+        flags,
+        Target(null, uri)
     )
 
     constructor(id: Identifier, flags: Int, pic: Long) : this(
-        id.dataLocation, id.subPath, flags, Target(pic, null)
+        id.dataLocation,
+        id.subPath,
+        flags,
+        Target(pic, null)
     )
 }
 
-data class PicOrUrl(
-    @Embedded val pic: Picture?,
-    val url: Uri?,
-) {
+data class PicOrUrl(@Embedded val pic: Picture?, val url: Uri?,) {
     constructor(blob: ByteArray) : this(Picture(blob), null)
     constructor(url: Uri) : this(null, url)
 }
@@ -149,7 +155,10 @@ abstract class CoverArtDao {
         """
     )
     abstract fun queryReference(
-        path: Uri, subPath: String, minType: Int, maxType: Int
+        path: Uri,
+        subPath: String,
+        minType: Int,
+        maxType: Int
     ): Reference.Target?
 
     @Query(

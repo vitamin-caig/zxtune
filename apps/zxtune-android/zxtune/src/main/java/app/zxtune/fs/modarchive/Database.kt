@@ -103,7 +103,9 @@ internal open class Database(context: Context) {
         queryTracksInternal(selection, null, visitor)
 
     private fun queryTracksInternal(
-        selection: String?, order: String?, visitor: Catalog.Visitor<Track>
+        selection: String?,
+        order: String?,
+        visitor: Catalog.Visitor<Track>
     ) = helper.readableDatabase.query(Tables.Tracks.NAME, null, selection, null, null, null, order)
         ?.use { cursor ->
             while (cursor.moveToNext()) {
@@ -154,7 +156,8 @@ private class Tables {
         companion object {
             const val NAME = "authors"
             const val CREATE_QUERY =
-                "CREATE TABLE authors (" + "_id INTEGER PRIMARY KEY, " + "alias TEXT NOT NULL" + ");"
+                "CREATE TABLE authors (" + "_id INTEGER PRIMARY KEY, " + "alias TEXT NOT NULL" +
+                    ");"
             const val FIELDS_COUNT = 2
 
             fun createAuthor(cursor: Cursor) = run {
@@ -171,7 +174,10 @@ private class Tables {
         companion object {
             const val NAME = "tracks"
             const val CREATE_QUERY =
-                "CREATE TABLE tracks (" + "_id INTEGER PRIMARY KEY, " + "filename TEXT NOT NULL, " + "title TEXT NOT NULL, " + "size INTEGER NOT NULL" + ");"
+                "CREATE TABLE tracks (" + "_id INTEGER PRIMARY KEY, " + "filename TEXT NOT NULL, " +
+                    "title TEXT NOT NULL, " +
+                    "size INTEGER NOT NULL" +
+                    ");"
             const val FIELDS_COUNT = 4
 
             fun createTrack(cursor: Cursor, fieldOffset: Int = 0) = run {
@@ -204,7 +210,9 @@ private class Tables {
         companion object {
             const val NAME = "genres"
             const val CREATE_QUERY =
-                "CREATE TABLE genres (" + "_id INTEGER PRIMARY KEY, " + "name TEXT NOT NULL, " + "tracks INTEGER NOT NULL" + ");"
+                "CREATE TABLE genres (" + "_id INTEGER PRIMARY KEY, " + "name TEXT NOT NULL, " +
+                    "tracks INTEGER NOT NULL" +
+                    ");"
             const val FIELDS_COUNT = 3
 
             fun createGenre(cursor: Cursor) = run {

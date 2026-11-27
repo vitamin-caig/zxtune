@@ -65,9 +65,7 @@ interface Catalog {
 
     companion object {
         @JvmStatic
-        fun create(
-            context: Context, http: MultisourceHttpProvider, key: String
-        ): CachingCatalog {
+        fun create(context: Context, http: MultisourceHttpProvider, key: String): CachingCatalog {
             val remote = RemoteCatalog(http, key)
             val db = Database(context)
             return CachingCatalog(remote, db)

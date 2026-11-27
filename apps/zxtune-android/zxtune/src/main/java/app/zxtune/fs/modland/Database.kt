@@ -68,19 +68,30 @@ internal open class Database(context: Context) {
     open fun getGroupTracksLifetime(category: String, id: Int, ttl: TimeStamp) =
         timestamps.getLifetime(category + id, ttl)
 
-    open fun queryGroups(
-        category: String, filter: String, visitor: Catalog.Visitor<Group>
-    ) = helper.readableDatabase.query(
-        category, null, TablesInternal.Groups.getFilterSelection(filter), null, null, null, null
-    )?.use { cursor ->
-        while (cursor.moveToNext()) {
-            visitor.accept(TablesInternal.Groups.createGroup(cursor))
-        }
-        cursor.count != 0
-    } ?: false
+    open fun queryGroups(category: String, filter: String, visitor: Catalog.Visitor<Group>) =
+        helper.readableDatabase.query(
+            category,
+            null,
+            TablesInternal.Groups.getFilterSelection(filter),
+            null,
+            null,
+            null,
+            null
+        )?.use { cursor ->
+            while (cursor.moveToNext()) {
+                visitor.accept(TablesInternal.Groups.createGroup(cursor))
+            }
+            cursor.count != 0
+        } ?: false
 
     open fun queryGroup(category: String, id: Int) = helper.readableDatabase.query(
-        category, null, TablesInternal.Groups.getIdSelection(id), null, null, null, null
+        category,
+        null,
+        TablesInternal.Groups.getIdSelection(id),
+        null,
+        null,
+        null,
+        null
     )?.use { cursor ->
         if (cursor.moveToNext()) TablesInternal.Groups.createGroup(cursor) else null
     }
@@ -89,9 +100,15 @@ internal open class Database(context: Context) {
 
     open fun queryTracks(category: String, id: Int, visitor: Catalog.Visitor<Track>) =
         helper.readableDatabase.query(
-            TablesInternal.Tracks.NAME, null, TablesInternal.Tracks.getSelection(
+            TablesInternal.Tracks.NAME,
+            null,
+            TablesInternal.Tracks.getSelection(
                 requireNotNull(groupTracks[category]).getIdsSelection(id.toLong())
-            ), null, null, null, null
+            ),
+            null,
+            null,
+            null,
+            null
         )?.use { cursor ->
             while (cursor.moveToNext()) {
                 visitor.accept(TablesInternal.Tracks.createTrack(cursor))
@@ -104,10 +121,18 @@ internal open class Database(context: Context) {
             Uri.encode(filename).replace("!", "%21").replace("'", "%27").replace("(", "%28")
                 .replace(")", "%29")
         val selection =
-            TablesInternal.Tracks.getSelectionWithPath(groupTracks[category]!!.getIdsSelection(id.toLong()))
+            TablesInternal.Tracks.getSelectionWithPath(
+                groupTracks[category]!!.getIdsSelection(id.toLong())
+            )
         val selectionArgs = arrayOf("%/$encodedFilename")
         helper.readableDatabase.query(
-            TablesInternal.Tracks.NAME, null, selection, selectionArgs, null, null, null
+            TablesInternal.Tracks.NAME,
+            null,
+            selection,
+            selectionArgs,
+            null,
+            null,
+            null
         )?.use { cursor ->
             if (cursor.moveToFirst()) {
                 return TablesInternal.Tracks.createTrack(cursor)
@@ -174,9 +199,11 @@ private object TablesInternal {
                 Group(id, title, tracks)
             }
 
-            fun getFilterSelection(filter: String) =
-                if (filter == "#") "SUBSTR(name, 1, 1) NOT BETWEEN 'A' AND 'Z' COLLATE NOCASE"
-                else "name LIKE '$filter%'"
+            fun getFilterSelection(filter: String) = if (filter == "#") {
+                "SUBSTR(name, 1, 1) NOT BETWEEN 'A' AND 'Z' COLLATE NOCASE"
+            } else {
+                "name LIKE '$filter%'"
+            }
 
             fun getIdSelection(id: Int) = "_id = $id"
         }

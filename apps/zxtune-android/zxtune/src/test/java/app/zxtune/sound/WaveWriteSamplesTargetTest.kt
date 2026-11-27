@@ -1,11 +1,11 @@
 package app.zxtune.sound
 
+import java.io.File
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
-import java.io.File
 
 class WaveWriteSamplesTargetTest {
 
@@ -61,7 +61,8 @@ class WaveWriteSamplesTargetTest {
                     0x64, 0x61, 0x74, 0x61,
                     // data size = 0
                     0x00, 0x00, 0x00, 0x00
-                ), readBytes()
+                ),
+                readBytes()
             )
         }
     }
@@ -119,8 +120,9 @@ class WaveWriteSamplesTargetTest {
                     0x00, 0x00, // 0
                     0x00, 0x00, // 0
                     0xff.toByte(), 0x7f, // 32767
-                    0x00, 0x80.toByte(),  // -32768
-                ), readBytes()
+                    0x00, 0x80.toByte(), // -32768
+                ),
+                readBytes()
             )
         }
     }

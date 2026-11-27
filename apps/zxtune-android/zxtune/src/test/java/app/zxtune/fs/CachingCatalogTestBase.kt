@@ -2,10 +2,10 @@ package app.zxtune.fs
 
 import app.zxtune.fs.dbhelpers.Timestamps
 import app.zxtune.utils.ProgressCallback
+import java.io.IOException
 import org.junit.Assert
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
-import java.io.IOException
 
 open class CachingCatalogTestBase(protected val case: TestCase) {
     enum class TestCase(

@@ -89,9 +89,9 @@ class MultisourceHttpProvider @VisibleForTesting internal constructor(
 
         fun onError(now: Long, ex: IOException) {
             if (disableFor(now)) {
-                LOG.w(ex) { "Temporarily disable requests to '$host' (${successes}/${errors})" }
+                LOG.w(ex) { "Temporarily disable requests to '$host' ($successes/$errors)" }
             } else {
-                LOG.w(ex) { "Give a change after error for host '$host' (${successes}/${errors})" }
+                LOG.w(ex) { "Give a change after error for host '$host' ($successes/$errors)" }
             }
         }
 
@@ -108,7 +108,9 @@ class MultisourceHttpProvider @VisibleForTesting internal constructor(
         private fun calculateQuarantine() = when {
             // forgive first error in chain
             lastSuccess >= lastError -> 0
+
             successes >= errors -> MIN_QUARANTINE_PERIOD
+
             else -> min(MAX_QUARANTINE_PERIOD, MIN_QUARANTINE_PERIOD * (errors - successes))
         }
     }

@@ -69,7 +69,8 @@ class RemoteCatalogTest {
         verify(scopesVisitor).accept(makeScope("game-soundtracks/3do", "3DO"))
         verify(scopesVisitor).accept(
             makeScope(
-                "game-soundtracks/sega-mega-drive-genesis", "Genesis / Mega Drive"
+                "game-soundtracks/sega-mega-drive-genesis",
+                "Genesis / Mega Drive"
             )
         )
         verify(scopesVisitor).accept(makeScope("game-soundtracks/xbox-series-x", "Xbox Series X/S"))
@@ -266,8 +267,10 @@ class RemoteCatalogTest {
                 album,
                 "PS Vita / Gamerip / 2015",
                 "https://anyhost/soundtracks/knight-solitaire-ps-vita-gamerip-2015/cover.jpg"
-            ), catalog.queryAlbumDetails(
-                album.id, albumTracksVisitor
+            ),
+            catalog.queryAlbumDetails(
+                album.id,
+                albumTracksVisitor
             )
         )
         verify(albumTracksVisitor).accept(
@@ -292,8 +295,10 @@ class RemoteCatalogTest {
                 album,
                 "3DS, NES, PS4, Switch, Wii, Wii U, Windows, Xbox One / Gamerip / 1991",
                 "https://anyhost/soundtracks/hebereke-nes/cover.jpg"
-            ), catalog.queryAlbumDetails(
-                Album.Id("ufouria-the-saga-nes"), albumTracksVisitor
+            ),
+            catalog.queryAlbumDetails(
+                Album.Id("ufouria-the-saga-nes"),
+                albumTracksVisitor
             )
         )
         verify(albumTracksVisitor).accept(
@@ -305,25 +310,38 @@ class RemoteCatalogTest {
     @Test
     fun `album tracks with title`() {
         val album = makeAlbum(
-            "terminator-2-judgement-day-master-system-gamerip-1993", "Terminator 2 - Judgement Day"
+            "terminator-2-judgement-day-master-system-gamerip-1993",
+            "Terminator 2 - Judgement Day"
         )
         assertMatches(
             makeAlbum(
                 album,
                 "Master System / Gamerip / 1993",
                 "https://anyhost/soundtracks/terminator-2-judgement-day-master-system-gamerip-1993/Terminator%202%20-%20Judgement%20Day%20Title%20Screen.jpg"
-            ), catalog.queryAlbumDetails(
-                album.id, albumTracksVisitor
+            ),
+            catalog.queryAlbumDetails(
+                album.id,
+                albumTracksVisitor
             )
         )
         verify(albumTracksVisitor).accept(
             makeTrack(
-                "01. Title, Story.mp3", "Title, Story", album, 0, "1:10", "0.73 MB"
+                "01. Title, Story.mp3",
+                "Title, Story",
+                album,
+                0,
+                "1:10",
+                "0.73 MB"
             )
         )
         verify(albumTracksVisitor).accept(
             makeTrack(
-                "02. Truck Area.mp3", "Truck Area", album, 1, "0:32", "0.42 MB"
+                "02. Truck Area.mp3",
+                "Truck Area",
+                album,
+                1,
+                "0:32",
+                "0.42 MB"
             )
         )
         verify(albumTracksVisitor).accept(
@@ -338,7 +356,12 @@ class RemoteCatalogTest {
         )
         verify(albumTracksVisitor).accept(
             makeTrack(
-                "04. Steel Mill.mp3", "Steel Mill", album, 3, "0:57", "0.71 MB"
+                "04. Steel Mill.mp3",
+                "Steel Mill",
+                album,
+                3,
+                "0:57",
+                "0.71 MB"
             )
         )
     }
@@ -346,20 +369,28 @@ class RemoteCatalogTest {
     @Test
     fun `album tracks without index`() {
         val album = makeAlbum(
-            "contra-returns-android-ios-mobile-gamerip-2021", "Contra Returns"
+            "contra-returns-android-ios-mobile-gamerip-2021",
+            "Contra Returns"
         )
         assertMatches(
             makeAlbum(
                 album,
                 "Android, iOS, Mobile / Gamerip / 2021",
                 "https://anyhost/soundtracks/contra-returns-android-ios-mobile-gamerip-2021/cover.jpg"
-            ), catalog.queryAlbumDetails(
-                album.id, albumTracksVisitor
+            ),
+            catalog.queryAlbumDetails(
+                album.id,
+                albumTracksVisitor
             )
         )
         verify(albumTracksVisitor).accept(
             makeTrack(
-                "BGM BloodFalcon Boss 1.mp3", "BGM BloodFalcon Boss 1", album, 0, "0:56", "1.44 MB"
+                "BGM BloodFalcon Boss 1.mp3",
+                "BGM BloodFalcon Boss 1",
+                album,
+                0,
+                "0:56",
+                "1.44 MB"
             )
         )
         verify(albumTracksVisitor).accept(
@@ -382,7 +413,9 @@ class RemoteCatalogTest {
                 Album.Id("terminator-2-judgement-day-master-system-gamerip-1993"),
                 Track.Id("02. Truck Area.mp3")
             ).toString().matches(
-                "^https://[^/]+/soundtracks/terminator-2-judgement-day-master-system-gamerip-1993/[^/]+/02.%20Truck%20Area.mp3".toRegex()
+                ("^https://[^/]+/soundtracks/" +
+                    "terminator-2-judgement-day-master-system-gamerip-1993/" +
+                    "[^/]+/02.%20Truck%20Area.mp3").toRegex()
             )
         )
     }
@@ -412,7 +445,8 @@ class RemoteCatalogTest {
         assertEquals(
             "${BuildConfig.CDN_ROOT}/download/khinsider/soundtracks/09%EF%BC%8F09%EF%BC%8F19-2019/(01)%20%5BMoonie%5D%2009-09-19.mp3",
             RemoteCatalog.getRemoteUri(
-                Album.Id("09／09／19-2019"), Track.Id("(01) [Moonie] 09-09-19.mp3")
+                Album.Id("09／09／19-2019"),
+                Track.Id("(01) [Moonie] 09-09-19.mp3")
             ).toString()
         )
     }
@@ -430,7 +464,12 @@ private fun makeAlbum(album: Album, details: String, image: String?) =
 
 private fun makeTrack(id: String, title: String) = Track(Track.Id(id), title)
 private fun makeTrack(
-    id: String, title: String, album: Album, idx: Int, duration: String, size: String
+    id: String,
+    title: String,
+    album: Album,
+    idx: Int,
+    duration: String,
+    size: String
 ) = TrackAndDetails(album, makeTrack(id, title), idx, duration, size)
 
 private fun AlbumAndDetails.matches(rh: AlbumAndDetails) =

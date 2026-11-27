@@ -31,7 +31,8 @@ object Features {
             get() = when (BuildConfig.FLAVOR_packaging) {
                 "google" -> Intent(Intent.ACTION_VIEW).apply {
                     data =
-                        "https://play.google.com/store/apps/details?id=${BuildConfig.APPLICATION_ID}".toUri()
+                        "https://play.google.com/store/apps/details?id=${BuildConfig.APPLICATION_ID}"
+                            .toUri()
                     `package` = "com.android.vending"
                 }
 

@@ -10,6 +10,12 @@ import android.os.OperationCanceledException
 import android.view.ViewPropertyAnimator
 import androidx.tracing.trace
 import androidx.tracing.traceAsync
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlin.experimental.ExperimentalTypeInference
+import kotlin.properties.ReadOnlyProperty
+import kotlin.reflect.KProperty
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.awaitClose
@@ -21,16 +27,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.coroutines.cancellation.CancellationException
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
-import kotlin.experimental.ExperimentalTypeInference
-import kotlin.properties.ReadOnlyProperty
-import kotlin.reflect.KProperty
 
-fun ContentResolver.observeChanges(
-    uri: Uri, notifyForDescendants: Boolean = true
-) = callbackFlow {
+fun ContentResolver.observeChanges(uri: Uri, notifyForDescendants: Boolean = true) = callbackFlow {
     traceAsync("Observe $uri", uri.hashCode()) {
         val notify = {
             trySendBlocking(Unit)
@@ -97,15 +95,16 @@ inline fun <reified T, R> combineTransformLatest(
     @BuilderInference noinline transform: suspend FlowCollector<R>.(Array<T>) -> Unit
 ) = combine(*flows) { it }.transformLatest(transform)
 
-
 @OptIn(ExperimentalTypeInference::class)
 fun <T1, T2, R> combineTransformLatest(
     flow: Flow<T1>,
     flow2: Flow<T2>,
     @BuilderInference transform: suspend FlowCollector<R>.(T1, T2) -> Unit
 ) = combineTransformLatest(flow, flow2) { args ->
-    @Suppress("UNCHECKED_CAST") transform(
-        args[0] as T1, args[1] as T2
+    @Suppress("UNCHECKED_CAST")
+    transform(
+        args[0] as T1,
+        args[1] as T2
     )
 }
 

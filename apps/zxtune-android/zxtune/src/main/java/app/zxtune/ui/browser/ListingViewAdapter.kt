@@ -26,6 +26,7 @@ import app.zxtune.coverart.BitmapLoader
 import app.zxtune.coverart.CoverartProviderClient
 import app.zxtune.databinding.BrowserListingEntryBinding
 import app.zxtune.ui.utils.await
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -35,7 +36,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.time.Duration.Companion.milliseconds
 
 internal class ListingViewAdapter(ctx: Context) :
     ListAdapter<ListingEntry, ListingViewAdapter.ViewHolder>(DiffCallback()) {
@@ -46,7 +46,10 @@ internal class ListingViewAdapter(ctx: Context) :
     @OptIn(ExperimentalCoroutinesApi::class)
     private val dispatcher = Dispatchers.IO.limitedParallelism(6)
     private val icons = BitmapLoader(
-        "browser", ctx, maxUsedMemory = 1_048_576 * 5, readDispatcher = dispatcher
+        "browser",
+        ctx,
+        maxUsedMemory = 1_048_576 * 5,
+        readDispatcher = dispatcher
     )
 
     private lateinit var scope: CoroutineScope
@@ -66,7 +69,10 @@ internal class ListingViewAdapter(ctx: Context) :
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val inflater = LayoutInflater.from(parent.context)
         val binding: BrowserListingEntryBinding = DataBindingUtil.inflate(
-            inflater, R.layout.browser_listing_entry, parent, false
+            inflater,
+            R.layout.browser_listing_entry,
+            parent,
+            false
         )
         return ViewHolder(binding)
     }
@@ -126,9 +132,8 @@ internal class ListingViewAdapter(ctx: Context) :
         return RecyclerView.NO_POSITION
     }
 
-    internal inner class ViewHolder(
-        internal val binding: BrowserListingEntryBinding
-    ) : RecyclerView.ViewHolder(binding.root) {
+    internal inner class ViewHolder(internal val binding: BrowserListingEntryBinding) :
+        RecyclerView.ViewHolder(binding.root) {
         private var loadImageJob: Job? = null
 
         fun bind(entry: ListingEntry) {

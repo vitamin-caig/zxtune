@@ -48,21 +48,24 @@ class IdentifierTest {
     }
 
     @Test
-    fun `game chiptune`() =
-        Uri.parse("ocremix:/Systems/Sys/Games/Gm/chip.tune?sys=s&game=g&file=path%2Fto%2Fchip.tune.ext")
-            .let { uri ->
-                val chain = Identifier.findElementsChain(uri)
-                assertEquals(5, chain.size)
-                assertEquals(
-                    "/Systems/Sys[sys=s]/Games/Gm[game=g]/chip.tune[file=path/to/chip.tune.ext]",
-                    serialize(chain)
-                )
-                assertEquals(uri, Identifier.forElementsChain(chain))
-            }
+    fun `game chiptune`() = Uri.parse(
+        "ocremix:/Systems/Sys/Games/Gm/chip.tune?sys=s&game=g&file=path%2Fto%2Fchip.tune.ext"
+    )
+        .let { uri ->
+            val chain = Identifier.findElementsChain(uri)
+            assertEquals(5, chain.size)
+            assertEquals(
+                "/Systems/Sys[sys=s]/Games/Gm[game=g]/chip.tune[file=path/to/chip.tune.ext]",
+                serialize(chain)
+            )
+            assertEquals(uri, Identifier.forElementsChain(chain))
+        }
 
     @Test
     fun `game album track`() {
-        Uri.parse("ocremix:/Organizations/Org/Games/Ga/Albums/Al/Track?org=o&game=g&album=a&file=path%2Fto%2FTrack.mp3")
+        Uri.parse(
+            "ocremix:/Organizations/Org/Games/Ga/Albums/Al/Track?org=o&game=g&album=a&file=path%2Fto%2FTrack.mp3"
+        )
             .let { uri ->
                 val chain = Identifier.findElementsChain(uri)
                 assertEquals(7, chain.size)
@@ -77,11 +80,14 @@ class IdentifierTest {
     @Test
     fun `failed to parse`() {
         assertEquals(
-            0, Identifier.findElementsChain(Uri.parse("ocremix:/Organizations/Game?game=g")).size
+            0,
+            Identifier.findElementsChain(Uri.parse("ocremix:/Organizations/Game?game=g")).size
         )
         assertEquals(
             0,
-            Identifier.findElementsChain(Uri.parse("ocremix:/Games/Game/Albums/Al/NoFile?game=g&album=a")).size
+            Identifier.findElementsChain(
+                Uri.parse("ocremix:/Games/Game/Albums/Al/NoFile?game=g&album=a")
+            ).size
         )
     }
 

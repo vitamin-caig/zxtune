@@ -6,6 +6,8 @@ import app.zxtune.core.Module
 import app.zxtune.core.PropertiesContainer
 import app.zxtune.core.ResolvingException
 import app.zxtune.utils.ProgressCallback
+import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.DelicateCoroutinesApi
@@ -13,8 +15,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
-import java.nio.ByteBuffer
-import java.util.concurrent.atomic.AtomicReference
 
 /**
  * TODO: make interface and provide by IoC singleton

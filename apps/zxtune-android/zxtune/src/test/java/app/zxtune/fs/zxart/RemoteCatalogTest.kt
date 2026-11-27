@@ -75,7 +75,11 @@ class RemoteCatalogTest {
         // generic title, no year, no compo
         verify(visitor).accept(argThat {
             matches(
-                78271, "Alex Rostov - Dementia.stc", "Dementia", "0:07.86", 0
+                78271,
+                "Alex Rostov - Dementia.stc",
+                "Dementia",
+                "0:07.86",
+                0
             )
         })
         verify(visitor, atLeast(tracksMin)).accept(any())
@@ -200,6 +204,7 @@ private fun Track.matches(
     year: Int = 0,
     compo: String = "",
     partyplace: Int = 0
-) =
-    this.id == id && this.filename == filename && this.title == title && this.duration == duration && this.year == year && this.compo == compo && this.partyplace == partyplace && this.votes.toDouble() <= 5.0
-
+) = this.id == id && this.filename == filename && this.title == title &&
+    this.duration == duration && this.year == year && this.compo == compo &&
+    this.partyplace == partyplace &&
+    this.votes.toDouble() <= 5.0

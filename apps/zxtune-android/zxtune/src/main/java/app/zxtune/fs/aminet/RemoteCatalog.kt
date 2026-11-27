@@ -8,12 +8,11 @@ import app.zxtune.fs.httpdir.Path
 
 class RemoteCatalog(http: MultisourceHttpProvider) : app.zxtune.fs.httpdir.RemoteCatalog(http) {
 
-    override fun parseDir(path: Path, visitor: Catalog.DirVisitor) =
-        if (path.getParent() == null) {
-            parseRoot(visitor)
-        } else {
-            parseDir(path.getLocalId(), visitor)
-        }
+    override fun parseDir(path: Path, visitor: Catalog.DirVisitor) = if (path.getParent() == null) {
+        parseRoot(visitor)
+    } else {
+        parseDir(path.getLocalId(), visitor)
+    }
 
     private fun parseRoot(visitor: Catalog.DirVisitor) = HtmlUtils.parseDoc(readRoot())
         .select("li:has(a[href]:containsOwn(mods))").forEach { el ->
@@ -26,40 +25,37 @@ class RemoteCatalog(http: MultisourceHttpProvider) : app.zxtune.fs.httpdir.Remot
             )
         }
 
-    private fun readRoot() =
-        getBaseUri()
-            .path("tree")
-            .appendQueryParameter("path", "mods")
-            .build()
-            .let { uri ->
-                http.getInputStream(uri)
-            }
+    private fun readRoot() = getBaseUri()
+        .path("tree")
+        .appendQueryParameter("path", "mods")
+        .build()
+        .let { uri ->
+            http.getInputStream(uri)
+        }
 
-    private fun parseDir(path: String, visitor: Catalog.DirVisitor) =
-        getBaseUri()
-            .path("search")
-            .appendQueryParameter("path", "mods/${path}")
-            .build()
-            .let { uri ->
-                parseDir(uri, visitor)
-            }
+    private fun parseDir(path: String, visitor: Catalog.DirVisitor) = getBaseUri()
+        .path("search")
+        .appendQueryParameter("path", "mods/$path")
+        .build()
+        .let { uri ->
+            parseDir(uri, visitor)
+        }
 
     fun searchSupported() = http.hasConnection()
 
-    fun find(query: String, visitor: Catalog.DirVisitor) =
-        getBaseUri()
-            .path("search")
-            .appendQueryParameter("name", query)
-            .appendQueryParameter("q_desc", "OR")
-            .appendQueryParameter("desc", query)
-            .appendQueryParameter("path[]", "mods")
-            .build()
-            .let { uri ->
-                parseDir(uri, visitor)
-            }
+    fun find(query: String, visitor: Catalog.DirVisitor) = getBaseUri()
+        .path("search")
+        .appendQueryParameter("name", query)
+        .appendQueryParameter("q_desc", "OR")
+        .appendQueryParameter("desc", query)
+        .appendQueryParameter("path[]", "mods")
+        .build()
+        .let { uri ->
+            parseDir(uri, visitor)
+        }
 
     private fun parseDir(base: Uri, visitor: Catalog.DirVisitor) {
-        //http://aminet.net/search?name=disco&path[]=mods&q_desc=OR&desc=disco
+        // http://aminet.net/search?name=disco&path[]=mods&q_desc=OR&desc=disco
         var page = 0
         while (true) {
             HtmlUtils.parseDoc(readPage(base, page))
@@ -101,4 +97,3 @@ class RemoteCatalog(http: MultisourceHttpProvider) : app.zxtune.fs.httpdir.Remot
 private fun getBaseUri() = Uri.Builder()
     .scheme("https")
     .authority("aminet.net")
-

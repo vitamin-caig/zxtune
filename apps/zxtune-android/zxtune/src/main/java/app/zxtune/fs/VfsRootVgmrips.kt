@@ -18,7 +18,8 @@ class VfsRootVgmrips(
     override val parent: VfsObject,
     private val context: Context,
     http: MultisourceHttpProvider,
-) : StubObject(), VfsRoot {
+) : StubObject(),
+    VfsRoot {
     private val catalog = Catalog.create(context, http)
     private val randomTracks by lazy {
         RandomDir()
@@ -110,35 +111,41 @@ class VfsRootVgmrips(
         override fun makeUri() = Identifier.forCategory(category)
     }
 
-    private inner class CompaniesDir : GroupingDir(
-        Identifier.CATEGORY_COMPANY,
-        catalog.companies(),
-        R.string.vfs_vgmrips_companies_name,
-        R.drawable.ic_browser_vfs_vgmrips_companies
-    )
+    private inner class CompaniesDir :
+        GroupingDir(
+            Identifier.CATEGORY_COMPANY,
+            catalog.companies(),
+            R.string.vfs_vgmrips_companies_name,
+            R.drawable.ic_browser_vfs_vgmrips_companies
+        )
 
-    private inner class ComposersDir : GroupingDir(
-        Identifier.CATEGORY_COMPOSER,
-        catalog.composers(),
-        R.string.vfs_vgmrips_composers_name,
-        R.drawable.ic_browser_vfs_vgmrips_composers
-    )
+    private inner class ComposersDir :
+        GroupingDir(
+            Identifier.CATEGORY_COMPOSER,
+            catalog.composers(),
+            R.string.vfs_vgmrips_composers_name,
+            R.drawable.ic_browser_vfs_vgmrips_composers
+        )
 
-    private inner class ChipsDir : GroupingDir(
-        Identifier.CATEGORY_CHIP,
-        catalog.chips(),
-        R.string.vfs_vgmrips_chips_name,
-        R.drawable.ic_browser_vfs_vgmrips_chips
-    )
+    private inner class ChipsDir :
+        GroupingDir(
+            Identifier.CATEGORY_CHIP,
+            catalog.chips(),
+            R.string.vfs_vgmrips_chips_name,
+            R.drawable.ic_browser_vfs_vgmrips_chips
+        )
 
-    private inner class SystemsDir : GroupingDir(
-        Identifier.CATEGORY_SYSTEM,
-        catalog.systems(),
-        R.string.vfs_vgmrips_systems_name,
-        R.drawable.ic_browser_vfs_vgmrips_systems
-    )
+    private inner class SystemsDir :
+        GroupingDir(
+            Identifier.CATEGORY_SYSTEM,
+            catalog.systems(),
+            R.string.vfs_vgmrips_systems_name,
+            R.drawable.ic_browser_vfs_vgmrips_systems
+        )
 
-    private inner class RandomDir : StubObject(), ParentDir {
+    private inner class RandomDir :
+        StubObject(),
+        ParentDir {
         override val uri: Uri
             get() = makeUri().build()
         override val name
@@ -176,7 +183,9 @@ class VfsRootVgmrips(
         override fun next(): VfsFile =
             requireNotNull(track).also { track = null }.let { (pack, track) ->
                 TrackFile(
-                    Identifier.forRandomTrack(pack.id, track), lazyOf(pack), track
+                    Identifier.forRandomTrack(pack.id, track),
+                    lazyOf(pack),
+                    track
                 )
             }
 
@@ -192,10 +201,9 @@ class VfsRootVgmrips(
         }
     }
 
-    private inner class GroupDir(
-        override val parent: GroupingDir,
-        private val group: Group,
-    ) : StubObject(), ParentDir {
+    private inner class GroupDir(override val parent: GroupingDir, private val group: Group,) :
+        StubObject(),
+        ParentDir {
         override val uri: Uri
             get() = makeUri().build()
         override val name
@@ -221,8 +229,11 @@ class VfsRootVgmrips(
     }
 
     private inner class PackFile(
-        override val parent: ParentDir, private val pack: Pack, private val image: Lazy<FilePath?>
-    ) : StubObject(), VfsFile {
+        override val parent: ParentDir,
+        private val pack: Pack,
+        private val image: Lazy<FilePath?>
+    ) : StubObject(),
+        VfsFile {
         override val uri: Uri
             get() = makeUri().build()
         override val name
@@ -233,10 +244,18 @@ class VfsRootVgmrips(
             get() = pack.size
 
         override fun getExtension(id: String) = when (id) {
-            VfsExtensions.COVER_ART_URI -> image.value?.let { Identifier.forImage(FilePath("images/large/${it.value}")) }
-            VfsExtensions.ICON_URI -> image.value?.let { Identifier.forImage(FilePath("images/small/${it.value}")) }
+            VfsExtensions.COVER_ART_URI -> image.value?.let {
+                Identifier.forImage(FilePath("images/large/${it.value}"))
+            }
+
+            VfsExtensions.ICON_URI -> image.value?.let {
+                Identifier.forImage(FilePath("images/small/${it.value}"))
+            }
+
             VfsExtensions.DOWNLOAD_URIS -> RemoteCatalog.getRemoteUris(pack.archive)
+
             VfsExtensions.CACHE_PATH -> pack.archive.value
+
             else -> super.getExtension(id)
         }
 
@@ -244,8 +263,11 @@ class VfsRootVgmrips(
     }
 
     private inner class TrackFile(
-        override val uri: Uri, private val pack: Lazy<Pack?>, private val track: FilePath
-    ) : StubObject(), VfsFile {
+        override val uri: Uri,
+        private val pack: Lazy<Pack?>,
+        private val track: FilePath
+    ) : StubObject(),
+        VfsFile {
         override val name
             get() = track.displayName
         override val size
@@ -254,14 +276,21 @@ class VfsRootVgmrips(
             get() = resolve(uri, uri.pathSegments)
 
         override fun getExtension(id: String) = when (id) {
-            VfsExtensions.COVER_ART_URI -> pack.value?.image?.let { Identifier.forImage(FilePath("images/large/${it.value}")) }
+            VfsExtensions.COVER_ART_URI -> pack.value?.image?.let {
+                Identifier.forImage(FilePath("images/large/${it.value}"))
+            }
+
             VfsExtensions.DOWNLOAD_URIS -> RemoteCatalog.getRemoteUris(track)
+
             VfsExtensions.CACHE_PATH -> track.value
+
             else -> super.getExtension(id)
         }
     }
 
-    private class ImageFile(private val image: FilePath) : StubObject(), VfsFile {
+    private class ImageFile(private val image: FilePath) :
+        StubObject(),
+        VfsFile {
         override val name
             get() = image.displayName
         override val uri: Uri

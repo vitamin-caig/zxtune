@@ -18,11 +18,13 @@ class IdentifierTest {
     fun `test authors`() {
         testParse("zxtunes:/Authors", category = Identifier.CATEGORY_AUTHORS)
         testParse(
-            "zxtunes:/Authors/First?author=12", category = Identifier.CATEGORY_AUTHORS,
+            "zxtunes:/Authors/First?author=12",
+            category = Identifier.CATEGORY_AUTHORS,
             author = Author(12, "First")
         )
         testParse(
-            "zxtunes:/Authors/Second/1999?author=34", category = Identifier.CATEGORY_AUTHORS,
+            "zxtunes:/Authors/Second/1999?author=34",
+            category = Identifier.CATEGORY_AUTHORS,
             author = Author(34, "Second"),
             date = 1999
         )
@@ -69,7 +71,7 @@ class IdentifierTest {
             isFromRoot = false,
             category = "A",
             author = Author(12, "B")
-        );
+        )
     }
 }
 

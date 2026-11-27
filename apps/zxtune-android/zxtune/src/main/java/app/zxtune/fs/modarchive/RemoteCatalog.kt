@@ -47,7 +47,8 @@ import java.io.BufferedInputStream
 private val LOG = Logger(RemoteCatalog::class.java.name)
 
 open class RemoteCatalog internal constructor(
-    private val http: MultisourceHttpProvider, private val key: String
+    private val http: MultisourceHttpProvider,
+    private val key: String
 ) : Catalog {
 
     private fun builderForRequest(request: String) = ApiUriBuilder.forQuery(key).setRequest(request)
@@ -68,7 +69,9 @@ open class RemoteCatalog internal constructor(
     }
 
     override fun queryTracks(
-        author: Author, visitor: Catalog.Visitor<Track>, progress: ProgressCallback
+        author: Author,
+        visitor: Catalog.Visitor<Track>,
+        progress: ProgressCallback
     ) {
         LOG.d { "queryTracks(author=${author.id})" }
         val uri = builderForRequest("view_modules_by_artistid").setQuery(author.id).build()
@@ -77,7 +80,9 @@ open class RemoteCatalog internal constructor(
     }
 
     override fun queryTracks(
-        genre: Genre, visitor: Catalog.Visitor<Track>, progress: ProgressCallback
+        genre: Genre,
+        visitor: Catalog.Visitor<Track>,
+        progress: ProgressCallback
     ) {
         LOG.d { "queryTracks(genre=${genre.id})" }
         val uri = builderForRequest("search").setType("genre").setQuery(genre.id).build()
@@ -129,7 +134,8 @@ open class RemoteCatalog internal constructor(
     companion object {
         @JvmStatic
         fun getTrackUris(id: Int) = arrayOf(
-            Cdn.modarchive(id), ApiUriBuilder.forDownload(id).buildUri()
+            Cdn.modarchive(id),
+            ApiUriBuilder.forDownload(id).buildUri()
         )
     }
 }

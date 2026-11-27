@@ -28,11 +28,12 @@ class UrlsBuilderTest {
 
         assertEquals(
             "/full/complex/type?ts=4567" +
-                    "&string=with%20spaces&long=123456789&" +
-                    "uri=root&" +
-                    "uri=file&" +
-                    "uri=http%3A%2F%2Fexample.com%3Fquery%3Dvalue&" +
-                    "uri=content%3A%2F%2Fsome.package.name", result
+                "&string=with%20spaces&long=123456789&" +
+                "uri=root&" +
+                "uri=file&" +
+                "uri=http%3A%2F%2Fexample.com%3Fquery%3Dvalue&" +
+                "uri=content%3A%2F%2Fsome.package.name",
+            result
         )
     }
 

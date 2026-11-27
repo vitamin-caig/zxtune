@@ -39,7 +39,6 @@ class RingtoneFragment : DialogFragment(R.layout.ringtone) {
             setTitle(R.string.ringtone_create_title)
         }
 
-
     private fun fillUi() {
         val listener = View.OnClickListener { v: View ->
             val tagValue = (v.tag as String).toInt()

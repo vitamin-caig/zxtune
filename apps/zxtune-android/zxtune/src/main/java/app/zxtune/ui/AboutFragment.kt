@@ -55,7 +55,11 @@ class AboutFragment : DialogFragment(R.layout.about) {
 
     private fun fetchPlugins() = SparseArrayCompat<ArrayList<String>>().apply {
         requireContext().contentResolver.query(
-            PluginsProvider.getUri(), null, null, null, null
+            PluginsProvider.getUri(),
+            null,
+            null,
+            null,
+            null
         )?.use { cursor ->
             while (cursor.moveToNext()) {
                 val type = cursor.getInt(PluginsProvider.Columns.Type.ordinal)
@@ -75,7 +79,7 @@ class AboutFragment : DialogFragment(R.layout.about) {
             groups.add(makeRowMap(keyType, getPluginTypeString(type)))
             val child = ArrayList<ArrayMap<String, String>>()
             for (plugin in data.valueAt(idx)) {
-                child.add(makeRowMap(keyDescr, "\t${plugin}"))
+                child.add(makeRowMap(keyDescr, "\t$plugin"))
             }
             children.add(child)
         }

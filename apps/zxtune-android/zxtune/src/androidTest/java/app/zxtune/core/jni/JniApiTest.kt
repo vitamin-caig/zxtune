@@ -9,6 +9,7 @@ import app.zxtune.core.ResolvingException
 import app.zxtune.io.Io
 import app.zxtune.test.R
 import app.zxtune.use
+import java.nio.ByteBuffer
 import org.junit.Assert
 import org.junit.Before
 import org.junit.Test
@@ -19,7 +20,6 @@ import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.verifyNoMoreInteractions
-import java.nio.ByteBuffer
 
 class JniApiTest {
 

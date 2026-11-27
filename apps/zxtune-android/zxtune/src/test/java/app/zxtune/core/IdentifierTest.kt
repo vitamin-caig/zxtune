@@ -15,7 +15,6 @@ private fun verifyEquals(expected: Identifier, actual: Identifier) {
 class IdentifierTest {
     @Test
     fun `test parsing empty`() = with(Identifier.parse(null)) {
-
         assertEquals("", toString())
         assertEquals(Uri.EMPTY, fullLocation)
         assertEquals(Uri.EMPTY, dataLocation)
@@ -36,7 +35,6 @@ class IdentifierTest {
     fun `test parsing file path`() {
         val path = "dir/file"
         with(Identifier.parse(path)) {
-
             assertEquals(path, toString())
             assertEquals(path, fullLocation.toString())
             assertEquals(path, dataLocation.toString())
@@ -46,7 +44,7 @@ class IdentifierTest {
             assertEquals(null, archiveEntryName)
             assertEquals(null, trackIndex)
 
-            verifyEquals(this, Identifier.parse("${path}#"))
+            verifyEquals(this, Identifier.parse("$path#"))
             verifyEquals(this, Identifier(Uri.parse(path)))
             verifyEquals(this, Identifier(Uri.parse(path), null))
             verifyEquals(this, Identifier(Uri.parse(path), ""))
@@ -59,10 +57,9 @@ class IdentifierTest {
         val subPath = "nested/sub path"
         val subPathEncoded = Uri.encode(subPath)
 
-        with(Identifier.parse("${path}#${subPathEncoded}")) {
-
-            assertEquals("${path}#${subPathEncoded}", toString())
-            assertEquals("${path}#${subPathEncoded}", fullLocation.toString())
+        with(Identifier.parse("$path#$subPathEncoded")) {
+            assertEquals("$path#$subPathEncoded", toString())
+            assertEquals("$path#$subPathEncoded", fullLocation.toString())
             assertEquals(path, dataLocation.toString())
             assertEquals("nested/sub path", this.subPath)
             assertEquals("path > sub path", displayFilename)
@@ -80,10 +77,9 @@ class IdentifierTest {
         val subPath = "nested/sub path/#123"
         val subPathEncoded = Uri.encode(subPath)
 
-        with(Identifier.parse("${path}#${subPathEncoded}")) {
-
-            assertEquals("${path}#${subPathEncoded}", toString())
-            assertEquals("${path}#${subPathEncoded}", fullLocation.toString())
+        with(Identifier.parse("$path#$subPathEncoded")) {
+            assertEquals("$path#$subPathEncoded", toString())
+            assertEquals("$path#$subPathEncoded", fullLocation.toString())
             assertEquals(path, dataLocation.toString())
             assertEquals("nested/sub path/#123", this.subPath)
             assertEquals("path > #123", displayFilename)
@@ -101,10 +97,9 @@ class IdentifierTest {
         val subPath = "nested/sub path/+unGZIP"
         val subPathEncoded = Uri.encode(subPath)
 
-        with(Identifier.parse("${path}#${subPathEncoded}")) {
-
-            assertEquals("${path}#${subPathEncoded}", toString())
-            assertEquals("${path}#${subPathEncoded}", fullLocation.toString())
+        with(Identifier.parse("$path#$subPathEncoded")) {
+            assertEquals("$path#$subPathEncoded", toString())
+            assertEquals("$path#$subPathEncoded", fullLocation.toString())
             assertEquals(path, dataLocation.toString())
             assertEquals("nested/sub path/+unGZIP", this.subPath)
             assertEquals("path > sub path", displayFilename)
@@ -122,10 +117,9 @@ class IdentifierTest {
         val subPath = "nested/sub path/+unGZIP/#123"
         val subPathEncoded = Uri.encode(subPath)
 
-        with(Identifier.parse("${path}#${subPathEncoded}")) {
-
-            assertEquals("${path}#${subPathEncoded}", toString())
-            assertEquals("${path}#${subPathEncoded}", fullLocation.toString())
+        with(Identifier.parse("$path#$subPathEncoded")) {
+            assertEquals("$path#$subPathEncoded", toString())
+            assertEquals("$path#$subPathEncoded", fullLocation.toString())
             assertEquals(path, dataLocation.toString())
             assertEquals("nested/sub path/+unGZIP/#123", this.subPath)
             assertEquals("path > #123", displayFilename)

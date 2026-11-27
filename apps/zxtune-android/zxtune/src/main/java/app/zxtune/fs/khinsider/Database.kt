@@ -37,7 +37,8 @@ class Database @VisibleForTesting constructor(private val db: KhinsiderDatabaseD
     fun getLifetime(id: String, ttl: TimeStamp) = db.timestamps().getLifetime(id, ttl)
 
     fun addScope(type: Catalog.ScopeType, scope: Scope) = db.catalog().add(ScopeRecord(type, scope))
-    fun queryScopes(type: Catalog.ScopeType, visitor: Consumer<Scope>) = db.catalog().queryScopes(type).onEach(visitor::accept).isNotEmpty()
+    fun queryScopes(type: Catalog.ScopeType, visitor: Consumer<Scope>) =
+        db.catalog().queryScopes(type).onEach(visitor::accept).isNotEmpty()
 
     fun cleanupScope(scope: Scope.Id) = db.catalog().cleanup(scope)
     fun addAlbum(scope: Scope.Id, album: AlbumAndDetails) = with(db.catalog()) {
@@ -75,24 +76,22 @@ class Database @VisibleForTesting constructor(private val db: KhinsiderDatabaseD
         )
     }
 
-    fun queryTracks(album: Album, visitor: Consumer<TrackAndDetails>) = db.catalog().queryTracks(album.id).onEach {
-        visitor.accept(
-            TrackAndDetails(
-                album = album,
-                track = it.track,
-                index = it.index,
-                duration = it.duration,
-                size = it.size
+    fun queryTracks(album: Album, visitor: Consumer<TrackAndDetails>) =
+        db.catalog().queryTracks(album.id).onEach {
+            visitor.accept(
+                TrackAndDetails(
+                    album = album,
+                    track = it.track,
+                    index = it.index,
+                    duration = it.duration,
+                    size = it.size
+                )
             )
-        )
-    }.isNotEmpty()
+        }.isNotEmpty()
 }
 
 @Entity(tableName = "scopes", primaryKeys = ["type", "id"])
-class ScopeRecord(
-    val type: Catalog.ScopeType,
-    @Embedded val scope: Scope,
-)
+class ScopeRecord(val type: Catalog.ScopeType, @Embedded val scope: Scope,)
 
 @Entity(tableName = "albums", primaryKeys = ["id"])
 class AlbumRecord(
@@ -116,10 +115,7 @@ class AlbumRecord(
 }
 
 @Entity(tableName = "scope_albums", primaryKeys = ["scope", "album"])
-class ScopeAlbum(
-    val scope: Scope.Id,
-    val album: Album.Id,
-)
+class ScopeAlbum(val scope: Scope.Id, val album: Album.Id,)
 
 @Entity(tableName = "tracks", primaryKeys = ["album", "id"])
 class TrackRecord(
@@ -202,7 +198,10 @@ object Converters {
 }
 
 @androidx.room.Database(
-    entities = [ScopeRecord::class, AlbumRecord::class, ScopeAlbum::class, TrackRecord::class, TimestampRecord::class],
+    entities = [
+        ScopeRecord::class, AlbumRecord::class, ScopeAlbum::class, TrackRecord::class,
+        TimestampRecord::class,
+    ],
     version = VERSION,
 )
 @TypeConverters(Converters::class)

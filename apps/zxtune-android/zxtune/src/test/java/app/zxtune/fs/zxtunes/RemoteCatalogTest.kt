@@ -37,7 +37,7 @@ class RemoteCatalogTest {
         catalog.queryAuthors(visitor)
 
         // no count hint
-        //verify(visitor).setCountHint(gt(authorsMin))
+        // verify(visitor).setCountHint(gt(authorsMin))
         verify(visitor).accept(author5)
         verify(visitor).accept(author302)
         verify(visitor).accept(author519)
@@ -66,13 +66,20 @@ class RemoteCatalogTest {
         // verify(visitor).setCountHint(gt(tracksMin))
         verify(visitor).accept(
             Track(
-                13031, "fable.pt2", "FABLE..........R.MILES+KLIM'96", 10560, 1996
+                13031,
+                "fable.pt2",
+                "FABLE..........R.MILES+KLIM'96",
+                10560,
+                1996
             )
         )
         // no date
         verify(visitor).accept(
             Track(
-                13151, "logo.pt3", "Klim/OHG/PZS - Omega Hackers Group logo", 320
+                13151,
+                "logo.pt3",
+                "Klim/OHG/PZS - Omega Hackers Group logo",
+                320
             )
         )
         // symbols

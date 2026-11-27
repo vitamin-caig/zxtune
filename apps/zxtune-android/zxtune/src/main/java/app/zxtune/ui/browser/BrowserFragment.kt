@@ -37,13 +37,15 @@ import app.zxtune.R
 import app.zxtune.ResultActivity
 import app.zxtune.ui.utils.SelectionUtils
 import app.zxtune.ui.utils.whenLifecycleStarted
+import kotlin.coroutines.resume
+import kotlin.coroutines.suspendCoroutine
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
-import kotlin.coroutines.resume
-import kotlin.coroutines.suspendCoroutine
 
-class BrowserFragment : Fragment(), MainActivity.PagerTabListener {
+class BrowserFragment :
+    Fragment(),
+    MainActivity.PagerTabListener {
     private val model by activityViewModels<Model>()
     private val stateStorage by lazy {
         State.create(requireContext())
@@ -95,7 +97,9 @@ class BrowserFragment : Fragment(), MainActivity.PagerTabListener {
     }
 
     override fun onCreateView(
-        inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?
     ): View? = container?.let { inflater.inflate(R.layout.browser, it, false) }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -179,7 +183,9 @@ class BrowserFragment : Fragment(), MainActivity.PagerTabListener {
                 }.build().also {
                     adapter.setSelection(it.selection)
                     SelectionUtils.install(
-                        view.findViewById(R.id.browser_top_panel), it, SelectionClient(adapter)
+                        view.findViewById(R.id.browser_top_panel),
+                        it,
+                        SelectionClient(adapter)
                     )
                 }
             listingStub = view.findViewById(R.id.browser_stub)
@@ -284,7 +290,9 @@ class BrowserFragment : Fragment(), MainActivity.PagerTabListener {
     private inner class SelectionClient(private val adapter: ListingViewAdapter) :
         SelectionUtils.Client<Uri> {
         override fun getTitle(count: Int) = resources.getQuantityString(
-            R.plurals.items, count, count
+            R.plurals.items,
+            count,
+            count
         )
 
         override val allItems
@@ -301,10 +309,11 @@ class BrowserFragment : Fragment(), MainActivity.PagerTabListener {
             return true
         }
 
-        //TODO: rework for PlaylistControl usage as a local iface
+        // TODO: rework for PlaylistControl usage as a local iface
         private fun addToPlaylist(selection: Selection<Uri>) =
             ResultActivity.addToPlaylistOrCreateRequestPermissionIntent(
-                requireContext(), convertSelection(selection)
+                requireContext(),
+                convertSelection(selection)
             )?.let {
                 startActivity(it)
             }

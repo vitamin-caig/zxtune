@@ -18,6 +18,8 @@ import app.zxtune.preferences.Preferences
 import app.zxtune.ui.utils.whenLifecycleStarted
 import app.zxtune.ui.views.SpectrumAnalyzerView
 import app.zxtune.utils.ifNotNulls
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.awaitClose
@@ -31,8 +33,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.concurrent.atomics.AtomicReference
-import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 @OptIn(ExperimentalAtomicApi::class)
 class VisualizerFragment : Fragment() {
@@ -43,7 +43,9 @@ class VisualizerFragment : Fragment() {
         get() = viewLifecycleOwner.lifecycleScope
 
     override fun onCreateView(
-        inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?
     ) = container?.let {
         inflater.inflate(R.layout.visualizer, it, false)
     }
@@ -134,7 +136,8 @@ class VisualizerFragment : Fragment() {
     }
 
     enum class State {
-        OFF, SPECTRUM;
+        OFF,
+        SPECTRUM;
 
         val isVisible
             get() = this != OFF

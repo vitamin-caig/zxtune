@@ -5,6 +5,7 @@ import app.zxtune.assertThrows
 import app.zxtune.fs.http.HttpProviderFactory
 import app.zxtune.fs.http.MultisourceHttpProvider
 import app.zxtune.utils.ProgressCallback
+import java.io.FileNotFoundException
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -20,7 +21,6 @@ import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoMoreInteractions
 import org.robolectric.RobolectricTestRunner
-import java.io.FileNotFoundException
 
 @RunWith(RobolectricTestRunner::class)
 class RemoteCatalogTest {
@@ -63,14 +63,17 @@ class RemoteCatalogTest {
         val systemsMin = 79
         catalog.querySystems(systemsVisitor)
         verify(systemsVisitor).accept(
-            sys("3do", "3DO"), FilePath("images/systems/3do-2.jpg")
+            sys("3do", "3DO"),
+            FilePath("images/systems/3do-2.jpg")
         )
         verify(systemsVisitor).accept(
-            sys("axlxe", "Atari 400/800/XL/XE"), FilePath("images/systems/axlxe-44.png")
+            sys("axlxe", "Atari 400/800/XL/XE"),
+            FilePath("images/systems/axlxe-44.png")
         )
         verify(systemsVisitor).accept(sys("bbcm", "BBC Micro"), null)
         verify(systemsVisitor).accept(
-            sys("spec", "ZX Spectrum"), FilePath("images/systems/spec-242.png")
+            sys("spec", "ZX Spectrum"),
+            FilePath("images/systems/spec-242.png")
         )
         verify(systemsVisitor, atLeast(systemsMin)).accept(any(), anyOrNull())
     }
@@ -91,7 +94,7 @@ class RemoteCatalogTest {
         val gamesMin = 1354
         catalog.queryGames(null, gamesVisitor, progress)
 
-        //page1
+        // page1
         verify(gamesVisitor).accept(
             game("43663/007-tomorrow-never-dies-ps1", "007: Tomorrow Never Dies"),
             sys("ps1", "PlayStation"),
@@ -104,7 +107,7 @@ class RemoteCatalogTest {
             org("26/gremlin", "Gremlin"),
             FilePath("images/games/c64/0/artura-c64-title-77275.gif"),
         )
-        //page2
+        // page2
         verify(progress).onProgressUpdate(eq(50), geq(gamesMin))
         verify(gamesVisitor).accept(
             game("95511/assassins-creed-brotherhood-ps3", "Assassin's Creed Brotherhood"),
@@ -118,7 +121,7 @@ class RemoteCatalogTest {
             org("21/electronic-arts", "Electronic Arts"),
             FilePath("images/games/win/3/black-and-white-win-title-81141.png"),
         )
-        //page3
+        // page3
         verify(progress).onProgressUpdate(eq(100), geq(gamesMin))
         verify(gamesVisitor).accept(
             game("87/blast-corps-n64", "Blast Corps"),
@@ -132,7 +135,7 @@ class RemoteCatalogTest {
             org("5/konami", "Konami"),
             FilePath("images/games/n64/4/castlevania-n64-title-31440.gif"),
         )
-        //page4
+        // page4
         verify(progress).onProgressUpdate(eq(150), geq(gamesMin))
         verify(gamesVisitor).accept(
             game("18/castlevania-nes", "Castlevania"),
@@ -141,10 +144,11 @@ class RemoteCatalogTest {
             FilePath("images/games/nes/8/castlevania-nes-title-80953.png"),
         )
 
-        //last
+        // last
         verify(gamesVisitor).accept(
             game(
-                "8437/zool-ninja-of-the-nth-dimension-amiga", "Zool: Ninja of the \"Nth\" Dimension"
+                "8437/zool-ninja-of-the-nth-dimension-amiga",
+                "Zool: Ninja of the \"Nth\" Dimension"
             ),
             sys("amiga", "Amiga"),
             org("26/gremlin", "Gremlin"),
@@ -160,7 +164,7 @@ class RemoteCatalogTest {
         val gamesMin = 164
         val sys = sys("win", "Windows")
         catalog.queryGames(Catalog.SystemScope(sys.id), gamesVisitor, progress)
-        //page1
+        // page1
         verify(gamesVisitor).accept(
             game("943/3-d-ultra-pinball-creep-night-win", "3-D Ultra Pinball: Creep Night"),
             sys,
@@ -174,7 +178,7 @@ class RemoteCatalogTest {
             null, // no organization!
             FilePath("images/games/win/4/binding-of-isaac-win-title-71480.jpg"),
         ) */
-        //page2
+        // page2
         verify(progress).onProgressUpdate(eq(50), geq(gamesMin))
         verify(gamesVisitor).accept(
             game("553/elder-scrolls-iv-oblivion-win", "The Elder Scrolls IV: Oblivion"),
@@ -217,11 +221,13 @@ class RemoteCatalogTest {
         val remixesMin = 4570
         catalog.queryRemixes(null, remixesVisitor, progress)
         verify(remixesVisitor).accept(
-            remix("OCR04768", "Frozen Light"), game("6/final-fantasy-vi-snes", "Final Fantasy VI")
+            remix("OCR04768", "Frozen Light"),
+            game("6/final-fantasy-vi-snes", "Final Fantasy VI")
         )
         verify(progress).onProgressUpdate(eq(30), geq(remixesMin))
         verify(remixesVisitor).accept(
-            remix("OCR00006", "Legacy"), game(
+            remix("OCR00006", "Legacy"),
+            game(
                 "95/phantasy-star-iii-generations-of-doom-gen",
                 "Phantasy Star III: Generations of Doom"
             )
@@ -238,13 +244,16 @@ class RemoteCatalogTest {
         catalog.queryRemixes(Catalog.GameScope(mainGame.id), remixesVisitor, progress)
 
         verify(remixesVisitor).accept(
-            remix("OCR03284", "Apollo Duck"), mainGame
+            remix("OCR03284", "Apollo Duck"),
+            mainGame
         )
         verify(remixesVisitor).accept(
-            remix("OCR03929", "To the Moon or Bust!"), mainGame
+            remix("OCR03929", "To the Moon or Bust!"),
+            mainGame
         )
         verify(remixesVisitor).accept(
-            remix("OCR04485", "wily theme"), game("2/mega-man-2-nes", "Mega Man 2")
+            remix("OCR04485", "wily theme"),
+            game("2/mega-man-2-nes", "Mega Man 2")
         )
         verify(remixesVisitor, atLeast(remixesMin)).accept(any(), any())
     }
@@ -253,14 +262,18 @@ class RemoteCatalogTest {
     fun `test organization remixes`() {
         val remixesMin = 45
         catalog.queryRemixes(
-            Catalog.OrganizationScope(Organization.Id("22/enix")), remixesVisitor, progress
+            Catalog.OrganizationScope(Organization.Id("22/enix")),
+            remixesVisitor,
+            progress
         )
 
         verify(remixesVisitor).accept(
-            remix("OCR00541", "Fill More Funk"), game("25/actraiser-snes", "ActRaiser")
+            remix("OCR00541", "Fill More Funk"),
+            game("25/actraiser-snes", "ActRaiser")
         )
         verify(remixesVisitor).accept(
-            remix("OCR03456", "Home"), game("257/terranigma-snes", "Terranigma")
+            remix("OCR03456", "Home"),
+            game("257/terranigma-snes", "Terranigma")
         )
         verify(progress).onProgressUpdate(eq(30), geq(remixesMin))
         // same game but next page
@@ -281,12 +294,15 @@ class RemoteCatalogTest {
         catalog.queryRemixes(Catalog.SystemScope(System.Id("amiga")), remixesVisitor, progress)
 
         verify(remixesVisitor).accept(
-            remix("OCR01512", "AmberTrance"), game("484/amberstar-amiga", "Amberstar")
+            remix("OCR01512", "AmberTrance"),
+            game("484/amberstar-amiga", "Amberstar")
         )
         verify(progress).onProgressUpdate(eq(30), geq(remixesMin))
         verify(remixesVisitor).accept(
-            remix("OCR03136", "Ninja-Godteri"), game(
-                "8437/zool-ninja-of-the-nth-dimension-amiga", "Zool: Ninja of the \"Nth\" Dimension"
+            remix("OCR03136", "Ninja-Godteri"),
+            game(
+                "8437/zool-ninja-of-the-nth-dimension-amiga",
+                "Zool: Ninja of the \"Nth\" Dimension"
             )
         )
         verify(remixesVisitor, atLeast(remixesMin)).accept(any(), any())
@@ -309,7 +325,7 @@ class RemoteCatalogTest {
             ),
             FilePath("images/albums/1/5/71-185.png"),
         )
-        //last
+        // last
         verify(albumsVisitor).accept(
             album("5306/instant-remedy", "Instant Remedy"),
             FilePath("images/albums/6/4/5306-74.jpg"),
@@ -332,7 +348,8 @@ class RemoteCatalogTest {
             FilePath("images/albums/6/2/86-222.png"),
         )
         verify(albumsVisitor).accept(
-            album("4347/select-start", "Select Start"), FilePath("images/albums/7/6/4347-66.jpg")
+            album("4347/select-start", "Select Start"),
+            FilePath("images/albums/7/6/4347-66.jpg")
         )
         verify(albumsVisitor, atLeast(albumsMin)).accept(any(), any())
     }
@@ -341,7 +358,9 @@ class RemoteCatalogTest {
     fun `test organization albums`() {
         val albumsMin = 65
         catalog.queryAlbums(
-            Catalog.OrganizationScope(Organization.Id("2/nintendo")), albumsVisitor, progress
+            Catalog.OrganizationScope(Organization.Id("2/nintendo")),
+            albumsVisitor,
+            progress
         )
 
         verify(albumsVisitor).accept(
@@ -360,7 +379,9 @@ class RemoteCatalogTest {
     fun `test system albums`() {
         val albumsMin = 6
         catalog.queryAlbums(
-            Catalog.SystemScope(System.Id("sat")), albumsVisitor, progress
+            Catalog.SystemScope(System.Id("sat")),
+            albumsVisitor,
+            progress
         )
 
         verify(albumsVisitor).accept(
@@ -390,12 +411,14 @@ class RemoteCatalogTest {
     @Test
     fun `test album tracks`() {
         catalog.queryAlbumTracks(
-            Album.Id("30/nights-lucid-dreaming"), albumTracksVisitor
+            Album.Id("30/nights-lucid-dreaming"),
+            albumTracksVisitor
         )
         verify(albumTracksVisitor).accept(
             FilePath(
                 "albums/NiGHTS - Lucid Dreaming/MP3/Disc 1 - 1st Dream/1-12 Tomorrow Should Have Been Last Night (After The Dream) [OA, DragonAvenger].mp3"
-            ), 6056168L
+            ),
+            6056168L
         )
         verify(albumTracksVisitor, times(27)).accept(any<FilePath>(), geq(1000000L))
     }
@@ -405,16 +428,20 @@ class RemoteCatalogTest {
         catalog.queryGameDetails(Game.Id("43663/007-tomorrow-never-dies-ps1")).run {
             assertEquals(null, chiptunePath)
             assertEquals(
-                "images/games/ps1/3/007-tomorrow-never-dies-ps1-title-81143.png", image?.value
+                "images/games/ps1/3/007-tomorrow-never-dies-ps1-title-81143.png",
+                image?.value
             )
         }
         catalog.queryGameDetails(Game.Id("501/1943-the-battle-of-midway-nes")).run {
             assertEquals(
-                FilePath("music/chiptunes/archives/0/1943-the-battle-of-midway-nes-[NSF-ID1757].nsf"),
+                FilePath(
+                    "music/chiptunes/archives/0/1943-the-battle-of-midway-nes-[NSF-ID1757].nsf"
+                ),
                 chiptunePath
             )
             assertEquals(
-                "images/games/nes/1/1943-the-battle-of-midway-nes-title-59899.jpg", image?.value
+                "images/games/nes/1/1943-the-battle-of-midway-nes-title-59899.jpg",
+                image?.value
             )
         }
     }
@@ -432,7 +459,9 @@ class RemoteCatalogTest {
         val sys = Catalog.SystemScope(System.Id("invalid"))
         val org = Catalog.OrganizationScope(Organization.Id("0/invalid"))
         for (scope in arrayOf(
-            sys, Catalog.GameScope(Game.Id("0/invalid")), org
+            sys,
+            Catalog.GameScope(Game.Id("0/invalid")),
+            org
         )) {
             assertThrows<FileNotFoundException> {
                 catalog.queryAlbums(scope, albumsVisitor, progress)
@@ -461,7 +490,8 @@ class RemoteCatalogTest {
                 get(0).toString()
             )
             assertEquals(
-                "https://ocrmirror.org/files/music/remixes/Remix%20file.mp3", get(1).toString()
+                "https://ocrmirror.org/files/music/remixes/Remix%20file.mp3",
+                get(1).toString()
             )
         }
         RemoteCatalog.getRemoteUris(FilePath("music/chiptunes/archives/0/Some.rsn")).run {
@@ -471,7 +501,8 @@ class RemoteCatalogTest {
                 get(0).toString()
             )
             assertEquals(
-                "https://ocrmirror.org/files/music/chiptunes/archives/0/Some.rsn", get(1).toString()
+                "https://ocrmirror.org/files/music/chiptunes/archives/0/Some.rsn",
+                get(1).toString()
             )
         }
         RemoteCatalog.getRemoteUris(FilePath("torrents/some.torrent")).run {
@@ -496,7 +527,8 @@ class RemoteCatalogTest {
                 get(0).toString()
             )
             assertEquals(
-                "https://ocrmirror.org/files/images/systems/axlxe-44.png", get(1).toString()
+                "https://ocrmirror.org/files/images/systems/axlxe-44.png",
+                get(1).toString()
             )
         }
         RemoteCatalog.getThumbUris(FilePath("images/systems/axlxe-44.png")).run {

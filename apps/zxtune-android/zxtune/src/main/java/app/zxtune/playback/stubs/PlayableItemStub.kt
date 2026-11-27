@@ -14,7 +14,7 @@ object PlayableItemStub : ItemStub(), PlayableItem {
     override val module
         get() = throw IllegalStateException("Should not be called")
 
-    //TODO: remove
+    // TODO: remove
     @JvmStatic
     fun instance() = PlayableItemStub
 }

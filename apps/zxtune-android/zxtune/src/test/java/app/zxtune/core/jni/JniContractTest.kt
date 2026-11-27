@@ -66,7 +66,8 @@ class JniContractTest {
         }.toSet()
     }
 
-    private fun isKept(fqcn: String) = hasKeepOn(fqcn) || proguardCovers(fqcn) || exportsNativeMethod(fqcn)
+    private fun isKept(fqcn: String) =
+        hasKeepOn(fqcn) || proguardCovers(fqcn) || exportsNativeMethod(fqcn)
 
     /**
      * Scans the annotation block directly above the declaration rather than

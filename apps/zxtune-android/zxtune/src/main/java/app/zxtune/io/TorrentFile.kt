@@ -66,6 +66,7 @@ class TorrentFile(@get:VisibleForTesting val node: Node) {
 
         fun readNode(): Node = when (readNext()) {
             END -> End
+
             INT -> IntegerNode(readInt()).also {
                 require(readNext() == END)
             }

@@ -112,7 +112,14 @@ internal open class Database(context: Context) {
 
     open fun queryTopTracks(limit: Int, visitor: Catalog.Visitor<Track>) =
         helper.readableDatabase.query(
-            Tables.Tracks.NAME, null, null, null, null, null, "votes DESC", limit.toString()
+            Tables.Tracks.NAME,
+            null,
+            null,
+            null,
+            null,
+            null,
+            "votes DESC",
+            limit.toString()
         ).let { cursor ->
             queryTracks(cursor, visitor)
         }
@@ -170,7 +177,8 @@ private class Tables {
         companion object {
             const val NAME = "authors"
             const val CREATE_QUERY =
-                "CREATE TABLE authors (" + "_id  INTEGER PRIMARY KEY, " + "nickname TEXT NOT NULL, " + "name  TEXT);"
+                "CREATE TABLE authors (" + "_id  INTEGER PRIMARY KEY, " +
+                    "nickname TEXT NOT NULL, " + "name  TEXT);"
             const val FIELDS_COUNT = 3
 
             fun createAuthor(cursor: Cursor) = run {
@@ -188,7 +196,8 @@ private class Tables {
         companion object {
             const val NAME = "parties"
             const val CREATE_QUERY =
-                "CREATE TABLE parties (" + "_id INTEGER PRIMARY KEY, " + "name TEXT NOT NULL, " + "year INTEGER NOT NULL);"
+                "CREATE TABLE parties (" + "_id INTEGER PRIMARY KEY, " + "name TEXT NOT NULL, " +
+                    "year INTEGER NOT NULL);"
             const val FIELDS_COUNT = 3
 
             fun createParty(cursor: Cursor) = run {
@@ -208,7 +217,13 @@ private class Tables {
         companion object {
             const val NAME = "tracks"
             const val CREATE_QUERY =
-                "CREATE TABLE tracks (" + "_id INTEGER PRIMARY KEY, " + "filename TEXT NOT NULL, " + "title TEXT, " + "votes TEXT, " + "duration INTEGER, " + "year INTEGER, " + "compo TEXT, " + "partyplace INTEGER);"
+                "CREATE TABLE tracks (" + "_id INTEGER PRIMARY KEY, " + "filename TEXT NOT NULL, " +
+                    "title TEXT, " +
+                    "votes TEXT, " +
+                    "duration INTEGER, " +
+                    "year INTEGER, " +
+                    "compo TEXT, " +
+                    "partyplace INTEGER);"
             const val FIELDS_COUNT = 8
 
             fun createTrack(cursor: Cursor, fieldOffset: Int = 0) = run {

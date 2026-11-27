@@ -13,9 +13,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 
-internal class HttpUrlConnectionProvider(
-    private val policy: Policy
-) : HttpProvider {
+internal class HttpUrlConnectionProvider(private val policy: Policy) : HttpProvider {
 
     internal interface Policy {
         fun hasConnection(): Boolean
@@ -26,13 +24,12 @@ internal class HttpUrlConnectionProvider(
 
     override fun hasConnection() = policy.hasConnection()
 
-    override fun getObject(uri: Uri): HttpObject =
-        try {
-            SimpleHttpObject(uri)
-        } catch (e: IOException) {
-            policy.checkConnectionError()
-            throw e
-        }
+    override fun getObject(uri: Uri): HttpObject = try {
+        SimpleHttpObject(uri)
+    } catch (e: IOException) {
+        policy.checkConnectionError()
+        throw e
+    }
 
     private inner class SimpleHttpObject(uri: Uri) : HttpObject {
 
@@ -45,11 +42,13 @@ internal class HttpUrlConnectionProvider(
             val connection = openHeadConnection(uri)
             val code = connection.responseCode
             if (code != HttpURLConnection.HTTP_OK) {
-                throw IOException("Unexpected code $code (${connection.responseMessage}) for HEAD request to $uri")
+                throw IOException(
+                    "Unexpected code $code (${connection.responseMessage}) for HEAD request to $uri"
+                )
             }
             _contentLength = getContentLength(connection).takeIf { it >= 0 }
             _lastModified = getLastModified(connection)
-            //may be different from original uri
+            // may be different from original uri
             _uri = Uri.parse(connection.url.toString())
             acceptRanges = hasAcceptRanges(connection.headerFields)
             connection.disconnect()
@@ -68,17 +67,16 @@ internal class HttpUrlConnectionProvider(
 
     override fun getInputStream(uri: Uri) = createStream(uri, 0)
 
-    private fun createStream(uri: Uri, offset: Long) =
-        try {
-            val connection = Http.createConnection(uri.toString())
-            if (offset != 0L) {
-                connection.setRequestProperty("Range", "bytes=${offset}-")
-            }
-            HttpInputStream(connection)
-        } catch (e: IOException) {
-            policy.checkConnectionError()
-            throw e
+    private fun createStream(uri: Uri, offset: Long) = try {
+        val connection = Http.createConnection(uri.toString())
+        if (offset != 0L) {
+            connection.setRequestProperty("Range", "bytes=$offset-")
         }
+        HttpInputStream(connection)
+    } catch (e: IOException) {
+        policy.checkConnectionError()
+        throw e
+    }
 
     private inner class FixedSizeInputStream(
         private val uri: Uri,
@@ -146,12 +144,11 @@ internal class HttpUrlConnectionProvider(
             delegate = this
         }
 
-        private fun createStream(): HttpInputStream =
-            if (done != 0L && !acceptRanges) {
-                throw IOException("Got $done out of $total bytes while reading from $uri")
-            } else {
-                createStream(uri, done)
-            }
+        private fun createStream(): HttpInputStream = if (done != 0L && !acceptRanges) {
+            throw IOException("Got $done out of $total bytes while reading from $uri")
+        } else {
+            createStream(uri, done)
+        }
     }
 }
 
@@ -163,7 +160,7 @@ private fun openHeadConnection(uri: Uri): HttpURLConnection {
         connection.setRequestProperty("Accept-Encoding", "identity")
         connection.requestMethod = "HEAD"
         // Required to perform input in order to read response code and other
-        //connection.doInput = false
+        // connection.doInput = false
         connection.instanceFollowRedirects = true
         connection.connect()
         if (isRedirect(connection.responseCode) && doneRedirects++ < 5) {
@@ -176,14 +173,14 @@ private fun openHeadConnection(uri: Uri): HttpURLConnection {
 }
 
 private fun isRedirect(code: Int) =
-    code == HttpURLConnection.HTTP_MOVED_PERM || code == HttpURLConnection.HTTP_MOVED_TEMP || code == HttpURLConnection.HTTP_SEE_OTHER
+    code == HttpURLConnection.HTTP_MOVED_PERM || code == HttpURLConnection.HTTP_MOVED_TEMP ||
+        code == HttpURLConnection.HTTP_SEE_OTHER
 
-private fun getContentLength(connection: HttpURLConnection) =
-    if (Build.VERSION.SDK_INT >= 24) {
-        connection.contentLengthLong
-    } else {
-        connection.contentLength.toLong()
-    }
+private fun getContentLength(connection: HttpURLConnection) = if (Build.VERSION.SDK_INT >= 24) {
+    connection.contentLengthLong
+} else {
+    connection.contentLength.toLong()
+}
 
 private fun getLastModified(connection: HttpURLConnection): TimeStamp? =
     connection.lastModified.takeIf { it > 0 }?.let {

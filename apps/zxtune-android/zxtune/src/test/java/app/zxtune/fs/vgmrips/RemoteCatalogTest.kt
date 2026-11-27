@@ -52,7 +52,11 @@ class RemoteCatalogTest {
 
     @Test
     fun `test company packs`() = checkPacks(
-        catalog.companies(), "odyssey-software", packsMin = 4, pagesMin = 1, makePack(
+        catalog.companies(),
+        "odyssey-software",
+        packsMin = 4,
+        pagesMin = 1,
+        makePack(
             "solitaire-nes",
             "Solitaire",
             4,
@@ -73,7 +77,11 @@ class RemoteCatalogTest {
 
     @Test
     fun `test composer packs`() = checkPacks(
-        catalog.composers(), "yoko-shimomura", packsMin = 18, pagesMin = 1, makePack(
+        catalog.composers(),
+        "yoko-shimomura",
+        packsMin = 18,
+        pagesMin = 1,
+        makePack(
             "street-fighter-ii-champion-edition-cp-system",
             "Street Fighter II: Champion Edition",
             47,
@@ -93,7 +101,11 @@ class RemoteCatalogTest {
 
     @Test
     fun `test chip packs`() = checkPacks(
-        catalog.chips(), "saa1099", packsMin = 4, pagesMin = 1, makePack(
+        catalog.chips(),
+        "saa1099",
+        packsMin = 4,
+        pagesMin = 1,
+        makePack(
             "sound-blaster-series-demo-songs-ibm-pc-xt-at",
             "Sound Blaster Series Demo Songs",
             17,
@@ -119,14 +131,19 @@ class RemoteCatalogTest {
 
     @Test
     fun `test system packs`() = checkPacks(
-        catalog.systems(), "sinclair/zx-spectrum-128", packsMin = 34, pagesMin = 2, makePack(
+        catalog.systems(),
+        "sinclair/zx-spectrum-128",
+        packsMin = 34,
+        pagesMin = 2,
+        makePack(
             "the-ninja-warriors-zx-spectrum-128",
             "The Ninja Warriors",
             1,
             "68.61 KB",
             "Computers/ZX_Spectrum/The_Ninja_Warriors_(ZX_Spectrum_128).zip",
             "Computers/ZX_Spectrum/The_Ninja_Warriors_(ZX_Spectrum_128).png"
-        ), makePack(
+        ),
+        makePack(
             "altered-beast-zx-spectrum-128",
             "Altered Beast",
             5,
@@ -178,10 +195,12 @@ class RemoteCatalogTest {
     ) {
         assertEquals(2L, size.toLong())
         assertEquals(
-            "${BuildConfig.CDN_ROOT}/download/vgmrips/files/pack/file.zip", get(0).toString()
+            "${BuildConfig.CDN_ROOT}/download/vgmrips/files/pack/file.zip",
+            get(0).toString()
         )
         assertEquals(
-            "https://vgmrips.net/files/pack/file.zip", get(1).toString()
+            "https://vgmrips.net/files/pack/file.zip",
+            get(1).toString()
         )
     }
 
@@ -191,10 +210,12 @@ class RemoteCatalogTest {
     ) {
         assertEquals(2L, size.toLong())
         assertEquals(
-            "${BuildConfig.CDN_ROOT}/download/vgmrips/track/location/file.vgz", get(0).toString()
+            "${BuildConfig.CDN_ROOT}/download/vgmrips/track/location/file.vgz",
+            get(0).toString()
         )
         assertEquals(
-            "https://vgmrips.net/packs/vgm/track/location/file.vgz", get(1).toString()
+            "https://vgmrips.net/packs/vgm/track/location/file.vgz",
+            get(1).toString()
         )
     }
 
@@ -208,7 +229,8 @@ class RemoteCatalogTest {
             get(0).toString()
         )
         assertEquals(
-            "https://vgmrips.net/packs/images/pack/file.PNG", get(1).toString()
+            "https://vgmrips.net/packs/images/pack/file.PNG",
+            get(1).toString()
         )
     }
 
@@ -239,14 +261,21 @@ class RemoteCatalogTest {
 }
 
 private fun Group.matches(expected: Group) =
-    id == expected.id && title == expected.title && packs >= expected.packs && image == expected.image
+    id == expected.id && title == expected.title && packs >= expected.packs &&
+        image == expected.image
 
 private fun Pack.matches(expected: Pack) =
-    id == expected.id && title == expected.title && songs == expected.songs && size == expected.size && archive == expected.archive && image == expected.image
+    id == expected.id && title == expected.title && songs == expected.songs &&
+        size == expected.size && archive == expected.archive && image == expected.image
 
 private fun makeGroup(id: String, title: String, packs: Int, image: String? = null) =
     Group(Group.Id(id), title, packs, image?.let { FilePath(it) })
 
 private fun makePack(
-    id: String, title: String, songs: Int, size: String, archive: String, image: String
+    id: String,
+    title: String,
+    songs: Int,
+    size: String,
+    archive: String,
+    image: String
 ) = Pack(Pack.Id(id), title, FilePath(archive), FilePath(image), songs, size)

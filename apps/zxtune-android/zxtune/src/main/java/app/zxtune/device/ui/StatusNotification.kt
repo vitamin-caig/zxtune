@@ -28,7 +28,8 @@ import app.zxtune.Releaseable
 private val LOG = Logger(StatusNotification::class.java.name)
 
 class StatusNotification private constructor(
-    private val service: Service, session: MediaSessionCompat
+    private val service: Service,
+    session: MediaSessionCompat
 ) : MediaControllerCompat.Callback() {
 
     companion object {
@@ -116,7 +117,11 @@ class StatusNotification private constructor(
         notification.show()
         ServiceCompat.stopForeground(
             service,
-            if (removeNotification) ServiceCompat.STOP_FOREGROUND_REMOVE else ServiceCompat.STOP_FOREGROUND_DETACH
+            if (removeNotification) {
+                ServiceCompat.STOP_FOREGROUND_REMOVE
+            } else {
+                ServiceCompat.STOP_FOREGROUND_DETACH
+            }
         )
         isForeground = false
     }

@@ -68,7 +68,7 @@ class RemoteCatalogTest {
         catalog.queryTracks(Author(83394, "UNUSED!!!"), visitor, progress)
 
         // No total tracks info, only on-page amount
-        //verify(visitor).setCountHint(geq(trackMin))
+        // verify(visitor).setCountHint(geq(trackMin))
         verify(visitor).accept(Track(182782, "4mat_-_broken_heart.xm", "<3 broken heart <3", 61760))
         verify(visitor).accept(Track(77970, "forest-loader.mod", "forest-loader", 24992))
         verify(visitor).accept(Track(140500, "egg_plant.xm", "<< EGG PLANT >>", 530975))
@@ -88,7 +88,10 @@ class RemoteCatalogTest {
         verify(visitor).accept(Track(94399, "_nice_outfit_.mod", "(.nice outfit.)", 43386))
         verify(visitor).accept(
             Track(
-                190055, "joseph_tek_fox_-_ci_towermpa.s3m", "Tower of " + "Masamune Past", 235184
+                190055,
+                "joseph_tek_fox_-_ci_towermpa.s3m",
+                "Tower of " + "Masamune Past",
+                235184
             )
         )
         verify(visitor).accept(Track(162204, "zulualert.mod", "zulu alert 3", 196092))
@@ -103,13 +106,16 @@ class RemoteCatalogTest {
         val minTracks = 260
         catalog.findTracks("test", visitor)
         verify(visitor).accept(
-            Author(69008, "xtd"), Track(121407, "_chipek_test_.mod", "## chipek test ##", 13740)
+            Author(69008, "xtd"),
+            Track(121407, "_chipek_test_.mod", "## chipek test ##", 13740)
         )
         verify(visitor).accept(
-            Author(0, "!Unknown"), Track(49744, "ncontest.s3m", "no contest", 124440)
+            Author(0, "!Unknown"),
+            Track(49744, "ncontest.s3m", "no contest", 124440)
         )
         verify(visitor).accept(
-            Author(0, "!Unknown"), Track(111269, "wildtest.mod", "wildtest", 2932)
+            Author(0, "!Unknown"),
+            Track(111269, "wildtest.mod", "wildtest", 2932)
         )
         verify(visitor, atLeast(minTracks)).accept(any(), any())
         verifyNoMoreInteractions(visitor)
@@ -128,10 +134,12 @@ class RemoteCatalogTest {
     fun `test getTrackUris`() = with(RemoteCatalog.getTrackUris(12345)) {
         assertEquals(2L, size.toLong())
         assertEquals(
-            "${BuildConfig.CDN_ROOT}/download/modarchive/ids/12345", get(0).toString()
+            "${BuildConfig.CDN_ROOT}/download/modarchive/ids/12345",
+            get(0).toString()
         )
         assertEquals(
-            "https://api.modarchive.org/downloads.php?moduleid=12345", get(1).toString()
+            "https://api.modarchive.org/downloads.php?moduleid=12345",
+            get(1).toString()
         )
     }
 }

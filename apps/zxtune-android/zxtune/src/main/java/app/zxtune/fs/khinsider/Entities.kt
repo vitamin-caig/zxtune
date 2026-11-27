@@ -35,10 +35,7 @@ data class Album(val id: Id, val title: String) {
 
 data class AlbumAndDetails(val album: Album, val details: String, val image: FilePath?)
 
-data class Track(
-    val id: Id,
-    val title: String,
-) {
+data class Track(val id: Id, val title: String,) {
     // Filename, local to album
     data class Id(val value: String) {
         init {
@@ -48,7 +45,11 @@ data class Track(
 }
 
 data class TrackAndDetails(
-    val album: Album, val track: Track, val index: Int, val duration: String, val size: String
+    val album: Album,
+    val track: Track,
+    val index: Int,
+    val duration: String,
+    val size: String
 )
 
 // https://${host}/soundtracks/${Album.Id}/

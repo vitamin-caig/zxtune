@@ -64,7 +64,7 @@ internal class ViewAdapter(private val client: Client) :
         positionsCache[id]?.let {
             return it
         }
-        //TODO: lookup?
+        // TODO: lookup?
         for (pos in positionsCache.size() until itemCount) {
             val itemId = getItem(pos).id
             positionsCache.append(itemId, pos)
@@ -175,10 +175,7 @@ internal class ViewAdapter(private val client: Client) :
 
         override fun isItemViewSwipeEnabled() = false
 
-        override fun onSelectedChanged(
-            viewHolder: RecyclerView.ViewHolder?,
-            actionState: Int
-        ) {
+        override fun onSelectedChanged(viewHolder: RecyclerView.ViewHolder?, actionState: Int) {
             if (actionState != ItemTouchHelper.ACTION_STATE_IDLE) {
                 viewHolder?.apply {
                     itemView.isActivated = true
@@ -239,8 +236,10 @@ internal class ViewAdapter(private val client: Client) :
         override fun getPosition(key: Long) = adapter.getPosition(key) ?: RecyclerView.NO_POSITION
     }
 
-    internal class DetailsLookup(private val listing: RecyclerView, private val adapter : ViewAdapter) : ItemDetailsLookup<Long>
-        () {
+    internal class DetailsLookup(
+        private val listing: RecyclerView,
+        private val adapter: ViewAdapter
+    ) : ItemDetailsLookup<Long>() {
         override fun getItemDetails(e: MotionEvent): ItemDetails<Long>? {
             if (adapter.touchHelper.isDragging) {
                 return null

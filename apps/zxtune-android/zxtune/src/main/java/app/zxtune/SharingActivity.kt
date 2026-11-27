@@ -45,7 +45,8 @@ class SharingActivity : ComponentActivity() {
                 makeSendIntent("application/octet", metadata.description).apply {
                     val label = ctx.getString(R.string.send_text, metadata.shareUrl ?: "")
                     putExtra(
-                        Intent.EXTRA_TEXT, label
+                        Intent.EXTRA_TEXT,
+                        label
                     )
                     putExtra(Intent.EXTRA_STREAM, contentUrl)
                     clipData = ClipData.newRawUri(label, contentUrl)
@@ -122,7 +123,9 @@ private val MediaMetadataCompat.shareUrl
 
 private val MediaMetadataCompat.contentUrl
     get() = ifNotNulls(
-        description.mediaUri, getLong(ModuleAttributes.SIZE), VfsProviderClient::getFileUriFor
+        description.mediaUri,
+        getLong(ModuleAttributes.SIZE),
+        VfsProviderClient::getFileUriFor
     )
 
 private fun guessSocialAction(extra: Bundle) = when {

@@ -163,8 +163,11 @@ class IdentifierTest {
             Identifier.fromTreeDocumentUri(Uri.parse("http://example.org"))
         }
         assertEquals(
-            Identifier("someroot", "some/path"), Identifier.fromTreeDocumentUri(
-                Uri.parse("content://com.android.externalstorage.documents/tree/someroot%3Asome%2Fpath/document/%3Aunused")
+            Identifier("someroot", "some/path"),
+            Identifier.fromTreeDocumentUri(
+                Uri.parse(
+                    "content://com.android.externalstorage.documents/tree/someroot%3Asome%2Fpath/document/%3Aunused"
+                )
             )
         )
     }

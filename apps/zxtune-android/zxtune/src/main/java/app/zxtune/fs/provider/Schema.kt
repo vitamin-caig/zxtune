@@ -7,8 +7,8 @@ import android.os.Parcel
 import androidx.core.database.getBlobOrNull
 import androidx.core.database.getIntOrNull
 import androidx.core.database.getStringOrNull
-import java.util.*
 import androidx.core.net.toUri
+import java.util.*
 
 object Schema {
     // listing:
@@ -73,7 +73,7 @@ object Schema {
         private fun getDescription(cursor: Cursor) = cursor.getString(3)
         private fun getIcon(cursor: Cursor) = cursor.getStringOrNull(4)?.toUri()
 
-        fun parse(cursor: Cursor) = when(val type = cursor.getInt(0)) {
+        fun parse(cursor: Cursor) = when (val type = cursor.getInt(0)) {
             TYPE_DIR -> Dir.parse(cursor)
             else -> File.parse(cursor, type)
         }
@@ -184,6 +184,7 @@ object Schema {
             companion object {
                 fun parse(cursor: Cursor) = when {
                     Status.isStatus(cursor) -> Status.parse(cursor)
+
                     else -> Object(
                         cursor.getString(0).toUri(),
                         cursor.getString(1),
@@ -208,6 +209,7 @@ object Schema {
             companion object {
                 fun parse(cursor: Cursor) = when {
                     Status.isStatus(cursor) -> Status.parse(cursor)
+
                     else -> Object(
                         cursor.getString(0),
                         cursor.getBlobOrNull(1)?.run {

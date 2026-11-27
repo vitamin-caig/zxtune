@@ -42,25 +42,25 @@ class WaveWriteSamplesTarget : SamplesTarget {
                 put(byteArrayOf(0x52, 0x49, 0x46, 0x46))
                 // +4 - file size - 8
                 putInt(0)
-                //+8 - 'W', 'A', 'V', 'E', 'f', 'm', 't', ' '
+                // +8 - 'W', 'A', 'V', 'E', 'f', 'm', 't', ' '
                 put(byteArrayOf(0x57, 0x41, 0x56, 0x45, 0x66, 0x6d, 0x74, 0x20))
-                //+16 - chunkSize=16
+                // +16 - chunkSize=16
                 putInt(BYTES_PER_SAMPLE * 8)
-                //+20 - compression
+                // +20 - compression
                 putShort(1)
-                //+22 - channels
+                // +22 - channels
                 putShort(CHANNELS.toShort())
-                //+24 - samplerate
+                // +24 - samplerate
                 putInt(SAMPLERATE)
-                //+28 - bytes per sec
+                // +28 - bytes per sec
                 putInt(SAMPLERATE * BYTES_PER_SAMPLE)
-                //+32 - align
+                // +32 - align
                 putShort(BYTES_PER_SAMPLE.toShort())
-                //+34 - bits per sample
+                // +34 - bits per sample
                 putShort((8 * BYTES_PER_SAMPLE).toShort())
-                //+36 - 'd', 'a', 't', 'a',
+                // +36 - 'd', 'a', 't', 'a',
                 put(byteArrayOf(0x64, 0x61, 0x74, 0x61))
-                //+40 - data size
+                // +40 - data size
                 putInt(0)
             }
         }
@@ -98,7 +98,7 @@ class WaveWriteSamplesTarget : SamplesTarget {
     }
 
     override val sampleRate = SAMPLERATE
-    override val preferableBufferSize = SAMPLERATE //1s buffer
+    override val preferableBufferSize = SAMPLERATE // 1s buffer
 
     override fun start() {
         file.position(header.size.toLong())

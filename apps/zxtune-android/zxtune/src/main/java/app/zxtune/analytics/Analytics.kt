@@ -19,7 +19,8 @@ object Analytics {
     fun logException(e: Throwable) = sink?.logException(e) ?: Unit
 
     private fun sendTrace(id: String, points: LongSparseArray<String>) = sink?.sendTrace(
-        id, points
+        id,
+        points
     ) ?: Unit
 
     @JvmStatic
@@ -27,21 +28,30 @@ object Analytics {
         sink?.sendPlayEvent(item, player) ?: Unit
 
     enum class BrowserAction(val key: String) {
-        BROWSE("browse"), BROWSE_PARENT("up"), SEARCH("search"),
+        BROWSE("browse"),
+        BROWSE_PARENT("up"),
+        SEARCH("search"),
     }
 
     fun sendBrowserEvent(path: Uri, action: BrowserAction) =
         sink?.sendBrowserEvent(path, action) ?: Unit
 
     enum class SocialAction(val key: String) {
-        RINGTONE("ringtone"), SHARE("share"), SEND("send"),
+        RINGTONE("ringtone"),
+        SHARE("share"),
+        SEND("send"),
     }
 
     fun sendSocialEvent(path: Uri, app: String, action: SocialAction) =
         sink?.sendSocialEvent(path, app, action) ?: Unit
 
     enum class UiAction(val key: String) {
-        OPEN("open"), CLOSE("close"), PREFERENCES("preferences"), RATE("rate"), ABOUT("about"), QUIT(
+        OPEN("open"),
+        CLOSE("close"),
+        PREFERENCES("preferences"),
+        RATE("rate"),
+        ABOUT("about"),
+        QUIT(
             "quit"
         ),
     }
@@ -50,7 +60,12 @@ object Analytics {
     fun sendUiEvent(action: UiAction) = sink?.sendUiEvent(action) ?: Unit
 
     enum class PlaylistAction(val key: String) {
-        ADD("add"), DELETE("delete"), MOVE("move"), SORT("sort"), SAVE("save"), STATISTICS("statistics"),
+        ADD("add"),
+        DELETE("delete"),
+        MOVE("move"),
+        SORT("sort"),
+        SAVE("save"),
+        STATISTICS("statistics"),
     }
 
     @JvmStatic
@@ -58,7 +73,10 @@ object Analytics {
         sink?.sendPlaylistEvent(action, param) ?: Unit
 
     enum class VfsAction(val key: String) {
-        REMOTE_FETCH("remote"), REMOTE_FALLBACK("remote_fallback"), CACHED_FETCH("cache"), CACHED_FALLBACK(
+        REMOTE_FETCH("remote"),
+        REMOTE_FALLBACK("remote_fallback"),
+        CACHED_FETCH("cache"),
+        CACHED_FALLBACK(
             "cache_fallback"
         ),
     }
@@ -75,7 +93,8 @@ object Analytics {
 
     @JvmStatic
     fun sendEvent(id: String, vararg arguments: Pair<String, Any?>) = sink?.sendEvent(
-        id, *arguments
+        id,
+        *arguments
     ) ?: Unit
 
     // TODO: replace by annotation
@@ -152,9 +171,7 @@ object Analytics {
 
         companion object {
             @JvmStatic
-            fun create(id: String, scope: String): VfsTrace {
-                return VfsTrace(id, scope)
-            }
+            fun create(id: String, scope: String): VfsTrace = VfsTrace(id, scope)
         }
     }
 }

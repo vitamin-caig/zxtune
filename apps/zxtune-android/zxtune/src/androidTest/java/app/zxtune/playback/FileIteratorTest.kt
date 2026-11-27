@@ -10,15 +10,15 @@ import app.zxtune.fs.Vfs
 import app.zxtune.io.Io.copy
 import app.zxtune.io.TransactionalOutputStream
 import app.zxtune.test.R
+import java.io.BufferedInputStream
+import java.io.File
+import java.util.*
 import org.junit.After
 import org.junit.Assert
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.BufferedInputStream
-import java.io.File
-import java.util.*
 
 @RunWith(AndroidJUnit4::class)
 class FileIteratorTest {

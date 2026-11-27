@@ -31,7 +31,8 @@ class CachingCatalog(private val remote: RemoteCatalog, private val db: Database
         })
 
     override fun queryOrganizations(
-        visitor: Catalog.Visitor<Organization>, progress: ProgressCallback
+        visitor: Catalog.Visitor<Organization>,
+        progress: ProgressCallback
     ) = executor.executeQuery("organizations", object : QueryCommand {
         private val lifetime = db.getLifetime("organizations", ORGANIZATIONS_TTL)
 
@@ -47,7 +48,9 @@ class CachingCatalog(private val remote: RemoteCatalog, private val db: Database
     })
 
     override fun queryGames(
-        scope: Catalog.Scope?, visitor: Catalog.GamesVisitor, progress: ProgressCallback
+        scope: Catalog.Scope?,
+        visitor: Catalog.GamesVisitor,
+        progress: ProgressCallback
     ) = executor.executeQuery("games", object : QueryCommand {
         private val lifetime = db.getLifetime("games@${scope.id}", GAMES_TTL)
 
@@ -63,7 +66,9 @@ class CachingCatalog(private val remote: RemoteCatalog, private val db: Database
     })
 
     override fun queryRemixes(
-        scope: Catalog.Scope?, visitor: Catalog.RemixesVisitor, progress: ProgressCallback
+        scope: Catalog.Scope?,
+        visitor: Catalog.RemixesVisitor,
+        progress: ProgressCallback
     ) = executor.executeQuery("remixes", object : QueryCommand {
         private val lifetime = db.getLifetime("remixes@${scope.id}", REMIXES_TTL)
 
@@ -79,7 +84,9 @@ class CachingCatalog(private val remote: RemoteCatalog, private val db: Database
     })
 
     override fun queryAlbums(
-        scope: Catalog.Scope?, visitor: Catalog.AlbumsVisitor, progress: ProgressCallback
+        scope: Catalog.Scope?,
+        visitor: Catalog.AlbumsVisitor,
+        progress: ProgressCallback
     ) = executor.executeQuery("albums", object : QueryCommand {
         private val lifetime = db.getLifetime("albums@${scope.id}", ALBUMS_TTL)
 
@@ -88,7 +95,9 @@ class CachingCatalog(private val remote: RemoteCatalog, private val db: Database
 
         override fun updateCache() = db.runInTransaction {
             remote.queryAlbums(
-                scope, { album, image -> db.addAlbum(scope, album, image) }, progress
+                scope,
+                { album, image -> db.addAlbum(scope, album, image) },
+                progress
             )
             lifetime.update()
         }

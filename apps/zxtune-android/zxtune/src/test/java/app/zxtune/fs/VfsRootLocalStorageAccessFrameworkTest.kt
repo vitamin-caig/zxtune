@@ -13,6 +13,8 @@ import androidx.documentfile.provider.DocumentFile
 import app.zxtune.Features
 import app.zxtune.fs.local.Identifier
 import app.zxtune.fs.local.ShadowDocumentFile
+import java.io.File
+import java.io.FileDescriptor
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -22,8 +24,6 @@ import org.junit.runner.RunWith
 import org.mockito.kotlin.*
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.File
-import java.io.FileDescriptor
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Features.StorageAccessFramework.REQUIRED_SDK], shadows = [ShadowDocumentFile::class])
@@ -90,7 +90,7 @@ class VfsRootLocalStorageAccessFrameworkTest {
             verify(resolver, times(4)).persistedUriPermissions
             verify(visitor, times(2)).onDir(captor.capture())
         }
-        verify(context).packageName //intent, somewhere in the middle of uri permissions requests
+        verify(context).packageName // intent, somewhere in the middle of uri permissions requests
         verifyNoMoreInteractions(resolver, context)
         clearInvocations(resolver, context)
 
@@ -295,7 +295,10 @@ class VfsRootLocalStorageAccessFrameworkTest {
             verify(resolver).persistedUriPermissions
             // enumerate
             verify(resolver).query(
-                eq(id.getTreeChildDocumentUri(permId)), any(), eq(null), eq(null)
+                eq(id.getTreeChildDocumentUri(permId)),
+                any(),
+                eq(null),
+                eq(null)
             )
             verify(visitor).onDir(argThat {
                 assertEquals("subdir", name)

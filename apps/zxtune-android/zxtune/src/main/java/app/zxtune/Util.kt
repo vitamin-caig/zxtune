@@ -12,7 +12,7 @@ import app.zxtune.core.Identifier
 import java.util.Locale
 
 object Util {
-    //! @return "${left}" or "${right}" or "${left} - ${right}" or "${fallback}"
+    // ! @return "${left}" or "${right}" or "${left} - ${right}" or "${fallback}"
     @JvmStatic
     fun formatTrackTitle(left: String, right: String, fallback: String) = when {
         left.isEmpty() -> right.ifEmpty { fallback }
@@ -25,7 +25,7 @@ object Util {
         id.displayFilename
     } else {
         id.trackIndex?.let {
-            "$title (#${it})"
+            "$title (#$it)"
         } ?: title
     }
 

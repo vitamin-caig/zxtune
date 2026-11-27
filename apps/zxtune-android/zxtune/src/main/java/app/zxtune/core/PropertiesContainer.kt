@@ -1,3 +1,5 @@
 package app.zxtune.core
 
-interface PropertiesContainer : PropertiesAccessor, PropertiesModifier
+interface PropertiesContainer :
+    PropertiesAccessor,
+    PropertiesModifier

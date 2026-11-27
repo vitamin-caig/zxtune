@@ -66,11 +66,14 @@ class Provider : ContentProvider() {
     @Synchronized
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? = when (method) {
         METHOD_GET -> arg?.let { get(it) }
+
         METHOD_LIST -> list(arg)
+
         METHOD_PUT -> extras?.let {
             put(it)
             null
         }
+
         else -> null
     }
 
@@ -97,7 +100,7 @@ class Provider : ContentProvider() {
     }
 
     private fun setPref(key: String, value: Any, editor: SharedPreferences.Editor) = with(editor) {
-        LOG.d { "${key}=${value}" }
+        LOG.d { "$key=$value" }
         when (value) {
             is Long -> putLong(key, value)
             is Int -> putInt(key, value)

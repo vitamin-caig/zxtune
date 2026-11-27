@@ -7,6 +7,9 @@ import app.zxtune.core.jni.Api
 import app.zxtune.core.jni.DataCallback
 import app.zxtune.fs.VfsDir
 import app.zxtune.fs.VfsFile
+import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.channels.WritableByteChannel
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -26,9 +29,6 @@ import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoMoreInteractions
 import org.robolectric.RobolectricTestRunner
-import java.io.IOException
-import java.nio.ByteBuffer
-import java.nio.channels.WritableByteChannel
 
 @RunWith(RobolectricTestRunner::class)
 class FileOperationTest {
@@ -86,7 +86,8 @@ class FileOperationTest {
                 moveToNext()
                 assertEquals(2, columnCount)
                 assertArrayEquals(
-                    arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), columnNames
+                    arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+                    columnNames
                 )
                 assertEquals("subpath", getString(0))
                 assertEquals(size, getLong(1))
@@ -96,7 +97,10 @@ class FileOperationTest {
         // custom columns
         underTest(
             projection = arrayOf(
-                OpenableColumns.SIZE, "Unknown", OpenableColumns.DISPLAY_NAME, "Z"
+                OpenableColumns.SIZE,
+                "Unknown",
+                OpenableColumns.DISPLAY_NAME,
+                "Z"
             )
         ).run {
             checkNotNull(call()).run {
@@ -104,7 +108,8 @@ class FileOperationTest {
                 moveToNext()
                 assertEquals(2, columnCount)
                 assertArrayEquals(
-                    arrayOf(OpenableColumns.SIZE, OpenableColumns.DISPLAY_NAME), columnNames
+                    arrayOf(OpenableColumns.SIZE, OpenableColumns.DISPLAY_NAME),
+                    columnNames
                 )
                 assertEquals(size, getLong(0))
                 assertEquals("subpath", getString(1))

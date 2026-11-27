@@ -12,9 +12,9 @@ import app.zxtune.fs.HtmlUtils.tryGetInteger
 import app.zxtune.fs.http.MultisourceHttpProvider
 import app.zxtune.utils.Xml
 import app.zxtune.utils.ifNotNulls
-import org.xml.sax.Attributes
 import java.io.BufferedInputStream
 import java.io.IOException
+import org.xml.sax.Attributes
 
 private val LOG = Logger(RemoteCatalog::class.java.name)
 
@@ -26,7 +26,7 @@ class RemoteCatalog internal constructor(private val http: MultisourceHttpProvid
     }
 
     override fun queryAuthor(id: Int): Author? {
-        LOG.d { "queryAuthor(id=${id})" }
+        LOG.d { "queryAuthor(id=$id)" }
         val visitor = object : Catalog.Visitor<Author> {
             var result: Author? = null
             override fun accept(obj: Author) {
@@ -80,7 +80,7 @@ private class Uris {
 
     fun forDownloads(): Uri = delegate.appendPath("downloads.php").build()
 
-    fun forPhoto(id: Int): Uri = delegate.appendPath("photo").appendEncodedPath("${id}.jpg").build()
+    fun forPhoto(id: Int): Uri = delegate.appendPath("photo").appendEncodedPath("$id.jpg").build()
 
     fun scope(scope: String) = apply {
         delegate.appendQueryParameter("scope", scope)
@@ -240,5 +240,5 @@ private fun createModulesParserRoot(visitor: Catalog.Visitor<Track>) = createRoo
     }
 }
 
-//TODO: check root tag version
+// TODO: check root tag version
 private fun createRootElement() = RootElement("zxtunes")

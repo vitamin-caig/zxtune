@@ -10,6 +10,9 @@ import app.zxtune.io.Io.copy
 import app.zxtune.io.TransactionalOutputStream
 import app.zxtune.test.R
 import app.zxtune.utils.StubProgressCallback
+import java.io.BufferedInputStream
+import java.io.File
+import java.io.IOException
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -19,9 +22,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.BufferedInputStream
-import java.io.File
-import java.io.IOException
 
 @RunWith(AndroidJUnit4::class)
 class VfsArchiveTest {
@@ -104,7 +104,10 @@ class VfsArchiveTest {
         assertEquals(file, VfsArchive.browseCached(file))
         assertEquals(file.uri, VfsArchive.resolve(id)?.uri)
         assertResolvedAsFile(
-            subUri, expectedName = "gzipped", expectedDescription = "sll3", expectedSize = "2:33"
+            subUri,
+            expectedName = "gzipped",
+            expectedDescription = "sll3",
+            expectedSize = "2:33"
         ).run {
             // no parent dir really, so just file itself
             assertEquals(file.uri, (parent as VfsFile).uri)
@@ -162,7 +165,8 @@ class VfsArchiveTest {
                     File(0, "#3", "#3", "Like Cats And Mice - Tim and/or Geoff Follin", "3:16"),
                     File(0, "#4", "#4", "Victory is Mine! - Tim and/or Geoff Follin", "0:10"),
                     File(0, "#5", "#5", "Game Over - Tim and/or Geoff Follin", "0:10"),
-                ), listContent(this)
+                ),
+                listContent(this)
             )
         }
         assertResolvedAsFile(
@@ -223,7 +227,8 @@ class VfsArchiveTest {
                         "bass sorrow - scalesmann^mc & jeffie/bw, 2004",
                         "2:10"
                     ),
-                ), listContent(this)
+                ),
+                listContent(this)
             )
         }
         (VfsArchive.resolve(subDirUri) as VfsDir).run {
@@ -244,7 +249,8 @@ class VfsArchiveTest {
                         "bass sorrow - scalesmann^mc & jeffie/bw, 2004",
                         "2:10"
                     ),
-                ), listContent(this)
+                ),
+                listContent(this)
             )
         }
         assertResolvedAsFile(
@@ -338,7 +344,8 @@ class VfsArchiveTest {
                         "AsSuRed ... Hi! My Frends ... - Mm<M of Sage 14.Apr.XX twr 00:37",
                         "3:41"
                     ),
-                ), listContent(this)
+                ),
+                listContent(this)
             )
             assertFalse(VfsArchive.checkIfArchive(parent as VfsDir))
         }
@@ -408,7 +415,8 @@ class VfsArchiveTest {
             val subFileUri = file.uri.withFragment("auricom.pt3")
 
             (VfsArchive.resolveForced(
-                subFileUri, StubProgressCallback.instance()
+                subFileUri,
+                StubProgressCallback.instance()
             ) as VfsFile).run {
                 assertEquals(subFileUri, uri)
                 assertEquals("auricom.pt3", name)
@@ -429,7 +437,8 @@ class VfsArchiveTest {
             val file = assertResolvedAsFile(id, expectedSize = "2.4K")
             val subDirUri = file.uri.withFragment("coop-Jeffie")
             (VfsArchive.resolveForced(
-                subDirUri, StubProgressCallback.instance()
+                subDirUri,
+                StubProgressCallback.instance()
             ) as VfsDir).run {
                 assertEquals(subDirUri, uri)
                 assertEquals("coop-Jeffie", name)
@@ -456,7 +465,11 @@ fun Uri.withFragment(fragment: String): Uri = buildUpon().fragment(fragment).bui
 sealed class Entry
 
 data class File(
-    val depth: Int, val subpath: String, val name: String, val description: String, val size: String
+    val depth: Int,
+    val subpath: String,
+    val name: String,
+    val description: String,
+    val size: String
 ) : Entry()
 
 data class Dir(val depth: Int, val subpath: String, val name: String) : Entry()

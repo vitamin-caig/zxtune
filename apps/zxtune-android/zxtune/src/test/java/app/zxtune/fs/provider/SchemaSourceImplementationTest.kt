@@ -3,6 +3,7 @@ package app.zxtune.fs.provider
 import android.net.Uri
 import androidx.core.net.toUri
 import app.zxtune.fs.*
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -10,7 +11,6 @@ import org.mockito.kotlin.*
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implements
-import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(shadows = [ShadowVfsArchive::class, ShadowVfs::class])

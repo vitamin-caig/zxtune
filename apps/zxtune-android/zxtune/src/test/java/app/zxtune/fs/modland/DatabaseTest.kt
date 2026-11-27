@@ -3,6 +3,7 @@ package app.zxtune.fs.modland
 import androidx.test.core.app.ApplicationProvider
 import app.zxtune.fs.DatabaseTestUtils.testCheckObjectGrouping
 import app.zxtune.fs.DatabaseTestUtils.testVisitor
+import java.io.IOException
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -10,7 +11,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.inOrder
 import org.robolectric.RobolectricTestRunner
-import java.io.IOException
 
 @RunWith(RobolectricTestRunner::class)
 class DatabaseTest {
@@ -92,7 +92,9 @@ class DatabaseTest {
         testCheckObjectGrouping<Catalog.Visitor<Track>, Group, Track>(
             addObject = ::addTrack,
             addGroup = ::makeGroup,
-            addObjectToGroup = { group, track -> underTest.addGroupTrack(category, group.id, track) },
+            addObjectToGroup = { group, track ->
+                underTest.addGroupTrack(category, group.id, track)
+            },
             queryObjects = { group, visitor -> underTest.queryTracks(category, group.id, visitor) },
             checkAccept = { visitor, track -> visitor.accept(track) }
         )

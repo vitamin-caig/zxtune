@@ -31,9 +31,8 @@ import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.nio.channels.Channels
 
-class Provider @VisibleForTesting internal constructor(
-    private val resolve: (Uri) -> VfsObject?,
-) : ContentProvider() {
+class Provider @VisibleForTesting internal constructor(private val resolve: (Uri) -> VfsObject?,) :
+    ContentProvider() {
     constructor() : this(::resolve)
 
     private val svc = CoverartService.get()
@@ -50,7 +49,9 @@ class Provider @VisibleForTesting internal constructor(
 
     private fun renderIcon(@DrawableRes res: Int, size: Point) =
         AppCompatResources.getDrawable(requireNotNull(context), res)?.toBitmap(
-            size.x, size.y, Bitmap.Config.RGB_565
+            size.x,
+            size.y,
+            Bitmap.Config.RGB_565
         )?.use {
             it.toPng()
         }?.toByteBuffer()
@@ -118,7 +119,10 @@ class Provider @VisibleForTesting internal constructor(
         TODO("Not implemented")
 
     override fun update(
-        uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<String>?
+        uri: Uri,
+        values: ContentValues?,
+        selection: String?,
+        selectionArgs: Array<String>?
     ) = TODO("Not yet implemented")
 
     override fun call(method: String, arg: String?, extras: Bundle?) = when (method) {
@@ -130,11 +134,13 @@ class Provider @VisibleForTesting internal constructor(
         Bundle().apply {
             svc.coverArtUriOf(id)?.let {
                 putParcelable(
-                    MediaMetadataCompat.METADATA_KEY_ART_URI, it
+                    MediaMetadataCompat.METADATA_KEY_ART_URI,
+                    it
                 )
             } ?: svc.albumArtUriOf(id, obj)?.let {
                 putParcelable(
-                    MediaMetadataCompat.METADATA_KEY_ALBUM_ART_URI, it
+                    MediaMetadataCompat.METADATA_KEY_ALBUM_ART_URI,
+                    it
                 )
             }
             resolve(Uri.Builder().scheme(id.dataLocation.scheme).build())?.icon?.let {
@@ -147,23 +153,36 @@ class Provider @VisibleForTesting internal constructor(
     }
 
     override fun openFile(uri: Uri, mode: String) = openPipeHelper(
-        uri, "image/*", null, null, ImageDataWriter(source)
+        uri,
+        "image/*",
+        null,
+        null,
+        ImageDataWriter(source)
     )
 
     override fun openTypedAssetFile(
-        uri: Uri, mimeTypeFilter: String, opts: Bundle?, signal: CancellationSignal?
+        uri: Uri,
+        mimeTypeFilter: String,
+        opts: Bundle?,
+        signal: CancellationSignal?
     ) = openPipeHelper(
-        uri, mimeTypeFilter, opts, sizeFrom(opts), ImageDataWriter(source)
+        uri,
+        mimeTypeFilter,
+        opts,
+        sizeFrom(opts),
+        ImageDataWriter(source)
     ).let {
         AssetFileDescriptor(it, 0, -1)
     }
 
-    private class ImageDataWriter(
-        private val src: CoversSource,
-    ) : PipeDataWriter<Point?> {
+    private class ImageDataWriter(private val src: CoversSource,) : PipeDataWriter<Point?> {
 
         override fun writeDataToPipe(
-            output: ParcelFileDescriptor, uri: Uri, mimeType: String, opts: Bundle?, size: Point?
+            output: ParcelFileDescriptor,
+            uri: Uri,
+            mimeType: String,
+            opts: Bundle?,
+            size: Point?
         ) = FileOutputStream(output.fileDescriptor).use {
             writeData(uri, size, it)
             Unit
@@ -177,7 +196,6 @@ class Provider @VisibleForTesting internal constructor(
             LOG.w(err) { "Failed to send coverart" }
         }
     }
-
 
     companion object {
         internal val LOG = Logger(Provider::class.java.name)

@@ -19,18 +19,24 @@ class UtilTest {
     @Test
     fun `formatTrackTitle with identifier`() {
         assertEquals(
-            "path > subpath", Util.formatTrackTitle(
-                "", Identifier.parse("schema://host/path#subpath")
+            "path > subpath",
+            Util.formatTrackTitle(
+                "",
+                Identifier.parse("schema://host/path#subpath")
             )
         )
         assertEquals(
-            "just title", Util.formatTrackTitle(
-                "just title", Identifier.parse("schema://host/path")
+            "just title",
+            Util.formatTrackTitle(
+                "just title",
+                Identifier.parse("schema://host/path")
             )
         )
         assertEquals(
-            "title with track (#123)", Util.formatTrackTitle(
-                "title with track", Identifier.parse("schema://host/path#subpath/%23123")
+            "title with track (#123)",
+            Util.formatTrackTitle(
+                "title with track",
+                Identifier.parse("schema://host/path#subpath/%23123")
             )
         )
     }

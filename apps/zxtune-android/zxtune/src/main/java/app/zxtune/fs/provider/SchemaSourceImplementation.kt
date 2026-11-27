@@ -67,7 +67,9 @@ internal class SchemaSourceImplementation : SchemaSource {
                 description = file.description,
                 icon = file.iconUri ?: if (type == Schema.Listing.File.Type.TRACK) {
                     uri // fallback to coverart
-                } else null,
+                } else {
+                    null
+                },
                 details = file.size,
                 type = type,
             )
@@ -76,9 +78,17 @@ internal class SchemaSourceImplementation : SchemaSource {
 
     companion object {
         private fun getFileType(tracksCount: Int?, file: VfsFile) = when {
-            tracksCount == null -> if (false == Vfs.getCache(file)?.isFile) Schema.Listing.File.Type.REMOTE else Schema.Listing.File.Type.UNKNOWN
+            tracksCount == null -> if (false ==
+                Vfs.getCache(file)?.isFile) {
+                Schema.Listing.File.Type.REMOTE
+            } else {
+                Schema.Listing.File.Type.UNKNOWN
+            }
+
             tracksCount > 1 -> Schema.Listing.File.Type.ARCHIVE
+
             tracksCount == 1 -> Schema.Listing.File.Type.TRACK
+
             else -> Schema.Listing.File.Type.UNSUPPORTED
         }
     }

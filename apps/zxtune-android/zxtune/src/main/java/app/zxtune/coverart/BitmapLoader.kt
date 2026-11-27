@@ -43,11 +43,13 @@ class BitmapLoader(
         lruCache(it, onEntryRemoved = { _, key, oldValue, _ ->
             log.d { "Remove cached bitmap for $key (${oldValue.usedMemorySize} bytes)" }
         })
-    } ?: lruCache(requireNotNull(maxUsedMemory),
+    } ?: lruCache(
+        requireNotNull(maxUsedMemory),
         sizeOf = { _, value -> value.usedMemorySize },
         onEntryRemoved = { _, key, oldValue, _ ->
             log.d { "Remove cached bitmap for $key (${oldValue.usedMemorySize} bytes)" }
-        })
+        }
+    )
 
     fun getCached(uri: Uri) = cache.get(uri)?.also {
         log.d { "Reused cached bitmap for $uri (${it.usedMemorySize} bytes)" }
@@ -58,7 +60,7 @@ class BitmapLoader(
     }.also {
         log.d {
             it.bitmap?.run {
-                "Cache bitmap for $uri ($usedMemorySize bytes, ${width}x${height})"
+                "Cache bitmap for $uri ($usedMemorySize bytes, ${width}x$height)"
             } ?: "Cache no bitmap for $uri"
         }
         cache.put(uri, it)

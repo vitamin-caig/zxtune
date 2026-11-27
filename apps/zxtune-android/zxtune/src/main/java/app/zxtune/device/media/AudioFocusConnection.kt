@@ -58,8 +58,10 @@ class AudioFocusConnection @VisibleForTesting constructor(
         stateConnection.release()
     }
 
-    private fun gainFocus() = if (AudioManager.AUDIOFOCUS_REQUEST_FAILED != AudioManagerCompat.requestAudioFocus(manager, focusRequest)) {
-        focusConnection = Releaseable { AudioManagerCompat.abandonAudioFocusRequest(manager, focusRequest) }
+    private fun gainFocus() = if (AudioManager.AUDIOFOCUS_REQUEST_FAILED !=
+        AudioManagerCompat.requestAudioFocus(manager, focusRequest)) {
+        focusConnection =
+            Releaseable { AudioManagerCompat.abandonAudioFocusRequest(manager, focusRequest) }
         lostFocus = false
         true
     } else {
@@ -99,6 +101,7 @@ class AudioFocusConnection @VisibleForTesting constructor(
 
     companion object {
         @JvmStatic
-        fun create(ctx: Context, svc: PlaybackService): Releaseable = AudioFocusConnection(requireNotNull(ctx.getSystemService()), svc)
+        fun create(ctx: Context, svc: PlaybackService): Releaseable =
+            AudioFocusConnection(requireNotNull(ctx.getSystemService()), svc)
     }
 }

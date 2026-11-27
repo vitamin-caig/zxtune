@@ -30,7 +30,9 @@ import app.zxtune.fs.dbhelpers.Utils
 const val NAME = "vgmrips"
 const val VERSION = 4
 
-internal open class Database @VisibleForTesting constructor(private val db: VgmripsDatabaseDelegate) {
+internal open class Database @VisibleForTesting constructor(
+    private val db: VgmripsDatabaseDelegate
+) {
     @IntDef(
         TYPE_COMPANY,
         TYPE_COMPOSER,
@@ -60,11 +62,14 @@ internal open class Database @VisibleForTesting constructor(private val db: Vgmr
 
     open fun getLifetime(id: String, ttl: TimeStamp) = db.timestamps().getLifetime(id, ttl)
 
-    open fun queryGroups(@Type type: Int, visitor: Catalog.Visitor<Group>) = db.catalog().queryGroups(type).onEach(visitor::accept).isNotEmpty()
+    open fun queryGroups(@Type type: Int, visitor: Catalog.Visitor<Group>) =
+        db.catalog().queryGroups(type).onEach(visitor::accept).isNotEmpty()
 
-    open fun addGroup(@Type type: Int, obj: Group) = db.catalog().insertGroup(GroupEntity(type, obj))
+    open fun addGroup(@Type type: Int, obj: Group) =
+        db.catalog().insertGroup(GroupEntity(type, obj))
 
-    open fun queryGroupPacks(id: Group.Id, visitor: Catalog.Visitor<Pack>) = db.catalog().queryGroupPacks(id).onEach(visitor::accept).isNotEmpty()
+    open fun queryGroupPacks(id: Group.Id, visitor: Catalog.Visitor<Pack>) =
+        db.catalog().queryGroupPacks(id).onEach(visitor::accept).isNotEmpty()
 
     open fun addGroupPack(id: Group.Id, obj: Pack) = with(db.catalog()) {
         insertPack(obj)
@@ -77,9 +82,11 @@ internal open class Database @VisibleForTesting constructor(private val db: Vgmr
 
     open fun queryRandomPack() = db.catalog().queryRandomPack()
 
-    open fun queryPackTracks(id: Pack.Id, visitor: Catalog.Visitor<FilePath>) = db.catalog().queryPackTracks(id).onEach(visitor::accept).isNotEmpty()
+    open fun queryPackTracks(id: Pack.Id, visitor: Catalog.Visitor<FilePath>) =
+        db.catalog().queryPackTracks(id).onEach(visitor::accept).isNotEmpty()
 
-    open fun addPackTrack(id: Pack.Id, obj: FilePath) = db.catalog().insertTrack(TrackEntity(id, obj))
+    open fun addPackTrack(id: Pack.Id, obj: FilePath) =
+        db.catalog().insertTrack(TrackEntity(id, obj))
 }
 
 // Groups are queried by type, so type is the first element of key
@@ -97,9 +104,7 @@ class GroupPacksRef internal constructor(
 )
 
 @Entity(primaryKeys = ["id"], tableName = "packs")
-class PackEntity internal constructor(
-    @Embedded val pack: Pack
-)
+class PackEntity internal constructor(@Embedded val pack: Pack)
 
 @Entity(primaryKeys = ["pack_id", "track"], tableName = "tracks")
 class TrackEntity internal constructor(
@@ -154,7 +159,9 @@ abstract class CatalogDao {
     @Query("SELECT * FROM packs WHERE id = :id")
     abstract fun queryPack(id: Pack.Id): Pack?
 
-    @Query("SELECT * FROM packs where (SELECT COUNT(*) FROM tracks WHERE id = pack_id) != 0 ORDER BY RANDOM() LIMIT 1")
+    @Query(
+        "SELECT * FROM packs where (SELECT COUNT(*) FROM tracks WHERE id = pack_id) != 0 ORDER BY RANDOM() LIMIT 1"
+    )
     abstract fun queryRandomPack(): Pack?
 
     @Insert(entity = PackEntity::class, onConflict = OnConflictStrategy.REPLACE)
@@ -168,7 +175,10 @@ abstract class CatalogDao {
 }
 
 @androidx.room.Database(
-    entities = [GroupEntity::class, GroupPacksRef::class, PackEntity::class, TrackEntity::class, TimestampRecord::class],
+    entities = [
+        GroupEntity::class, GroupPacksRef::class, PackEntity::class, TrackEntity::class,
+        TimestampRecord::class,
+    ],
     version = VERSION
 )
 @TypeConverters(Converters::class)

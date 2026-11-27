@@ -1,8 +1,4 @@
-# Committed source of truth for Kotlin/Java style in this app.
-# Consumed by Android Studio/IDEA (built-in editorconfig support) and by the
-# automated formatters wired into Gradle (see zxtune/build.gradle).
-# Keeps formatting identical to the tools (ktlint / google-java-format) even
-# when embedded IDE styles change between releases.
+# Style for Android Studio/IDEA and for ktlint via Spotless (Kotlin only).
 
 root = true
 
@@ -20,6 +16,7 @@ max_line_length = 100
 ktlint_code_style = android_studio
 ktlint_indent_size = 4
 ktlint_max_line_length = 100
+ktlint_standard_max-line-length = enabled
 
 # IDE pins matching ktlint 'android_studio' style (continuation indent 4, no alignment)
 ij_kotlin_continuation_indent_size = 4
@@ -29,7 +26,6 @@ ij_kotlin_align_multiline_parameters = false
 # enabled would block spotlessApply on any touched file containing these
 # legitimate patterns (wildcard imports in 41 files, informal KDoc, etc.)
 ktlint_standard_no-wildcard-imports = disabled
-ktlint_standard_max-line-length = disabled
 ktlint_standard_kdoc = disabled
 ktlint_standard_enum-entry-name-case = disabled
 ktlint_standard_comment-wrapping = disabled

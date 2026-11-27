@@ -30,7 +30,8 @@ class DatabaseTest {
     fun setUp() {
         underTest = Database(
             Room.inMemoryDatabaseBuilder(
-                ApplicationProvider.getApplicationContext(), DatabaseDelegate::class.java
+                ApplicationProvider.getApplicationContext(),
+                DatabaseDelegate::class.java
             ).allowMainThreadQueries().build()
         )
     }

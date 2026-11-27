@@ -2,13 +2,13 @@ package app.zxtune.fs
 
 import android.net.Uri
 import app.zxtune.io.Io.readFrom
+import java.io.IOException
+import java.io.InputStream
+import java.nio.charset.Charset
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
-import java.io.IOException
-import java.io.InputStream
-import java.nio.charset.Charset
 
 object HtmlUtils {
     @Throws(IOException::class)
@@ -24,9 +24,8 @@ object HtmlUtils {
     }
 
     @JvmStatic
-    fun getQueryInt(anchor: Element, param: String): Int? =
-        Uri.parse(anchor.attr("href"))
-            .getQueryParameter(param)?.let { tryGetInteger(it) }
+    fun getQueryInt(anchor: Element, param: String): Int? = Uri.parse(anchor.attr("href"))
+        .getQueryParameter(param)?.let { tryGetInteger(it) }
 
     @JvmStatic
     fun tryGetInteger(raw: String?): Int? = raw?.trim()?.toIntOrNull()

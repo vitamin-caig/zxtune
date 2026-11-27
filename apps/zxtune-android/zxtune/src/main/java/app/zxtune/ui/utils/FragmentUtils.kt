@@ -8,9 +8,9 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import app.zxtune.utils.getParcelableCompat
+import kotlin.reflect.KProperty
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import kotlin.reflect.KProperty
 
 object FragmentIntProperty {
     operator fun getValue(owner: Fragment, property: KProperty<*>) =
@@ -62,7 +62,8 @@ internal class FragmentParcelableProperty<T : Parcelable> internal constructor(
     }
 
     internal companion object {
-        internal inline fun <reified T : Parcelable> of() = FragmentParcelableProperty(T::class.java)
+        internal inline fun <reified T : Parcelable> of() =
+            FragmentParcelableProperty(T::class.java)
     }
 }
 

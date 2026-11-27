@@ -53,7 +53,9 @@ class PlaylistFragment : Fragment() {
         get() = MediaControllerCompat.getMediaController(requireActivity())
 
     override fun onCreateView(
-        inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?
     ) = container?.let { inflater.inflate(R.layout.playlist, it, false) }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -61,7 +63,9 @@ class PlaylistFragment : Fragment() {
         val panel = view.findViewById<FrameLayout>(R.id.playlist_top_panel)
         setupToolbarMenu(panel)
         listing = setupListing(
-            panel, view.findViewById(R.id.playlist_content), view.findViewById(R.id.playlist_stub)
+            panel,
+            view.findViewById(R.id.playlist_content),
+            view.findViewById(R.id.playlist_stub)
         )
         search = setupSearchView(view.findViewById(R.id.playlist_search))
     }
@@ -184,7 +188,8 @@ class PlaylistFragment : Fragment() {
     }
 
     private fun onItemClick(id: Long) = mediaController?.transportControls?.playFromUri(
-        ProviderClient.createUri(id), null
+        ProviderClient.createUri(id),
+        null
     ) ?: Unit
 
     // ArchivesService for selection
@@ -216,7 +221,9 @@ class PlaylistFragment : Fragment() {
             }
 
             R.id.action_save -> savePlaylist(convertSelection(selection))
+
             R.id.action_statistics -> showStatistics(convertSelection(selection))
+
             else -> return false
         }
         return true
@@ -246,7 +253,7 @@ class PlaylistFragment : Fragment() {
         private fun getMenuTitle(by: ProviderClient.SortBy) = when (by) {
             ProviderClient.SortBy.title -> R.string.information_title
             ProviderClient.SortBy.author -> R.string.information_author
-            ProviderClient.SortBy.duration -> R.string.statistics_duration //TODO: extract
+            ProviderClient.SortBy.duration -> R.string.statistics_duration // TODO: extract
         }
 
         @DrawableRes

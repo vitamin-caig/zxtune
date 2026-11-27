@@ -21,11 +21,14 @@ class RemoteCatalogTest(remoteUrlIdx: Int) : RemoteCatalogTestBase(remoteUrlIdx)
 
     @Test
     fun `test root`() = with(Path.create()) {
-        //hardcoded entries, filtered in Root
+        // hardcoded entries, filtered in Root
         val entries = arrayOf(
-            "DEMOS", "",
-            "GAMES", "",
-            "MUSICIANS", ""
+            "DEMOS",
+            "",
+            "GAMES",
+            "",
+            "MUSICIANS",
+            ""
         )
         test(this, entries, Mode.CHECK_MISSED)
     }

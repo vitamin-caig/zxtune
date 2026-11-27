@@ -34,7 +34,9 @@ import kotlinx.coroutines.launch
 class PlaybackControlsFragment : Fragment() {
 
     override fun onCreateView(
-        inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?
     ) = container?.let {
         inflater.inflate(R.layout.controls, it, false)
     }
@@ -169,22 +171,26 @@ class PlaybackControlsFragment : Fragment() {
             controller: MediaControllerCompat?,
             metadata: MediaMetadataCompat?,
         ) = with(menu) {
-            item(R.id.action_add).bindOnClick(ifNotNulls(controller?.transportControls,
+            item(R.id.action_add).bindOnClick(ifNotNulls(
+                controller?.transportControls,
                 metadata?.description?.mediaId?.takeUnless {
                     it.startsWith(ContentResolver.SCHEME_CONTENT)
-                }) { ctrl, _ ->
+                }
+            ) { ctrl, _ ->
                 {
                     ctrl.sendCustomAction(MainService.CUSTOM_ACTION_ADD_CURRENT, null)
                 }
             })
             item(R.id.action_send).bindIntent(metadata?.let {
                 SharingActivity.maybeCreateSendIntent(
-                    ctx, it
+                    ctx,
+                    it
                 )
             })
             item(R.id.action_share).bindIntent(metadata?.let {
                 SharingActivity.maybeCreateShareIntent(
-                    ctx, it
+                    ctx,
+                    it
                 )
             })
             item(R.id.action_make_ringtone).bindOnClick(metadata?.description?.mediaUri?.let {
@@ -193,9 +199,13 @@ class PlaybackControlsFragment : Fragment() {
             item(R.id.action_properties).bindOnClick(metadata?.let {
                 { InformationFragment.show(ctx, it) }
             })
-            item(R.id.action_sound_controls).bindOnClick(if (SoundControlFragment.needShow(metadata)) {
+            item(
+                R.id.action_sound_controls
+            ).bindOnClick(if (SoundControlFragment.needShow(metadata)) {
                 { SoundControlFragment.show(ctx) }
-            } else null)
+            } else {
+                null
+            })
         }
     }
 }

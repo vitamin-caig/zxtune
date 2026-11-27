@@ -28,7 +28,9 @@ internal class JniApi : Api {
     external override fun loadModuleData(data: ByteBuffer, subPath: String, callback: DataCallback)
 
     external override fun detectModules(
-        data: ByteBuffer, callback: DetectCallback, progress: ProgressCallback?
+        data: ByteBuffer,
+        callback: DetectCallback,
+        progress: ProgressCallback?
     )
 
     external override fun enumeratePlugins(visitor: Plugins.Visitor)

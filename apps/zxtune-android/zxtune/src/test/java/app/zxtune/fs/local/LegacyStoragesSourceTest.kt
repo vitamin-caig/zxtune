@@ -1,5 +1,7 @@
 package app.zxtune.fs.local
 
+import java.io.File
+import java.io.StringReader
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -8,8 +10,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
-import java.io.File
-import java.io.StringReader
 
 @RunWith(RobolectricTestRunner::class)
 @Config(shadows = [ShadowUtils::class])
@@ -33,7 +33,8 @@ tmpfs /mnt/obb tmpfs rw,relatime,mode=755,gid=1000 0 0
 /dev/block/vold/253:48 /mnt/sdcard vfat rw,dirsync,nosuid,nodev,noexec,relatime,uid=1000,gid=1015,fmask=0702,dmask=0702,allow_utime=0020,codepage=437,iocharset=iso8859-1,shortname=mixed,utf8,errors=remount-ro 0 0
 /dev/block/vold/253:48 /mnt/secure/asec vfat rw,dirsync,nosuid,nodev,noexec,relatime,uid=1000,gid=1015,fmask=0702,dmask=0702,allow_utime=0020,codepage=437,iocharset=iso8859-1,shortname=mixed,utf8,errors=remount-ro 0 0
 tmpfs /mnt/sdcard/.android_secure tmpfs ro,relatime,size=0k,mode=000 0 0        
-""", arrayOf(
+""",
+        arrayOf(
             "/mnt/sdcard",
         )
     )
@@ -55,7 +56,8 @@ tmpfs /mnt/obb tmpfs rw,relatime,mode=755,gid=1000 0 0
 /dev/block/vold/253:48 /mnt/media_rw/sdcard vfat rw,dirsync,nosuid,nodev,noexec,relatime,uid=1023,gid=1023,fmask=0007,dmask=0007,allow_utime=0020,codepage=437,iocharset=iso8859-1,shortname=mixed,utf8,errors=remount-ro 0 0
 /dev/block/vold/253:48 /mnt/secure/asec vfat rw,dirsync,nosuid,nodev,noexec,relatime,uid=1023,gid=1023,fmask=0007,dmask=0007,allow_utime=0020,codepage=437,iocharset=iso8859-1,shortname=mixed,utf8,errors=remount-ro 0 0
 /dev/fuse /storage/sdcard fuse rw,nosuid,nodev,relatime,user_id=1023,group_id=1023,default_permissions,allow_other 0 0
-""", arrayOf(
+""",
+        arrayOf(
             "/mnt/media_rw/sdcard",
             "/storage/sdcard",
         )
@@ -88,7 +90,8 @@ tmpfs /storage tmpfs rw,seclabel,relatime,mode=755,gid=1000 0 0
 /dev/fuse /storage/13F6-100D fuse rw,nosuid,nodev,noexec,noatime,user_id=1023,group_id=1023,default_permissions,allow_other 0 0
 /dev/fuse /mnt/runtime/read/13F6-100D fuse rw,nosuid,nodev,noexec,noatime,user_id=1023,group_id=1023,default_permissions,allow_other 0 0
 /dev/fuse /mnt/runtime/write/13F6-100D fuse rw,nosuid,nodev,noexec,noatime,user_id=1023,group_id=1023,default_permissions,allow_other 0 0
-""", arrayOf(
+""",
+        arrayOf(
             "/storage/emulated",
             "/mnt/media_rw/13F6-100D",
             "/storage/13F6-100D",
@@ -130,7 +133,8 @@ tmpfs /mnt/secure/asec tmpfs rw,seclabel,relatime,size=865732k,nr_inodes=128483,
 /dev/block/platform/msm_sdcc.1/by-name/userdata /data ext4 rw,seclabel,nosuid,nodev,noatime,discard,journal_checksum,journal_async_commit,noauto_da_alloc,data=ordered 0 0
 /dev/block/platform/msm_sdcc.1/by-name/cache /cache ext4 rw,seclabel,nosuid,nodev,noatime,discard,journal_checksum,journal_async_commit,noauto_da_alloc,errors=panic,data=ordered 0 0
 /dev/block/platform/msm_sdcc.1/by-name/persist /persist ext4 rw,seclabel,nosuid,nodev,noatime,discard,journal_checksum,journal_async_commit,noauto_da_alloc,data=ordered 0 0
-""".trimIndent(), arrayOf(
+        """.trimIndent(),
+        arrayOf(
             "/mnt/media_rw/XXXX-XXXX",
         )
     )
@@ -166,7 +170,8 @@ tmpfs /storage/emulated tmpfs rw,seclabel,nosuid,nodev,relatime,mode=050,gid=102
 /data/media /storage/emulated/0/Android/obb sdcardfs rw,nosuid,nodev,relatime,uid=1023,gid=1023,derive=legacy,reserved=20MB 0 0
 /data/media /storage/emulated/legacy sdcardfs rw,nosuid,nodev,relatime,uid=1023,gid=1023,derive=legacy,reserved=20MB 0 0
 /data/media /storage/emulated/legacy/Android/obb sdcardfs rw,nosuid,nodev,relatime,uid=1023,gid=1023,derive=legacy,reserved=20MB 0 0
-""", arrayOf(
+""",
+        arrayOf(
             "/mnt/media_rw/extSdCard",
         )
     )
@@ -177,7 +182,8 @@ tmpfs /storage/emulated tmpfs rw,seclabel,nosuid,nodev,relatime,mode=050,gid=102
 /dev/fuse /some/dir fs options 0 0
 /dev/fuse /some/dir/nested fs options 0 0
 /dev/fuse /some fs options 0 0
-""", arrayOf(
+""",
+        arrayOf(
             "/some"
         )
     )
@@ -186,7 +192,8 @@ tmpfs /storage/emulated tmpfs rw,seclabel,nosuid,nodev,relatime,mode=050,gid=102
     fun `no storages`() = checkStorages(
         """
 rootfs / rootfs ro,relatime 0 0
-""", arrayOf(
+""",
+        arrayOf(
             "/"
         )
     )

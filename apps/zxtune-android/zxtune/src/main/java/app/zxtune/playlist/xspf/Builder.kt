@@ -2,9 +2,9 @@ package app.zxtune.playlist.xspf
 
 import android.util.Xml
 import app.zxtune.playlist.Item
-import org.xmlpull.v1.XmlSerializer
 import java.io.IOException
 import java.io.OutputStream
+import org.xmlpull.v1.XmlSerializer
 
 internal class Builder(output: OutputStream) {
     private val xml: XmlSerializer = Xml.newSerializer()
@@ -52,15 +52,14 @@ internal class Builder(output: OutputStream) {
         writeTag(Tags.CREATOR, item.author)
         writeTag(Tags.TITLE, item.title)
         writeTag(Tags.DURATION, item.duration.toMilliseconds().toString())
-        //TODO: save extended properties
+        // TODO: save extended properties
         xml.endTag(null, Tags.TRACK)
     }
 
-    private fun writeProperty(name: String, value: String) =
-        xml.startTag(null, Tags.PROPERTY)
-            .attribute(null, Attributes.NAME, name)
-            .text(value)
-            .endTag(null, Tags.PROPERTY)
+    private fun writeProperty(name: String, value: String) = xml.startTag(null, Tags.PROPERTY)
+        .attribute(null, Attributes.NAME, name)
+        .text(value)
+        .endTag(null, Tags.PROPERTY)
 
     private fun writeTag(name: String, value: String) {
         if (value.isNotEmpty()) {

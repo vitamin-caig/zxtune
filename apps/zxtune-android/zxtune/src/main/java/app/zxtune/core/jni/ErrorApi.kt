@@ -14,7 +14,9 @@ internal class ErrorApi(error: Throwable) : Api {
         throw error
 
     override fun detectModules(
-        data: ByteBuffer, callback: DetectCallback, progress: ProgressCallback?
+        data: ByteBuffer,
+        callback: DetectCallback,
+        progress: ProgressCallback?
     ) = throw error
 
     override fun enumeratePlugins(visitor: Plugins.Visitor) = throw error

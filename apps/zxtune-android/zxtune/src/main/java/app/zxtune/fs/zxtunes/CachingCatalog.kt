@@ -15,9 +15,8 @@ private val TRACKS_TTL = TimeStamp.fromDays(7)
 
 private val LOG = Logger(CachingCatalog::class.java.name)
 
-class CachingCatalog internal constructor(
-    private val remote: Catalog, private val db: Database
-) : Catalog {
+class CachingCatalog internal constructor(private val remote: Catalog, private val db: Database) :
+    Catalog {
     private val executor: CommandExecutor = CommandExecutor("zxtunes")
 
     override fun queryAuthors(visitor: Catalog.Visitor<Author>) =
@@ -34,7 +33,6 @@ class CachingCatalog internal constructor(
         queryAuthorsInternal(visitor, id)
         return visitor.result
     }
-
 
     private fun queryAuthorsInternal(visitor: Catalog.Visitor<Author>, id: Int?) =
         executor.executeQuery("authors", object : QueryCommand {
@@ -69,17 +67,17 @@ class CachingCatalog internal constructor(
             override fun queryFromCache() = db.queryAuthorTracks(author, visitor)
         })
 
-    //TODO: rework logic to more clear
+    // TODO: rework logic to more clear
     override fun searchSupported() = if (remote.searchSupported()) {
-        //network is available, so direct scanning may be more comprehensive
-        //TODO: check out if all the cache is not expired
+        // network is available, so direct scanning may be more comprehensive
+        // TODO: check out if all the cache is not expired
         LOG.d { "Disable fast search due to enabled network" }
         false
     } else {
         true
     }
 
-    //TODO: query also remote catalog when search will be enabled
+    // TODO: query also remote catalog when search will be enabled
     override fun findTracks(query: String, visitor: Catalog.FoundTracksVisitor) =
         db.findTracks(query, visitor)
 }

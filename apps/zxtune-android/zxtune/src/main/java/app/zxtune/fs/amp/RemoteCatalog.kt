@@ -60,7 +60,7 @@ open class RemoteCatalog(val http: MultisourceHttpProvider) : Catalog {
 
     override fun queryAuthors(handleFilter: String, visitor: Catalog.Visitor<Author>) =
         getQueryUri("list", handleFilter).let { uri ->
-            LOG.d { "queryAuthors(handleFilter=${handleFilter})" }
+            LOG.d { "queryAuthors(handleFilter=$handleFilter)" }
             queryAuthorsInternal(uri, visitor)
         }
 
@@ -97,7 +97,7 @@ open class RemoteCatalog(val http: MultisourceHttpProvider) : Catalog {
 
     override fun findTracks(query: String, visitor: Catalog.FoundTracksVisitor) =
         getQueryUri("module", query).let { uri ->
-            LOG.d { "findTracks(query=${query})" }
+            LOG.d { "findTracks(query=$query)" }
             loadPages(uri, allowCache = false) { doc ->
                 parseFoundTracks(doc, visitor)
             }
@@ -140,8 +140,11 @@ open class RemoteCatalog(val http: MultisourceHttpProvider) : Catalog {
     }
 
     private fun readDoc(base: Uri, allowCache: Boolean = true) = HtmlUtils.parseDoc(
-        if (allowCache) http.getInputStream(arrayOf(Proxy.uriFor(base), base))
-        else http.getInputStream(base)
+        if (allowCache) {
+            http.getInputStream(arrayOf(Proxy.uriFor(base), base))
+        } else {
+            http.getInputStream(base)
+        }
     )
 }
 
@@ -182,7 +185,8 @@ private fun parseFoundTracks(doc: Document, visitor: Catalog.FoundTracksVisitor)
         val authorHandle = authorEl.text()
         val size = getSize(sizeEl.text()) ?: continue
         visitor.accept(
-            Author(authorId, authorHandle, ""), Track(trackId, trackName, size)
+            Author(authorId, authorHandle, ""),
+            Track(trackId, trackName, size)
         )
     }
 }

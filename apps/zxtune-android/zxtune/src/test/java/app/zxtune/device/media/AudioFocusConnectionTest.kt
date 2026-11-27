@@ -62,8 +62,11 @@ class AudioFocusConnectionTest {
         verifyNoMoreInteractions(ctrl, callbackSubscription, service)
     }
 
-    private fun createManager(response: Int): AudioManager = (RuntimeEnvironment.getApplication().getSystemService(Context.AUDIO_SERVICE) as AudioManager)
-        .also { shadowOf(it).setNextFocusRequestResponse(response) }
+    private fun createManager(response: Int): AudioManager =
+        (RuntimeEnvironment.getApplication().getSystemService(
+            Context.AUDIO_SERVICE
+        ) as AudioManager)
+            .also { shadowOf(it).setNextFocusRequestResponse(response) }
 
     @Test
     @Config(sdk = [FOCUS_REQUEST_SDK - 1, FOCUS_REQUEST_SDK])

@@ -53,7 +53,9 @@ open class FileTree(context: Context, id: String) {
         val size = sizeParam.orEmpty()
 
         constructor(input: DataInput) : this(
-            input.readUTF(), input.readUTF(), input.readUTF()
+            input.readUTF(),
+            input.readUTF(),
+            input.readUTF()
         )
 
         fun save(out: DataOutput) {

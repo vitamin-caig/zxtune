@@ -25,7 +25,9 @@ class FilteredListState<T> private constructor(
 
     fun withContent(newContent: List<T>) = when {
         filter.isEmpty() -> FilteredListState(fullEntries = newContent, match = match)
+
         newContent.isEmpty() -> clone(newEntries = newContent, newFiltered = newContent)
+
         else -> clone(
             newEntries = newContent,
             newFiltered = newContent.filter { match(it, filter) }
@@ -37,11 +39,14 @@ class FilteredListState<T> private constructor(
             fullEntries = fullEntries,
             match = match,
         )
+
         newFilter == filter -> this
+
         filter.isNotEmpty() && newFilter.startsWith(filter) -> clone(
             newFilter = newFilter,
             newFiltered = filteredEntries?.filter { match(it, newFilter) },
         )
+
         else -> clone(
             newFilter = newFilter,
             newFiltered = fullEntries.filter { match(it, newFilter) },

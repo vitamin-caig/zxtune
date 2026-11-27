@@ -28,7 +28,9 @@ import kotlinx.coroutines.launch
 
 class SeekControlFragment : Fragment() {
     override fun onCreateView(
-        inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?
     ) = container?.let { inflater.inflate(R.layout.position, it, false) }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) =
@@ -81,7 +83,9 @@ class SeekControlFragment : Fragment() {
             currentPosition.setOnSeekBarChangeListener(ctrl?.run {
                 object : OnSeekBarChangeListener {
                     override fun onProgressChanged(
-                        seekBar: SeekBar?, progress: Int, fromUser: Boolean
+                        seekBar: SeekBar?,
+                        progress: Int,
+                        fromUser: Boolean
                     ) {
                         if (fromUser) {
                             transportControls.seekTo(fromSeekBarItem(progress).toMediaTime())

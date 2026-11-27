@@ -32,11 +32,14 @@ internal class NotificationsSource @VisibleForTesting constructor(
 ) {
     private val scope = CoroutineScope(dispatcher)
     private val persistentStorageSetupIntent by flowValueOf(
-        persistentStorageSetupIntentFlow, scope, null
+        persistentStorageSetupIntentFlow,
+        scope,
+        null
     )
 
     init {
-        @OptIn(FlowPreview::class) scope.launch {
+        @OptIn(FlowPreview::class)
+        scope.launch {
             merge(networkState, persistentStorageSetupIntentFlow).debounce(1000).collect {
                 ctx.contentResolver?.notifyChange(ROOT_NOTIFICATION_URI, null)
             }
@@ -62,16 +65,21 @@ internal class NotificationsSource @VisibleForTesting constructor(
     fun getNotification(obj: VfsObject): Schema.Notifications.Object? {
         val uri = obj.uri
         return when (uri.scheme) {
-            null -> null // root
+            // root
+            null -> null
+
             "file" -> getStorageNotification(obj)
+
             "playlists" -> getPlaylistNotification(uri)
+
             else -> getNetworkNotification()
         }
     }
 
     private fun getNetworkNotification() = if (!networkState.value) {
         Schema.Notifications.Object(
-            ctx.getString(R.string.network_inaccessible), Intent(Settings.ACTION_WIRELESS_SETTINGS)
+            ctx.getString(R.string.network_inaccessible),
+            Intent(Settings.ACTION_WIRELESS_SETTINGS)
         )
     } else {
         null
@@ -79,7 +87,8 @@ internal class NotificationsSource @VisibleForTesting constructor(
 
     private fun getStorageNotification(obj: VfsObject) = obj.permissionQueryIntent?.let {
         Schema.Notifications.Object(
-            ctx.getString(R.string.limited_storage_access), it
+            ctx.getString(R.string.limited_storage_access),
+            it
         )
     }
 

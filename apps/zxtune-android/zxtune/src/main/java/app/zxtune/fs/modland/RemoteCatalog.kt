@@ -7,6 +7,7 @@
 package app.zxtune.fs.modland
 
 import android.net.Uri
+import androidx.core.net.toUri
 import app.zxtune.Logger
 import app.zxtune.fs.HtmlUtils
 import app.zxtune.fs.Jsoup.findFirstText
@@ -15,10 +16,9 @@ import app.zxtune.fs.api.Proxy
 import app.zxtune.fs.http.MultisourceHttpProvider
 import app.zxtune.utils.ProgressCallback
 import app.zxtune.utils.StubProgressCallback
-import org.jsoup.nodes.Document
 import java.io.IOException
 import java.util.regex.Pattern
-import androidx.core.net.toUri
+import org.jsoup.nodes.Document
 
 /**
  * There's additional api gate for xbmc plugin at
@@ -44,9 +44,11 @@ open class RemoteCatalog(val http: MultisourceHttpProvider) : Catalog {
 
     private inner class BaseGrouping(val tag: String, val headerPrefix: String) : Catalog.Grouping {
         override fun queryGroups(
-            filter: String, visitor: Catalog.Visitor<Group>, progress: ProgressCallback
+            filter: String,
+            visitor: Catalog.Visitor<Group>,
+            progress: ProgressCallback
         ) {
-            LOG.d { "queryGroups(type=${tag}, filter=${filter})" }
+            LOG.d { "queryGroups(type=$tag, filter=$filter)" }
             var total = 0
             var done = 0
             loadPages(getGroupsUri(tag, filter)) { _, results, doc ->
@@ -60,7 +62,7 @@ open class RemoteCatalog(val http: MultisourceHttpProvider) : Catalog {
         }
 
         override fun getGroup(id: Int): Group {
-            LOG.d { "getGroup(type=${tag}, id=${id})" }
+            LOG.d { "getGroup(type=$tag, id=$id)" }
             val resultRef = arrayOfNulls<Group>(1)
             loadPages(getTracksUri(tag, id)) { header, results, _ ->
                 if (header.startsWith(headerPrefix)) {
@@ -69,13 +71,15 @@ open class RemoteCatalog(val http: MultisourceHttpProvider) : Catalog {
                 }
                 false
             }
-            return resultRef[0] ?: throw IOException("Failed to find group with id=${id}")
+            return resultRef[0] ?: throw IOException("Failed to find group with id=$id")
         }
 
         override fun queryTracks(
-            id: Int, visitor: Catalog.Visitor<Track>, progress: ProgressCallback
+            id: Int,
+            visitor: Catalog.Visitor<Track>,
+            progress: ProgressCallback
         ) {
-            LOG.d { "queryGroupTracks(type=${tag}, id=${id})" }
+            LOG.d { "queryGroupTracks(type=$tag, id=$id)" }
             var total = 0
             var done = 0
             loadPages(getTracksUri(tag, id)) { _, results, doc ->
@@ -90,14 +94,14 @@ open class RemoteCatalog(val http: MultisourceHttpProvider) : Catalog {
         }
 
         override fun getTrack(id: Int, filename: String): Track {
-            LOG.d { "getGroupTrack(type=${tag}, id=${id}, filename=${filename})" }
+            LOG.d { "getGroupTrack(type=$tag, id=$id, filename=$filename)" }
             var result: Track? = null
             queryTracks(id, {
                 if (it.filename == filename) {
                     result = it
                 }
             }, StubProgressCallback.instance())
-            return result ?: throw IOException("Failed to get track '${filename}' with id=${id}")
+            return result ?: throw IOException("Failed to get track '$filename' with id=$id")
         }
     }
 
@@ -105,12 +109,14 @@ open class RemoteCatalog(val http: MultisourceHttpProvider) : Catalog {
 
         @JvmStatic
         fun getTrackUris(id: String) = arrayOf(
-            Cdn.modland(id), "https://ftp.amigascne.org/mirrors/ftp.modland.com$id".toUri()
+            Cdn.modland(id),
+            "https://ftp.amigascne.org/mirrors/ftp.modland.com$id".toUri()
         )
     }
 
     private fun loadPages(
-        query: Uri, onPage: (title: String, results: Int, doc: Document) -> Boolean
+        query: Uri,
+        onPage: (title: String, results: Int, doc: Document) -> Boolean
     ) {
         for (pg in 1..Int.MAX_VALUE) {
             val doc = HtmlUtils.parseDoc(readPage(query, pg))
@@ -143,7 +149,7 @@ private fun getMainUriBuilder() =
         .appendQueryParameter("title", "Special:Modland")
 
 private fun getGroupsUri(type: String, filter: String) =
-    getMainUriBuilder().appendQueryParameter("md", "b_${type}").appendQueryParameter("st", filter)
+    getMainUriBuilder().appendQueryParameter("md", "b_$type").appendQueryParameter("st", filter)
         .build()
 
 private fun getTracksUri(type: String, id: Int) =

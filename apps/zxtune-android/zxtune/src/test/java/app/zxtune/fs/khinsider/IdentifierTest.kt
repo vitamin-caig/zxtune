@@ -26,13 +26,15 @@ class IdentifierTest {
         val uri = "khinsider:/${group.name}".toUri()
         if (group.isImage) {
             assertEquals(null, Identifier.find(uri))
-        } else requireNotNull(Identifier.find(uri)).run {
-            assertEquals(group, category)
-            assertEquals(null, scope)
-            assertEquals(null, album)
-            assertEquals(null, track)
-            assertEquals(null, location)
-            assertEquals(uri, toUri())
+        } else {
+            requireNotNull(Identifier.find(uri)).run {
+                assertEquals(group, category)
+                assertEquals(null, scope)
+                assertEquals(null, album)
+                assertEquals(null, track)
+                assertEquals(null, location)
+                assertEquals(uri, toUri())
+            }
         }
     }
 
@@ -65,7 +67,8 @@ class IdentifierTest {
     @Test
     fun `with track`() {
         val uri =
-            "khinsider:/AlbumsByLetter/S/SomeAlbum/TrackName?scope=albums%2Fby-letter%2Fs&album=some-album&track=TrackId.mp3".toUri()
+            ("khinsider:/AlbumsByLetter/S/SomeAlbum/TrackName?scope=albums%2Fby-letter%2Fs" +
+                "&album=some-album&track=TrackId.mp3").toUri()
         requireNotNull(Identifier.find(uri)).run {
             assertEquals(Identifier.Category.AlbumsByLetter, category)
             assertEquals(makeScope("albums/by-letter/s", "S"), scope)
@@ -151,7 +154,11 @@ class IdentifierTest {
             assertEquals(null, location)
             assertEquals("khinsider:/Top/Scope?scope=scopeid".toUri(), toUri())
         }
-        requireNotNull(Identifier.find("khinsider:/Top/Scope/Album/NoTrack?scope=scopeid&album=albumid".toUri())).run {
+        requireNotNull(
+            Identifier.find(
+                "khinsider:/Top/Scope/Album/NoTrack?scope=scopeid&album=albumid".toUri()
+            )
+        ).run {
             assertEquals(Identifier.Category.Top, category)
             assertEquals(makeScope("scopeid", "Scope"), scope)
             assertEquals(matchesAlbum("albumid", "Album"), album)

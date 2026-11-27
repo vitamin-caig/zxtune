@@ -18,6 +18,7 @@ import app.zxtune.fs.VfsObject
 import app.zxtune.net.NetworkManager
 import app.zxtune.ui.MainDispatcherRule
 import app.zxtune.utils.ProgressCallback
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -50,12 +51,12 @@ import org.robolectric.android.controller.ContentProviderController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
-import java.io.IOException
 
 // tests both Provider and VfsClient
 @RunWith(RobolectricTestRunner::class)
 @Config(
-    shadows = [ShadowNetworkManager::class], sdk = [Features.StorageAccessFramework.REQUIRED_SDK]
+    shadows = [ShadowNetworkManager::class],
+    sdk = [Features.StorageAccessFramework.REQUIRED_SDK]
 )
 class ClientProviderTest {
 
@@ -94,9 +95,8 @@ class ClientProviderTest {
     private val deepUri = deepDir.uri
 
     private val failedDir = object : TestDir(1000) {
-        override fun enumerate(visitor: VfsDir.Visitor) {
+        override fun enumerate(visitor: VfsDir.Visitor): Unit =
             throw IOException("Failed to enumerate")
-        }
     }
     private val failedUri = failedDir.uri
 
@@ -155,7 +155,12 @@ class ClientProviderTest {
         Schema.Listing.Dir(arg.uri, arg.name, arg.description, null, false)
 
     private fun convert(arg: VfsFile) = Schema.Listing.File(
-        arg.uri, arg.name, arg.description, null, arg.size, Schema.Listing.File.Type.UNKNOWN
+        arg.uri,
+        arg.name,
+        arg.description,
+        null,
+        arg.size,
+        Schema.Listing.File.Type.UNKNOWN
     )
 
     private fun convertParent(obj: VfsObject) = Schema.Parents.Object(obj.uri, obj.name, null)

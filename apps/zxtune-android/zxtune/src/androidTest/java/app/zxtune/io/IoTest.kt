@@ -1,17 +1,17 @@
 package app.zxtune.io
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
-import org.junit.Test
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.MappedByteBuffer
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
 
 class IoTest {
     @Test
@@ -19,7 +19,7 @@ class IoTest {
         assertFalse(file.exists())
         expectThrowsIOException { Io.readFrom(file) }
         expectThrowsIOException {
-            //really FileInputStream ctor throws
+            // really FileInputStream ctor throws
             Io.readFrom(FileInputStream(file))
         }
     }
@@ -41,7 +41,7 @@ class IoTest {
         Io.readFrom(file).let { buf ->
             assertTrue(buf.isDirect)
             // Seems like for some versions DirectBuffer is mapped really
-            //assertFalse(buf is MappedByteBuffer)
+            // assertFalse(buf is MappedByteBuffer)
             checkBuffer(buf, 1, size)
         }
         Io.readFrom(FileInputStream(file)).let { buf ->
