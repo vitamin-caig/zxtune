@@ -8,7 +8,6 @@
  *
  **/
 
-#include "core/plugins/archive_plugins_registrator.h"
 #include "core/plugins/player_plugins_registrator.h"
 #include "core/plugins/players/multitrack_plugin.h"
 #include "core/plugins/players/plugin.h"
@@ -1669,7 +1668,7 @@ namespace ZXTune::VGMStream
 
 namespace ZXTune
 {
-  void RegisterVGMStreamPlugins(PlayerPluginsRegistrator& players, ArchivePluginsRegistrator& archives)
+  void RegisterVGMStreamPlugins(PlayerPluginsRegistrator& players)
   {
     const uint_t CAPS = Capabilities::Module::Type::STREAM | Capabilities::Module::Device::DAC;
     std::set<StringView> formats;
@@ -1678,16 +1677,10 @@ namespace ZXTune
       Require(formats.insert(desc.Format).second);
       if (desc.Type == VGMStream::PluginType::MULTITRACK)
       {
-        auto decoder = Formats::Multitrack::CreateVGMStreamDecoder(desc.Format, desc.Description, desc.Suffix);
-        auto factory = Module::VGMStream::CreateMultitrackFactory(desc.Id, desc.Description, desc.Suffix);
-        {
-          auto plugin = CreatePlayerPlugin(desc.Id, CAPS, decoder, factory);
-          players.RegisterPlugin(std::move(plugin));
-        }
-        {
-          auto plugin = CreateArchivePlugin(desc.Id, std::move(decoder), std::move(factory));
-          archives.RegisterPlugin(std::move(plugin));
-        }
+        auto plugin = CreateMultitrackPlugin(
+            desc.Id, CAPS, Formats::Multitrack::CreateVGMStreamDecoder(desc.Format, desc.Description, desc.Suffix),
+            Module::VGMStream::CreateMultitrackFactory(desc.Id, desc.Description, desc.Suffix));
+        players.RegisterPlugin(std::move(plugin));
       }
       else
       {

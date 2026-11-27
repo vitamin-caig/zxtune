@@ -56,14 +56,17 @@ namespace ZXTune
     return elements.empty() ? std::nullopt : Filename::FindIndex(elements.back());
   }
 
-  template<class BasePluginType>
-  class MultitrackBasePlugin : public BasePluginType
+  class MultitrackCombinedPlugin
+    : public PlayerPlugin
+    , public ArchivePlugin
   {
   public:
-    MultitrackBasePlugin(PluginId id, uint_t caps, Formats::Multitrack::Decoder::Ptr decoder,
-                         Module::MultitrackFactory::Ptr factory)
+    using Ptr = std::shared_ptr<const MultitrackCombinedPlugin>;
+
+    MultitrackCombinedPlugin(PluginId id, uint_t caps, Formats::Multitrack::Decoder::Ptr decoder,
+                             Module::MultitrackFactory::Ptr factory)
       : Identifier(id)
-      , Caps(caps)
+      , Caps(caps | Capabilities::Category::MODULE)
       , Decoder(std::move(decoder))
       , Factory(std::move(factory))
     {}
@@ -88,7 +91,58 @@ namespace ZXTune
       return Decoder->GetFormat();
     }
 
-  protected:
+    // PlayerPlugin
+    Analysis::Result::Ptr Detect(const Parameters::Accessor& params, DataLocation::Ptr inputData,
+                                 Module::DetectCallback& callback) const override
+    {
+      return DetectModules(params, std::move(inputData), callback);
+    }
+
+    Module::Holder::Ptr TryOpen(const Parameters::Accessor& params, const Binary::Container& data,
+                                Parameters::Container::Ptr properties) const override
+    {
+      if (auto container = Decoder->Decode(data))
+      {
+        if (container->TracksCount() != 1)
+        {
+          return {};
+        }
+        if (auto result = Factory->CreateModule(params, *container, properties))
+        {
+          Module::PropertiesHelper props(*properties);
+          props.SetSource(*container);
+          props.SetType(Identifier);
+          return result;
+        }
+      }
+      return {};
+    }
+
+    // ArchivePlugin
+    Analysis::Result::Ptr Detect(const Parameters::Accessor& params, DataLocation::Ptr inputData,
+                                 ArchiveCallback& callback) const override
+    {
+      return DetectModules(params, std::move(inputData), callback);
+    }
+
+    DataLocation::Ptr TryOpen(const Parameters::Accessor& /*params*/, DataLocation::Ptr inputData,
+                              const Analysis::Path& pathToOpen) const override
+    {
+      if (const auto index = Filename::FindIndex(pathToOpen.AsString()))
+      {
+        if (auto container = Decoder->Decode(*inputData->GetData()))
+        {
+          const auto tracksCount = container->TracksCount();
+          if (tracksCount > 1 && *index < tracksCount)
+          {
+            return CreateSubtrackLocation(std::move(inputData), std::move(container), *index);
+          }
+        }
+      }
+      return {};
+    }
+
+  private:
     Analysis::Result::Ptr DetectModules(const Parameters::Accessor& params, DataLocation::Ptr inputData,
                                         Module::DetectCallback& callback) const
     {
@@ -109,7 +163,6 @@ namespace ZXTune
       return CreateNestedLocation(std::move(inputData), std::move(content), Identifier, Filename::FromIndex(idx));
     }
 
-  private:
     bool DetectModules(const Parameters::Accessor& params, const DataLocation::Ptr& inputData,
                        const Formats::Multitrack::Container& container, Module::DetectCallback& callback) const
     {
@@ -146,7 +199,7 @@ namespace ZXTune
       {
         props.SetSource(container);
         props.SetType(Identifier);
-        callback.ProcessModule(inputData, *this, std::move(holder));
+        callback.ProcessModule(inputData, static_cast<const PlayerPlugin&>(*this), std::move(holder));
         return true;
       }
       return false;
@@ -215,96 +268,15 @@ namespace ZXTune
       const uint_t Index;
     };
 
-  protected:
     const PluginId Identifier;
     const uint_t Caps;
     const Formats::Multitrack::Decoder::Ptr Decoder;
     const Module::MultitrackFactory::Ptr Factory;
   };
 
-  class MultitrackPlayerPlugin : public MultitrackBasePlugin<PlayerPlugin>
+  PlayerPlugin::Ptr CreateMultitrackPlugin(PluginId id, uint_t caps, Formats::Multitrack::Decoder::Ptr decoder,
+                                           Module::MultitrackFactory::Ptr factory)
   {
-  public:
-    MultitrackPlayerPlugin(PluginId id, uint_t caps, Formats::Multitrack::Decoder::Ptr decoder,
-                           Module::MultitrackFactory::Ptr factory)
-      : MultitrackBasePlugin(id, caps, std::move(decoder), std::move(factory))
-    {}
-
-    Analysis::Result::Ptr Detect(const Parameters::Accessor& params, DataLocation::Ptr inputData,
-                                 Module::DetectCallback& callback) const override
-    {
-      return DetectModules(params, inputData, callback);
-    }
-
-    Module::Holder::Ptr TryOpen(const Parameters::Accessor& params, const Binary::Container& data,
-                                Parameters::Container::Ptr properties) const override
-    {
-      if (auto container = Decoder->Decode(data))
-      {
-        if (container->TracksCount() != 1)
-        {
-          return {};
-        }
-        if (auto result = Factory->CreateModule(params, *container, properties))
-        {
-          Module::PropertiesHelper props(*properties);
-          props.SetSource(*container);
-          props.SetType(Identifier);
-          return result;
-        }
-      }
-      return {};
-    }
-  };
-
-  PlayerPlugin::Ptr CreatePlayerPlugin(PluginId id, uint_t caps, Formats::Multitrack::Decoder::Ptr decoder,
-                                       Module::MultitrackFactory::Ptr factory)
-  {
-    const auto outCaps = caps | Capabilities::Category::MODULE;
-    return MakePtr<MultitrackPlayerPlugin>(id, outCaps, std::move(decoder), std::move(factory));
-  }
-
-  class MultitrackArchivePlugin : public MultitrackBasePlugin<ArchivePlugin>
-  {
-  public:
-    MultitrackArchivePlugin(PluginId id, Formats::Multitrack::Decoder::Ptr decoder,
-                            Module::MultitrackFactory::Ptr factory)
-      : MultitrackBasePlugin(id, Capabilities::Container::Type::MULTITRACK | Capabilities::Category::CONTAINER,
-                             std::move(decoder), std::move(factory))
-      , Descr("Multitrack "s + Decoder->GetDescription())
-    {}
-
-    StringView Description() const override
-    {
-      return Descr;
-    }
-
-    Analysis::Result::Ptr Detect(const Parameters::Accessor& params, DataLocation::Ptr inputData,
-                                 ArchiveCallback& callback) const override
-    {
-      return DetectModules(params, std::move(inputData), callback);
-    }
-
-    DataLocation::Ptr TryOpen(const Parameters::Accessor& /*params*/, DataLocation::Ptr inputData,
-                              const Analysis::Path& pathToOpen) const override
-    {
-      if (const auto index = Filename::FindIndex(pathToOpen.AsString()))
-      {
-        if (auto container = Decoder->Decode(*inputData->GetData()))
-        {
-          return CreateSubtrackLocation(std::move(inputData), std::move(container), *index);
-        }
-      }
-      return {};
-    }
-
-  private:
-    const String Descr;
-  };
-
-  ArchivePlugin::Ptr CreateArchivePlugin(PluginId id, Formats::Multitrack::Decoder::Ptr decoder,
-                                         Module::MultitrackFactory::Ptr factory)
-  {
-    return MakePtr<MultitrackArchivePlugin>(id, std::move(decoder), std::move(factory));
+    return MakePtr<MultitrackCombinedPlugin>(id, caps, std::move(decoder), std::move(factory));
   }
 }  // namespace ZXTune

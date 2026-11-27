@@ -17,21 +17,21 @@ namespace ZXTune
   void RegisterTFMPlugins(PlayerPluginsRegistrator& players);
   void RegisterCOPSupport(PlayerPluginsRegistrator& players);
   void RegisterXMPPlugins(PlayerPluginsRegistrator& players);
-  void RegisterSIDPlugins(PlayerPluginsRegistrator& players, ArchivePluginsRegistrator& archives);
+  void RegisterSIDPlugins(PlayerPluginsRegistrator& players);
   void RegisterSPCSupport(PlayerPluginsRegistrator& players);
   void RegisterMTCSupport(PlayerPluginsRegistrator& players);
-  void RegisterGMEPlugins(PlayerPluginsRegistrator& players, ArchivePluginsRegistrator& archives);
+  void RegisterGMEPlugins(PlayerPluginsRegistrator& players);
   void RegisterXSFPlugins(PlayerPluginsRegistrator& players);
-  void RegisterASAPPlugins(PlayerPluginsRegistrator& players, ArchivePluginsRegistrator& archives);
+  void RegisterASAPPlugins(PlayerPluginsRegistrator& players);
   void RegisterMP3Plugin(PlayerPluginsRegistrator& players);
   void RegisterOGGPlugin(PlayerPluginsRegistrator& players);
   void RegisterWAVPlugin(PlayerPluginsRegistrator& players);
   void RegisterFLACPlugin(PlayerPluginsRegistrator& players);
   void RegisterVGMPlugins(PlayerPluginsRegistrator& players);
   void RegisterMPTPlugins(PlayerPluginsRegistrator& players);
-  void RegisterVGMStreamPlugins(PlayerPluginsRegistrator& players, ArchivePluginsRegistrator& archives);
+  void RegisterVGMStreamPlugins(PlayerPluginsRegistrator& players);
 
-  void RegisterPlayerPlugins(PlayerPluginsRegistrator& players, ArchivePluginsRegistrator& archives)
+  void RegisterPlayerPlugins(PlayerPluginsRegistrator& players)
   {
     RegisterAYMPlugins(players);
     RegisterDACPlugins(players);
@@ -46,10 +46,10 @@ namespace ZXTune
     RegisterFLACPlugin(players);
     RegisterVGMPlugins(players);
     RegisterMPTPlugins(players);
-    RegisterSIDPlugins(players, archives);
-    RegisterGMEPlugins(players, archives);
-    RegisterASAPPlugins(players, archives);
-    RegisterVGMStreamPlugins(players, archives);
+    RegisterSIDPlugins(players);
+    RegisterGMEPlugins(players);
+    RegisterASAPPlugins(players);
+    RegisterVGMStreamPlugins(players);
     RegisterWAVPlugin(players);  // wav after VGMStream
   }
 }  // namespace ZXTune

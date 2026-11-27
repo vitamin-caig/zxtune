@@ -8,7 +8,6 @@
  *
  **/
 
-#include "core/plugins/archive_plugins_registrator.h"
 #include "core/plugins/player_plugins_registrator.h"
 #include "core/plugins/players/multitrack_plugin.h"
 #include "core/plugins/players/plugin.h"
@@ -68,20 +67,13 @@ namespace ZXTune::ASAP
 
 namespace ZXTune
 {
-  void RegisterASAPPlugins(PlayerPluginsRegistrator& players, ArchivePluginsRegistrator& archives)
+  void RegisterASAPPlugins(PlayerPluginsRegistrator& players)
   {
     for (const auto& desc : ASAP::MULTITRACK_PLUGINS)
     {
-      auto decoder = desc.CreateMultitrackDecoder();
-      auto factory = Module::ASAP::CreateMultitrackFactory(desc.Id);
-      {
-        auto plugin = CreatePlayerPlugin(desc.Id, desc.ChiptuneCaps, decoder, factory);
-        players.RegisterPlugin(std::move(plugin));
-      }
-      {
-        auto plugin = CreateArchivePlugin(desc.Id, std::move(decoder), std::move(factory));
-        archives.RegisterPlugin(std::move(plugin));
-      }
+      auto plugin = CreateMultitrackPlugin(desc.Id, desc.ChiptuneCaps, desc.CreateMultitrackDecoder(),
+                                           Module::ASAP::CreateMultitrackFactory(desc.Id));
+      players.RegisterPlugin(std::move(plugin));
     }
     for (const auto& desc : ASAP::SINGLETRACK_PLUGINS)
     {

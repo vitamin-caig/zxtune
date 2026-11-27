@@ -181,6 +181,7 @@ namespace ZXTune
   public:
     explicit ServiceImpl(Parameters::Accessor::Ptr params)
       : Params(std::move(params))
+      , CombinedArchives(EnumerateCombinedArchives())
     {}
 
     Binary::Container::Ptr OpenData(Binary::Container::Ptr data, StringView subpath) const override
@@ -220,6 +221,19 @@ namespace ZXTune
     }
 
   private:
+    static std::vector<ArchivePlugin::Ptr> EnumerateCombinedArchives()
+    {
+      std::vector<ArchivePlugin::Ptr> result;
+      for (const auto& plugin : PlayerPlugin::Enumerate())
+      {
+        if (const auto* const archive = dynamic_cast<const ArchivePlugin*>(plugin.get()))
+        {
+          result.emplace_back(plugin, archive);
+        }
+      }
+      return result;
+    }
+
     DataLocation::Ptr OpenLocation(Binary::Container::Ptr data, StringView subpath) const override
     {
       auto resolvedLocation = CreateLocation(std::move(data));
@@ -245,6 +259,13 @@ namespace ZXTune
     DataLocation::Ptr TryToOpenLocation(const DataLocation::Ptr& location, const Analysis::Path& subPath) const
     {
       for (const auto& plugin : ArchivePlugin::Enumerate())
+      {
+        if (auto result = plugin->TryOpen(*Params, location, subPath))
+        {
+          return result;
+        }
+      }
+      for (const auto& plugin : CombinedArchives)
       {
         if (auto result = plugin->TryOpen(*Params, location, subPath))
         {
@@ -340,6 +361,7 @@ namespace ZXTune
 
   private:
     const Parameters::Accessor::Ptr Params;
+    const std::vector<ArchivePlugin::Ptr> CombinedArchives;
   };
 
   Service::Ptr Service::Create(Parameters::Accessor::Ptr parameters)

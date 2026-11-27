@@ -13,7 +13,6 @@
 namespace ZXTune
 {
   class PlayerPluginsRegistrator;
-  class ArchivePluginsRegistrator;
 
-  void RegisterPlayerPlugins(PlayerPluginsRegistrator& players, ArchivePluginsRegistrator& archives);
+  void RegisterPlayerPlugins(PlayerPluginsRegistrator& players);
 }  // namespace ZXTune

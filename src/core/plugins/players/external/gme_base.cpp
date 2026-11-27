@@ -8,7 +8,6 @@
  *
  **/
 
-#include "core/plugins/archive_plugins_registrator.h"
 #include "core/plugins/player_plugins_registrator.h"
 #include "core/plugins/players/multitrack_plugin.h"
 #include "core/plugins/players/plugin.h"
@@ -109,21 +108,13 @@ namespace ZXTune::GME
 
 namespace ZXTune
 {
-  void RegisterGMEPlugins(PlayerPluginsRegistrator& players, ArchivePluginsRegistrator& archives)
+  void RegisterGMEPlugins(PlayerPluginsRegistrator& players)
   {
     for (const auto& desc : GME::MULTITRACK_PLUGINS)
     {
-      auto decoder = desc.CreateMultitrackDecoder();
-      auto factory = desc.CreateMultitrackFactory();
-      {
-        auto plugin = CreatePlayerPlugin(desc.Id, desc.ChiptuneCaps, decoder, factory);
-        players.RegisterPlugin(std::move(plugin));
-      }
-      {
-        auto factory = desc.CreateMultitrackFactory();
-        auto plugin = CreateArchivePlugin(desc.Id, std::move(decoder), std::move(factory));
-        archives.RegisterPlugin(std::move(plugin));
-      }
+      auto plugin = CreateMultitrackPlugin(desc.Id, desc.ChiptuneCaps, desc.CreateMultitrackDecoder(),
+                                           desc.CreateMultitrackFactory());
+      players.RegisterPlugin(std::move(plugin));
     }
     for (const auto& desc : GME::SINGLETRACK_PLUGINS)
     {
