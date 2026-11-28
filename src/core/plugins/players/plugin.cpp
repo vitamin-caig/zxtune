@@ -65,7 +65,7 @@ namespace ZXTune
         if (auto holder = Factory->CreateModule(params, *data, properties))
         {
           props.SetType(Identifier);
-          callback.ProcessModule(*inputData, *this, std::move(holder));
+          callback.ProcessModule(*inputData, std::move(holder));
           const auto usedSize = Parameters::GetInteger<std::size_t>(*properties, Module::ATTR_SIZE);
           return Analysis::CreateMatchedResult(usedSize);
         }
@@ -145,7 +145,7 @@ namespace ZXTune
         {
           props.SetSource(*container);
           props.SetType(Identifier);
-          callback.ProcessModule(*inputData, *this, std::move(holder));
+          callback.ProcessModule(*inputData, std::move(holder));
           return Analysis::CreateMatchedResult(container->Size());
         }
       }

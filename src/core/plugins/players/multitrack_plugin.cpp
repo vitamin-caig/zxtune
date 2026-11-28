@@ -199,7 +199,7 @@ namespace ZXTune
       {
         props.SetSource(container);
         props.SetType(Identifier);
-        callback.ProcessModule(inputData, static_cast<const PlayerPlugin&>(*this), std::move(holder));
+        callback.ProcessModule(inputData, std::move(holder));
         return true;
       }
       return false;

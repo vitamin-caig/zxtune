@@ -13,7 +13,6 @@
 #include "binary/view.h"
 #include "core/data_location.h"
 #include "core/module_detect.h"
-#include "core/plugin.h"
 #include "core/service.h"
 #include "module/attributes.h"
 #include "module/holder.h"
@@ -101,7 +100,7 @@ namespace CoreMultitrackTest
       return Parameters::Container::Create();
     }
 
-    void ProcessModule(const DataLocation& location, const Plugin& /*decoder*/, Module::Holder::Ptr holder) override
+    void ProcessModule(const DataLocation& location, Module::Holder::Ptr holder) override
     {
       Modules.push_back({location.GetPath()->AsString(),
                          Parameters::GetString(*holder->GetModuleProperties(), Module::ATTR_TITLE),

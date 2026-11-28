@@ -24,7 +24,6 @@ namespace Log
 namespace ZXTune
 {
   class DataLocation;
-  class Plugin;
 }  // namespace ZXTune
 
 //! @brief Global library namespace
@@ -37,8 +36,7 @@ namespace Module
 
     virtual Parameters::Container::Ptr CreateInitialProperties(StringView subpath) const = 0;
     //! @brief Process module
-    virtual void ProcessModule(const ZXTune::DataLocation& location, const ZXTune::Plugin& decoder,
-                               Module::Holder::Ptr holder) = 0;
+    virtual void ProcessModule(const ZXTune::DataLocation& location, Module::Holder::Ptr holder) = 0;
     virtual void ProcessUnknownData(const ZXTune::DataLocation& /*location*/){};
     //! @brief Logging callback
     virtual Log::ProgressCallback* GetProgress() const = 0;

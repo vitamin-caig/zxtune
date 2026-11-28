@@ -234,8 +234,7 @@ namespace
       return Parameters::Container::Create();
     }
 
-    void ProcessModule(const ZXTune::DataLocation& location, const ZXTune::Plugin& /*decoder*/,
-                       Module::Holder::Ptr holder) override
+    void ProcessModule(const ZXTune::DataLocation& location, Module::Holder::Ptr holder) override
     {
       auto* const object = CreateJniObject(Env, std::move(holder));
       CallbacksJni::CallOnModule(Env, Delegate, location.GetPath()->AsString(), object);

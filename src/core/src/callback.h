@@ -29,10 +29,9 @@ namespace Module
       return Delegate.CreateInitialProperties(subpath);
     }
 
-    void ProcessModule(const ZXTune::DataLocation& location, const ZXTune::Plugin& decoder,
-                       Module::Holder::Ptr holder) override
+    void ProcessModule(const ZXTune::DataLocation& location, Module::Holder::Ptr holder) override
     {
-      return Delegate.ProcessModule(location, decoder, std::move(holder));
+      return Delegate.ProcessModule(location, std::move(holder));
     }
 
     void ProcessUnknownData(const ZXTune::DataLocation& location) override

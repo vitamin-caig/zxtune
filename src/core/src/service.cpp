@@ -47,14 +47,13 @@ namespace ZXTune
       , Source(std::make_unique<FullpathFilesSource>(src, std::move(data)))
     {}
 
-    void ProcessModule(const DataLocation& location, const Plugin& decoder, Module::Holder::Ptr holder) override
+    void ProcessModule(const DataLocation& location, Module::Holder::Ptr holder) override
     {
       if (const auto* const files = dynamic_cast<const Module::AdditionalFiles*>(holder.get()))
       {
         const auto path = location.GetPath();
         if (const auto dir = path->GetParent())
         {
-          Dbg("Archived multifile {} at '{}'", decoder.Id(), path->AsString());
           try
           {
             const ArchivedFilesSource source(dir, Source);
@@ -68,7 +67,7 @@ namespace ZXTune
           }
         }
       }
-      Delegate.ProcessModule(location, decoder, std::move(holder));
+      Delegate.ProcessModule(location, std::move(holder));
     }
 
   private:
@@ -154,7 +153,7 @@ namespace ZXTune
       return Properties;
     }
 
-    void ProcessModule(const DataLocation& /*location*/, const Plugin& /*decoder*/, Module::Holder::Ptr holder) override
+    void ProcessModule(const DataLocation& /*location*/, Module::Holder::Ptr holder) override
     {
       Result = std::move(holder);
     }
@@ -309,9 +308,9 @@ namespace ZXTune
         return Delegate.CreateInitialProperties(subpath);
       }
 
-      void ProcessModule(const DataLocation& location, const Plugin& decoder, Module::Holder::Ptr holder) override
+      void ProcessModule(const DataLocation& location, Module::Holder::Ptr holder) override
       {
-        Delegate.ProcessModule(location, decoder, std::move(holder));
+        Delegate.ProcessModule(location, std::move(holder));
       }
 
       void ProcessUnknownData(const ZXTune::DataLocation& location) override

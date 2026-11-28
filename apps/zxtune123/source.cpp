@@ -20,7 +20,6 @@
 #include "core/additional_files_resolve.h"
 #include "core/data_location.h"
 #include "core/parameters.h"
-#include "core/plugin.h"
 #include "core/plugin_attrs.h"
 #include "core/service.h"
 #include "io/api.h"
@@ -151,8 +150,7 @@ namespace
                                                Parameters::Container::Create());
     }
 
-    void ProcessModule(const ZXTune::DataLocation& location, const ZXTune::Plugin& /*decoder*/,
-                       Module::Holder::Ptr holder) override
+    void ProcessModule(const ZXTune::DataLocation& location, Module::Holder::Ptr holder) override
     {
       if (location.GetPath()->Empty())
       {
