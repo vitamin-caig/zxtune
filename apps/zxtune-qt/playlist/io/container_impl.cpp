@@ -91,11 +91,6 @@ namespace
       return Params;
     }
 
-    Playlist::Item::Capabilities GetCapabilities() const override
-    {
-      return Playlist::Item::Capabilities(0);
-    }
-
     // playlist-related
     Playlist::Item::ModuleState GetState() const override
     {
@@ -236,11 +231,6 @@ namespace
     {
       const std::scoped_lock lock(Guard);
       return Provider.get() ? Provider->GetParameters() : Delegate->GetAdjustedParameters();
-    }
-
-    Playlist::Item::Capabilities GetCapabilities() const override
-    {
-      return AcquireDelegate().GetCapabilities();
     }
 
     // playlist-related

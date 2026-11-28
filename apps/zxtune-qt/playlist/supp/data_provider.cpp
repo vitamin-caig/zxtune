@@ -21,7 +21,6 @@
 #include "core/data_location.h"
 #include "core/parameters.h"
 #include "core/plugin.h"
-#include "core/plugin_attrs.h"
 #include "core/service.h"
 #include "debug/log.h"
 #include "io/api.h"
@@ -434,9 +433,8 @@ namespace
     using Ptr = Playlist::Item::Data::Ptr;
 
     DataImpl(DynamicAttributesProvider::Ptr attributes, ModuleSource source, Parameters::Accessor::Ptr moduleProps,
-             Parameters::Container::Ptr adjustedParams, Time::Milliseconds duration, uint_t caps)
-      : Caps(caps)
-      , Attributes(std::move(attributes))
+             Parameters::Container::Ptr adjustedParams, Time::Milliseconds duration)
+      : Attributes(std::move(attributes))
       , Source(std::move(source))
       , AdjustedParams(std::move(adjustedParams))
       , Properties(Parameters::CreateMergedAccessor(AdjustedParams, std::move(moduleProps)))
@@ -482,11 +480,6 @@ namespace
       const Parameters::Modifier& cb = *this;
       return Parameters::CreatePostChangePropertyTrackedContainer(AdjustedParams,
                                                                   const_cast<Parameters::Modifier&>(cb));
-    }
-
-    Playlist::Item::Capabilities GetCapabilities() const override
-    {
-      return Caps;
     }
 
     // playlist-related properties
@@ -592,7 +585,6 @@ namespace
     }
 
   private:
-    const Playlist::Item::Capabilities Caps;
     const DynamicAttributesProvider::Ptr Attributes;
     const ModuleSource Source;
     const Parameters::Container::Ptr AdjustedParams;
@@ -622,7 +614,7 @@ namespace
       return Parameters::CreateMergedContainer(std::move(pathProps), Parameters::Container::Create());
     }
 
-    void ProcessModule(const ZXTune::DataLocation& location, const ZXTune::Plugin& decoder,
+    void ProcessModule(const ZXTune::DataLocation& location, const ZXTune::Plugin& /*decoder*/,
                        Module::Holder::Ptr holder) override
     {
       const String subPath = location.GetPath()->AsString();
@@ -636,8 +628,7 @@ namespace
       const auto info = holder->GetModuleInformation();
       ModuleSource itemSource(Service, Source, DataId->WithSubpath(subPath));
       auto playitem = MakePtr<DataImpl>(Attributes, std::move(itemSource), holder->GetModuleProperties(),
-                                        Delegate.CreateInitialAdjustedParameters(), info.Duration,
-                                        decoder.Capabilities());
+                                        Delegate.CreateInitialAdjustedParameters(), info.Duration);
       Delegate.ProcessItem(std::move(playitem));
     }
 

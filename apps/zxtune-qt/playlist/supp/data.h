@@ -10,8 +10,6 @@
 
 #pragma once
 
-#include "apps/zxtune-qt/playlist/supp/capabilities.h"
-
 #include "binary/data.h"
 #include "module/holder.h"
 #include "parameters/container.h"
@@ -67,7 +65,6 @@ namespace Playlist::Item
     //  lightweight objects
     virtual Parameters::Accessor::Ptr GetModuleProperties() const = 0;
     virtual Parameters::Container::Ptr GetAdjustedParameters() const = 0;
-    virtual Capabilities GetCapabilities() const = 0;
     // playlist-related
     virtual ModuleState GetState() const = 0;
     virtual String GetFullPath() const = 0;
