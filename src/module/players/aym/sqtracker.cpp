@@ -10,6 +10,7 @@
 
 #include "formats/chiptune/aym/sqtracker.h"
 
+#include "module/players/aym/all.h"
 #include "module/players/aym/aym_base.h"
 #include "module/players/aym/aym_base_track.h"
 #include "module/players/aym/aym_chiptune.h"
@@ -702,13 +703,12 @@ namespace Module::SQTracker
 
 namespace Module::AYM
 {
-  Chiptune::Ptr CreateSQTrackerChiptune(const Binary::Container& rawData, PropertiesHelper& props)
+  ChiptuneResult CreateSQTrackerChiptune(const Binary::Container& rawData, PropertiesHelper& props)
   {
     SQTracker::DataBuilder dataBuilder(props);
-    if (const auto container = Formats::Chiptune::SQTracker::ParseCompiled(rawData, dataBuilder))
+    if (auto container = Formats::Chiptune::SQTracker::ParseCompiled(rawData, dataBuilder))
     {
-      props.SetSource(*container);
-      return CreateTrackingChiptune<SQTracker::DataRenderer>(dataBuilder.CaptureResult());
+      return {CreateTrackingChiptune<SQTracker::DataRenderer>(dataBuilder.CaptureResult()), std::move(container)};
     }
     return {};
   }

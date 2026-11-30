@@ -11,13 +11,11 @@
 #pragma once
 
 #include "binary/container.h"
+#include "formats/chiptune/container.h"
 #include "module/holder.h"
 #include "parameters/container.h"
 
-namespace Formats::Chiptune
-{
-  class Container;
-}
+#include <utility>
 
 namespace Formats::Multitrack
 {
@@ -26,18 +24,23 @@ namespace Formats::Multitrack
 
 namespace Module
 {
-  template<class ContainerType>
+  template<class T>
+  using WithSource = std::pair<T, Formats::Chiptune::Container::Ptr>;
+
+  using FactoryResult = WithSource<Holder::Ptr>;
+
+  template<class ContainerType, class ResultType = Holder::Ptr>
   class BaseFactory
   {
   public:
     using Ptr = std::unique_ptr<const BaseFactory>;
     virtual ~BaseFactory() = default;
 
-    virtual Holder::Ptr CreateModule(const Parameters::Accessor& params, const ContainerType& data,
-                                     Parameters::Container::Ptr properties) const = 0;
+    virtual ResultType CreateModule(const Parameters::Accessor& params, const ContainerType& data,
+                                    Parameters::Container::Ptr properties) const = 0;
   };
 
-  using Factory = BaseFactory<Binary::Container>;
+  using Factory = BaseFactory<Binary::Container, FactoryResult>;
   using ExternalParsingFactory = BaseFactory<Formats::Chiptune::Container>;
 
   class MultitrackFactory : public BaseFactory<Formats::Multitrack::Container>

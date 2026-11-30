@@ -11,6 +11,7 @@
 #include "formats/chiptune/digital/prodigitracker.h"
 
 #include "devices/dac/sample_factories.h"
+#include "module/players/dac/all.h"
 #include "module/players/dac/dac_properties_helper.h"
 #include "module/players/dac/dac_simple.h"
 #include "module/players/properties_meta.h"
@@ -192,14 +193,13 @@ namespace Module::ProDigiTracker
 
 namespace Module::DAC
 {
-  Chiptune::Ptr CreateProDigiTrackerChiptune(const Binary::Container& rawData, PropertiesHelper& props)
+  ChiptuneResult CreateProDigiTrackerChiptune(const Binary::Container& rawData, PropertiesHelper& props)
   {
     props.SetChannels(ProDigiTracker::CHANNELS_COUNT);
     ProDigiTracker::DataBuilder dataBuilder(props);
-    if (const auto container = Formats::Chiptune::ProDigiTracker::Parse(rawData, dataBuilder))
+    if (auto container = Formats::Chiptune::ProDigiTracker::Parse(rawData, dataBuilder))
     {
-      props.SetSource(*container);
-      return CreateTrackingChiptune<ProDigiTracker::DataRenderer>(dataBuilder.CaptureResult());
+      return {CreateTrackingChiptune<ProDigiTracker::DataRenderer>(dataBuilder.CaptureResult()), std::move(container)};
     }
     return {};
   }

@@ -188,14 +188,13 @@ namespace Module::ProTracker3
       : Parse(std::move(parse))
     {}
 
-    Holder::Ptr CreateModule(const Parameters::Accessor& /*params*/, const Binary::Container& rawData,
-                             Parameters::Container::Ptr properties) const override
+    Module::FactoryResult CreateModule(const Parameters::Accessor& /*params*/, const Binary::Container& rawData,
+                                       Parameters::Container::Ptr properties) const override
     {
       AYM::PropertiesHelper props(*properties);
       DataBuilder dataBuilder(props);
-      if (const auto container = Parse(rawData, dataBuilder))
+      if (auto container = Parse(rawData, dataBuilder))
       {
-        props.SetSource(*container);
         auto modData = dataBuilder.CaptureResult();
         if (modData->TurboPatternsOffset)
         {
@@ -203,12 +202,12 @@ namespace Module::ProTracker3
           props.SetChipsCount(Devices::TurboSound::CHIPS);
           props.SetComment(TURBOSOUND_COMMENT);
           auto chiptune = MakePtr<TS::Chiptune>(std::move(modData));
-          return TurboSound::CreateHolder(std::move(chiptune), std::move(properties));
+          return {TurboSound::CreateHolder(std::move(chiptune), std::move(properties)), std::move(container)};
         }
         else
         {
           auto chiptune = MakePtr<Chiptune>(std::move(modData));
-          return AYM::CreateHolder(std::move(chiptune), std::move(properties));
+          return {AYM::CreateHolder(std::move(chiptune), std::move(properties)), std::move(container)};
         }
       }
       return {};

@@ -10,12 +10,12 @@
 
 #include "module/players/dac/abysshighestexperience.h"
 
+#include "core/plugins/parameters.h"
 #include "formats/chiptune/digital/abysshighestexperience.h"
 #include "module/players/platforms.h"
 #include "module/players/properties_meta.h"
 
 #include "binary/container_factories.h"
-#include "core/plugins/parameters.h"
 #include "debug/log.h"
 #include "module/information.h"
 #include "parameters/tracking_helper.h"
@@ -257,20 +257,19 @@ namespace Module::AHX
       : Parse(std::move(parse))
     {}
 
-    Module::Holder::Ptr CreateModule(const Parameters::Accessor& /*params*/, const Binary::Container& rawData,
-                                     Parameters::Container::Ptr properties) const override
+    FactoryResult CreateModule(const Parameters::Accessor& /*params*/, const Binary::Container& rawData,
+                               Parameters::Container::Ptr properties) const override
     {
       try
       {
         PropertiesHelper props(*properties);
         DataBuilder dataBuilder(props);
-        if (const auto container = Parse(rawData, dataBuilder))
+        if (auto container = Parse(rawData, dataBuilder))
         {
-          props.SetSource(*container);
           props.SetPlatform(Platforms::AMIGA);
 
           auto tune = Binary::CreateContainer(Binary::View(*container));
-          return MakePtr<Holder>(std::move(tune), std::move(properties));
+          return {MakePtr<Holder>(std::move(tune), std::move(properties)), std::move(container)};
         }
       }
       catch (const std::exception& e)

@@ -11,6 +11,7 @@
 #include "formats/chiptune/digital/sqdigitaltracker.h"
 
 #include "devices/dac/sample_factories.h"
+#include "module/players/dac/all.h"
 #include "module/players/dac/dac_properties_helper.h"
 #include "module/players/dac/dac_simple.h"
 #include "module/players/properties_meta.h"
@@ -218,14 +219,14 @@ namespace Module::SQDigitalTracker
 
 namespace Module::DAC
 {
-  Chiptune::Ptr CreateSQDigitalTrackerChiptune(const Binary::Container& rawData, PropertiesHelper& props)
+  ChiptuneResult CreateSQDigitalTrackerChiptune(const Binary::Container& rawData, PropertiesHelper& props)
   {
     props.SetChannels(SQDigitalTracker::CHANNELS_COUNT);
     SQDigitalTracker::DataBuilder dataBuilder(props);
-    if (const auto container = Formats::Chiptune::SQDigitalTracker::Parse(rawData, dataBuilder))
+    if (auto container = Formats::Chiptune::SQDigitalTracker::Parse(rawData, dataBuilder))
     {
-      props.SetSource(*container);
-      return CreateTrackingChiptune<SQDigitalTracker::DataRenderer>(dataBuilder.CaptureResult());
+      return {CreateTrackingChiptune<SQDigitalTracker::DataRenderer>(dataBuilder.CaptureResult()),
+              std::move(container)};
     }
     return {};
   }

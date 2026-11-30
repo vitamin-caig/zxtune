@@ -10,6 +10,7 @@
 
 #include "formats/chiptune/aym/protracker2.h"
 
+#include "module/players/aym/all.h"
 #include "module/players/aym/aym_base.h"
 #include "module/players/aym/aym_base_track.h"
 #include "module/players/aym/aym_chiptune.h"
@@ -330,13 +331,12 @@ namespace Module::ProTracker2
 
 namespace Module::AYM
 {
-  Chiptune::Ptr CreateProTracker2Chiptune(const Binary::Container& rawData, PropertiesHelper& props)
+  ChiptuneResult CreateProTracker2Chiptune(const Binary::Container& rawData, PropertiesHelper& props)
   {
     ProTracker2::DataBuilder dataBuilder(props);
-    if (const auto container = Formats::Chiptune::ProTracker2::Parse(rawData, dataBuilder))
+    if (auto container = Formats::Chiptune::ProTracker2::Parse(rawData, dataBuilder))
     {
-      props.SetSource(*container);
-      return CreateTrackingChiptune<ProTracker2::DataRenderer>(dataBuilder.CaptureResult());
+      return {CreateTrackingChiptune<ProTracker2::DataRenderer>(dataBuilder.CaptureResult()), std::move(container)};
     }
     return {};
   }

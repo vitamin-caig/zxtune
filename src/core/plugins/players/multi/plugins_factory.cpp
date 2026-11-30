@@ -19,14 +19,14 @@ namespace ZXTune
   class PluginsDelegateFactory : public Module::Factory
   {
   public:
-    Module::Holder::Ptr CreateModule(const Parameters::Accessor& params, const Binary::Container& data,
-                                     Parameters::Container::Ptr properties) const override
+    Module::FactoryResult CreateModule(const Parameters::Accessor& params, const Binary::Container& data,
+                                       Parameters::Container::Ptr properties) const override
     {
       for (const auto& plugin : PlayerPlugin::Enumerate())
       {
-        if (auto result = plugin->TryOpen(params, data, properties))
+        if (auto holder = plugin->TryOpen(params, data, properties))
         {
-          return result;
+          return {std::move(holder), {}};
         }
       }
       return {};

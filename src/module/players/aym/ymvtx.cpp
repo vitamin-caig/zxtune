@@ -9,6 +9,7 @@
  **/
 
 #include "formats/chiptune/aym/ym.h"
+#include "module/players/aym/all.h"
 #include "module/players/aym/aym_base.h"
 #include "module/players/aym/aym_base_stream.h"
 #include "module/players/aym/aym_chiptune.h"
@@ -152,35 +153,34 @@ namespace Module::YMVTX
 
 namespace Module::AYM
 {
-  Chiptune::Ptr CreateModule(const Binary::Container& rawData, PropertiesHelper& props,
-                             Formats::Chiptune::YM::Parser parse)
+  ChiptuneResult CreateModule(const Binary::Container& rawData, PropertiesHelper& props,
+                              Formats::Chiptune::YM::Parser parse)
   {
     YMVTX::DataBuilder dataBuilder(props);
-    if (const auto container = parse(rawData, dataBuilder))
+    if (auto container = parse(rawData, dataBuilder))
     {
       if (auto data = dataBuilder.CaptureResult())
       {
         // TODO: detect platform by intfreq and clockrate
-        props.SetSource(*container);
         const auto frameDuration = dataBuilder.GetFrameDuration();
         props.SetFrameDuration(frameDuration);
-        return CreateStreamedChiptune(frameDuration, std::move(data));
+        return {CreateStreamedChiptune(frameDuration, std::move(data)), std::move(container)};
       }
     }
     return {};
   }
 
-  Chiptune::Ptr CreateYMChiptune(const Binary::Container& rawData, PropertiesHelper& props)
+  ChiptuneResult CreateYMChiptune(const Binary::Container& rawData, PropertiesHelper& props)
   {
     return CreateModule(rawData, props, Formats::Chiptune::YM::Parse);
   }
 
-  Chiptune::Ptr CreateYMPackedChiptune(const Binary::Container& rawData, PropertiesHelper& props)
+  ChiptuneResult CreateYMPackedChiptune(const Binary::Container& rawData, PropertiesHelper& props)
   {
     return CreateModule(rawData, props, Formats::Chiptune::YM::ParsePacked);
   }
 
-  Chiptune::Ptr CreateVTXChiptune(const Binary::Container& rawData, PropertiesHelper& props)
+  ChiptuneResult CreateVTXChiptune(const Binary::Container& rawData, PropertiesHelper& props)
   {
     return CreateModule(rawData, props, Formats::Chiptune::YM::ParseVTX);
   }

@@ -10,6 +10,7 @@
 
 #include "formats/chiptune/aym/globaltracker.h"
 
+#include "module/players/aym/all.h"
 #include "module/players/aym/aym_base.h"
 #include "module/players/aym/aym_base_track.h"
 #include "module/players/aym/aym_chiptune.h"
@@ -245,13 +246,12 @@ namespace Module::GlobalTracker
 
 namespace Module::AYM
 {
-  Chiptune::Ptr CreateGlobalTrackerChiptune(const Binary::Container& rawData, PropertiesHelper& props)
+  ChiptuneResult CreateGlobalTrackerChiptune(const Binary::Container& rawData, PropertiesHelper& props)
   {
     GlobalTracker::DataBuilder dataBuilder(props);
-    if (const auto container = Formats::Chiptune::GlobalTracker::Parse(rawData, dataBuilder))
+    if (auto container = Formats::Chiptune::GlobalTracker::Parse(rawData, dataBuilder))
     {
-      props.SetSource(*container);
-      return CreateTrackingChiptune<GlobalTracker::DataRenderer>(dataBuilder.CaptureResult());
+      return {CreateTrackingChiptune<GlobalTracker::DataRenderer>(dataBuilder.CaptureResult()), std::move(container)};
     }
     return {};
   }

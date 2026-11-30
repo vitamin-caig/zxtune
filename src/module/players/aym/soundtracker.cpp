@@ -10,6 +10,7 @@
 
 #include "formats/chiptune/aym/soundtracker.h"
 
+#include "module/players/aym/all.h"
 #include "module/players/aym/aym_base_track.h"
 #include "module/players/aym/aym_chiptune.h"
 #include "module/players/aym/aym_properties_helper.h"
@@ -427,29 +428,28 @@ namespace Module::SoundTracker
 
 namespace Module::AYM
 {
-  Chiptune::Ptr CreateModule(const Binary::Container& rawData, PropertiesHelper& props,
-                             Formats::Chiptune::SoundTracker::Parser parse)
+  ChiptuneResult CreateModule(const Binary::Container& rawData, PropertiesHelper& props,
+                              Formats::Chiptune::SoundTracker::Parser parse)
   {
     SoundTracker::DataBuilder dataBuilder(props);
-    if (const auto container = parse(rawData, dataBuilder))
+    if (auto container = parse(rawData, dataBuilder))
     {
-      props.SetSource(*container);
-      return CreateTrackingChiptune<SoundTracker::DataRenderer>(dataBuilder.CaptureResult());
+      return {CreateTrackingChiptune<SoundTracker::DataRenderer>(dataBuilder.CaptureResult()), std::move(container)};
     }
     return {};
   }
 
-  Chiptune::Ptr CreateSoundTrackerChiptune(const Binary::Container& rawData, PropertiesHelper& props)
+  ChiptuneResult CreateSoundTrackerChiptune(const Binary::Container& rawData, PropertiesHelper& props)
   {
     return CreateModule(rawData, props, Formats::Chiptune::SoundTracker::Ver1::Parse);
   }
 
-  Chiptune::Ptr CreateSoundTrackerCompiledChiptune(const Binary::Container& rawData, PropertiesHelper& props)
+  ChiptuneResult CreateSoundTrackerCompiledChiptune(const Binary::Container& rawData, PropertiesHelper& props)
   {
     return CreateModule(rawData, props, Formats::Chiptune::SoundTracker::Ver1::ParseCompiled);
   }
 
-  Chiptune::Ptr CreateSoundTracker3Chiptune(const Binary::Container& rawData, PropertiesHelper& props)
+  ChiptuneResult CreateSoundTracker3Chiptune(const Binary::Container& rawData, PropertiesHelper& props)
   {
     return CreateModule(rawData, props, Formats::Chiptune::SoundTracker::Ver3::Parse);
   }

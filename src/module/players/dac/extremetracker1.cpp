@@ -11,6 +11,7 @@
 #include "formats/chiptune/digital/extremetracker1.h"
 
 #include "devices/dac/sample_factories.h"
+#include "module/players/dac/all.h"
 #include "module/players/dac/dac_properties_helper.h"
 #include "module/players/dac/dac_simple.h"
 #include "module/players/properties_meta.h"
@@ -208,14 +209,13 @@ namespace Module::ExtremeTracker1
 
 namespace Module::DAC
 {
-  Chiptune::Ptr CreateExtremeTracker1Chiptune(const Binary::Container& rawData, PropertiesHelper& props)
+  ChiptuneResult CreateExtremeTracker1Chiptune(const Binary::Container& rawData, PropertiesHelper& props)
   {
     props.SetChannels(ExtremeTracker1::CHANNELS_COUNT);
     ExtremeTracker1::DataBuilder dataBuilder(props);
-    if (const auto container = Formats::Chiptune::ExtremeTracker1::Parse(rawData, dataBuilder))
+    if (auto container = Formats::Chiptune::ExtremeTracker1::Parse(rawData, dataBuilder))
     {
-      props.SetSource(*container);
-      return CreateTrackingChiptune<ExtremeTracker1::DataRenderer>(dataBuilder.CaptureResult());
+      return {CreateTrackingChiptune<ExtremeTracker1::DataRenderer>(dataBuilder.CaptureResult()), std::move(container)};
     }
     return {};
   }

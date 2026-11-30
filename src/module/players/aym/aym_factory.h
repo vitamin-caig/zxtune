@@ -19,7 +19,9 @@ namespace Module::AYM
 {
   class PropertiesHelper;
 
-  using ChiptuneCreator = Chiptune::Ptr (*)(const Binary::Container& data, PropertiesHelper& props);
+  using ChiptuneResult = WithSource<Chiptune::Ptr>;
+
+  using ChiptuneCreator = ChiptuneResult (*)(const Binary::Container& data, PropertiesHelper& props);
 
   Module::Factory::Ptr CreateModuleFactory(ChiptuneCreator create);
 }  // namespace Module::AYM

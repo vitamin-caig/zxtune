@@ -26,13 +26,13 @@ namespace Module::AYM
       : Create(create)
     {}
 
-    Module::Holder::Ptr CreateModule(const Parameters::Accessor& /*params*/, const Binary::Container& data,
-                                     Parameters::Container::Ptr properties) const override
+    Module::FactoryResult CreateModule(const Parameters::Accessor& /*params*/, const Binary::Container& data,
+                                       Parameters::Container::Ptr properties) const override
     {
       PropertiesHelper props(*properties);
-      if (auto chiptune = Create(data, props))
+      if (auto [chiptune, source] = Create(data, props); chiptune)
       {
-        return CreateHolder(std::move(chiptune), std::move(properties));
+        return {CreateHolder(std::move(chiptune), std::move(properties)), std::move(source)};
       }
       else
       {

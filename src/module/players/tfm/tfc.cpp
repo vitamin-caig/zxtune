@@ -14,6 +14,7 @@
 #include "module/players/properties_helper.h"
 #include "module/players/properties_meta.h"
 #include "module/players/streaming.h"
+#include "module/players/tfm/all.h"
 #include "module/players/tfm/tfm_base_stream.h"
 
 #include "binary/container.h"
@@ -222,20 +223,19 @@ namespace Module::TFC
 
 namespace Module::TFM
 {
-  Chiptune::Ptr CreateTFCChiptune(const Binary::Container& rawData, PropertiesHelper& props)
+  ChiptuneResult CreateTFCChiptune(const Binary::Container& rawData, PropertiesHelper& props)
   {
     TFC::DataBuilder dataBuilder(props);
-    if (const auto container = Formats::Chiptune::TFC::Parse(rawData, dataBuilder))
+    if (auto container = Formats::Chiptune::TFC::Parse(rawData, dataBuilder))
     {
       auto data = dataBuilder.CaptureResult();
       if (data->GetInformation().Total)
       {
-        props.SetSource(*container);
         props.SetPlatform(Platforms::ZX_SPECTRUM);
         props.SetChannels("FM"sv, Devices::TFM::VOICES);
         const auto frameDuration = dataBuilder.GetFrameDuration();
         props.SetFrameDuration(frameDuration);
-        return CreateStreamedChiptune(frameDuration, std::move(data));
+        return {CreateStreamedChiptune(frameDuration, std::move(data)), std::move(container)};
       }
     }
     return {};

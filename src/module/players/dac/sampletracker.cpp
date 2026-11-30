@@ -10,6 +10,7 @@
 
 #include "formats/chiptune/digital/sampletracker.h"
 
+#include "module/players/dac/all.h"
 #include "module/players/dac/dac_simple.h"
 
 #include "binary/container.h"
@@ -37,14 +38,13 @@ namespace Module::SampleTracker
 
 namespace Module::DAC
 {
-  Chiptune::Ptr CreateSampleTrackerChiptune(const Binary::Container& rawData, PropertiesHelper& props)
+  ChiptuneResult CreateSampleTrackerChiptune(const Binary::Container& rawData, PropertiesHelper& props)
   {
     props.SetChannels(SampleTracker::CHANNELS_COUNT);
     SampleTracker::DataBuilder::Ptr dataBuilder = CreateSimpleDataBuilder<SampleTracker::CHANNELS_COUNT>(props);
-    if (const auto container = Formats::Chiptune::SampleTracker::Parse(rawData, *dataBuilder))
+    if (auto container = Formats::Chiptune::SampleTracker::Parse(rawData, *dataBuilder))
     {
-      props.SetSource(*container);
-      return CreateSimpleChiptune(dataBuilder->CaptureResult());
+      return {CreateSimpleChiptune(dataBuilder->CaptureResult()), std::move(container)};
     }
     return {};
   }

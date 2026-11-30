@@ -27,14 +27,14 @@ namespace Module::TFM
       : Create(create)
     {}
 
-    Holder::Ptr CreateModule(const Parameters::Accessor& /*params*/, const Binary::Container& data,
-                             Parameters::Container::Ptr properties) const override
+    FactoryResult CreateModule(const Parameters::Accessor& /*params*/, const Binary::Container& data,
+                               Parameters::Container::Ptr properties) const override
     {
       PropertiesHelper props(*properties);
-      if (auto chiptune = Create(data, props))
+      if (auto [chiptune, source] = Create(data, props); chiptune)
       {
         props.SetSupportedParameters(ChipParameters::ALL);
-        return CreateHolder(std::move(chiptune), std::move(properties));
+        return {CreateHolder(std::move(chiptune), std::move(properties)), std::move(source)};
       }
       return {};
     }

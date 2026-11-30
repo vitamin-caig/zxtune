@@ -10,6 +10,7 @@
 
 #include "formats/chiptune/aym/fasttracker.h"
 
+#include "module/players/aym/all.h"
 #include "module/players/aym/aym_base.h"
 #include "module/players/aym/aym_base_track.h"
 #include "module/players/aym/aym_chiptune.h"
@@ -472,13 +473,12 @@ namespace Module::FastTracker
 
 namespace Module::AYM
 {
-  Chiptune::Ptr CreateFastTrackerChiptune(const Binary::Container& rawData, PropertiesHelper& props)
+  ChiptuneResult CreateFastTrackerChiptune(const Binary::Container& rawData, PropertiesHelper& props)
   {
     FastTracker::DataBuilder dataBuilder(props);
-    if (const auto container = Formats::Chiptune::FastTracker::Parse(rawData, dataBuilder))
+    if (auto container = Formats::Chiptune::FastTracker::Parse(rawData, dataBuilder))
     {
-      props.SetSource(*container);
-      return CreateTrackingChiptune<FastTracker::DataRenderer>(dataBuilder.CaptureResult());
+      return {CreateTrackingChiptune<FastTracker::DataRenderer>(dataBuilder.CaptureResult()), std::move(container)};
     }
     return {};
   }

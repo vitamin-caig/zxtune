@@ -433,20 +433,19 @@ namespace Module::Flac
   class Factory : public Module::Factory
   {
   public:
-    Module::Holder::Ptr CreateModule(const Parameters::Accessor& /*params*/, const Binary::Container& rawData,
-                                     Parameters::Container::Ptr properties) const override
+    Module::FactoryResult CreateModule(const Parameters::Accessor& /*params*/, const Binary::Container& rawData,
+                                       Parameters::Container::Ptr properties) const override
     {
       try
       {
         PropertiesHelper props(*properties);
         DataBuilder dataBuilder(props);
-        if (const auto container = Formats::Chiptune::Flac::Parse(rawData, dataBuilder))
+        if (auto container = Formats::Chiptune::Flac::Parse(rawData, dataBuilder))
         {
           if (auto data = dataBuilder.GetResult())
           {
-            props.SetSource(*container);
             dataBuilder.SetContent(container);
-            return MakePtr<Holder>(std::move(data), std::move(properties));
+            return {MakePtr<Holder>(std::move(data), std::move(properties)), std::move(container)};
           }
         }
       }

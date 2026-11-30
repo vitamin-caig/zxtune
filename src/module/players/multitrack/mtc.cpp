@@ -208,7 +208,7 @@ namespace Module::MTC
           auto initialProperties = CombineProps(GetProperties(), std::move(TrackProperties), std::move(TuneProperties));
           auto openProperties =
               Parameters::CreateMergedContainer(std::move(initialProperties), Parameters::Container::Create());
-          Holder = Delegate.CreateModule(Params, *Data, std::move(openProperties));
+          Holder = Delegate.CreateModule(Params, *Data, std::move(openProperties)).first;
         }
       }
 
@@ -339,16 +339,18 @@ namespace Module::MTC
       : Delegate(std::move(delegate))
     {}
 
-    Holder::Ptr CreateModule(const Parameters::Accessor& params, const Binary::Container& rawData,
-                             Parameters::Container::Ptr properties) const override
+    FactoryResult CreateModule(const Parameters::Accessor& params, const Binary::Container& rawData,
+                               Parameters::Container::Ptr properties) const override
     {
       try
       {
         DataBuilder dataBuilder(params, properties, *Delegate);
-        if (const auto container = Formats::Chiptune::MultiTrackContainer::Parse(rawData, dataBuilder))
+        if (auto container = Formats::Chiptune::MultiTrackContainer::Parse(rawData, dataBuilder))
         {
-          PropertiesHelper(*properties).SetSource(*container);
-          return dataBuilder.GetResult();
+          if (auto holder = dataBuilder.GetResult())
+          {
+            return {std::move(holder), std::move(container)};
+          }
         }
       }
       catch (const std::exception& e)

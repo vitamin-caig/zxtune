@@ -10,12 +10,12 @@
 
 #include "module/players/dac/v2m.h"
 
+#include "core/plugins/parameters.h"
 #include "formats/chiptune/digital/v2m.h"
 #include "module/players/platforms.h"
 #include "module/players/properties_meta.h"
 #include "module/players/streaming.h"
 
-#include "core/plugins/parameters.h"
 #include "debug/log.h"
 #include "parameters/tracking_helper.h"
 #include "sound/resampler.h"
@@ -273,16 +273,15 @@ namespace Module::V2M
   class Factory : public Module::Factory
   {
   public:
-    Module::Holder::Ptr CreateModule(const Parameters::Accessor& /*params*/, const Binary::Container& rawData,
-                                     Parameters::Container::Ptr properties) const override
+    FactoryResult CreateModule(const Parameters::Accessor& /*params*/, const Binary::Container& rawData,
+                               Parameters::Container::Ptr properties) const override
     {
       try
       {
         PropertiesHelper props(*properties);
         DataBuilder dataBuilder(props);
-        if (const auto container = Formats::Chiptune::V2m::Parse(rawData, dataBuilder))
+        if (auto container = Formats::Chiptune::V2m::Parse(rawData, dataBuilder))
         {
-          props.SetSource(*container);
           Strings::Array channels;
           for (uint_t ch = 1; ch <= 15; ++ch)
           {
@@ -291,7 +290,8 @@ namespace Module::V2M
           channels.emplace_back("Ronan");
           props.SetChannels(channels);
           auto data = V2mEngine::Convert(*container);
-          return MakePtr<Holder>(std::move(data), dataBuilder.GetDuration(), std::move(properties));
+          return {MakePtr<Holder>(std::move(data), dataBuilder.GetDuration(), std::move(properties)),
+                  std::move(container)};
         }
       }
       catch (const std::exception& e)

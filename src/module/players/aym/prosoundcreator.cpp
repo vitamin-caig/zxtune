@@ -10,6 +10,7 @@
 
 #include "formats/chiptune/aym/prosoundcreator.h"
 
+#include "module/players/aym/all.h"
 #include "module/players/aym/aym_base.h"
 #include "module/players/aym/aym_base_track.h"
 #include "module/players/aym/aym_chiptune.h"
@@ -551,13 +552,12 @@ namespace Module::ProSoundCreator
 
 namespace Module::AYM
 {
-  Chiptune::Ptr CreateProSoundCreatorChiptune(const Binary::Container& rawData, PropertiesHelper& props)
+  ChiptuneResult CreateProSoundCreatorChiptune(const Binary::Container& rawData, PropertiesHelper& props)
   {
     ProSoundCreator::DataBuilder dataBuilder(props);
-    if (const auto container = Formats::Chiptune::ProSoundCreator::Parse(rawData, dataBuilder))
+    if (auto container = Formats::Chiptune::ProSoundCreator::Parse(rawData, dataBuilder))
     {
-      props.SetSource(*container);
-      return CreateTrackingChiptune<ProSoundCreator::DataRenderer>(dataBuilder.CaptureResult());
+      return {CreateTrackingChiptune<ProSoundCreator::DataRenderer>(dataBuilder.CaptureResult()), std::move(container)};
     }
     return {};
   }

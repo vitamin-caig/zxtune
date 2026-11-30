@@ -12,6 +12,7 @@
 
 #include "core/plugins/archives/archived.h"
 #include "core/plugins/scan_result.h"
+#include "core/src/location.h"
 #include "formats/archived/multitrack/filename.h"
 #include "module/players/properties_helper.h"
 
@@ -107,12 +108,12 @@ namespace ZXTune
         {
           return {};
         }
-        if (auto result = Factory->CreateModule(params, *container, properties))
+        if (auto holder = Factory->CreateModule(params, *container, properties))
         {
           Module::PropertiesHelper props(*properties);
           props.SetSource(*container);
           props.SetType(Identifier);
-          return result;
+          return holder;
         }
       }
       return {};
@@ -149,9 +150,11 @@ namespace ZXTune
       auto data = inputData->GetData();
       if (auto container = Decoder->Decode(*data))
       {
+        const auto usedSize = container->Size();
+        inputData = CreateTrimmedLocation(std::move(inputData), usedSize);
         if (DetectModules(params, std::move(inputData), *container, callback))
         {
-          return Analysis::CreateMatchedResult(container->Size());
+          return Analysis::CreateMatchedResult(usedSize);
         }
       }
       return ZXTune::CreateUnmatchedResult(params, Decoder->GetFormat(), std::move(data));
@@ -163,7 +166,7 @@ namespace ZXTune
       return CreateNestedLocation(std::move(inputData), std::move(content), Identifier, Filename::FromIndex(idx));
     }
 
-    bool DetectModules(const Parameters::Accessor& params, const DataLocation::Ptr& inputData,
+    bool DetectModules(const Parameters::Accessor& params, DataLocation::Ptr inputData,
                        const Formats::Multitrack::Container& container, Module::DetectCallback& callback) const
     {
       const auto tracksCount = container.TracksCount();
@@ -185,7 +188,7 @@ namespace ZXTune
       else
       {
         MultistreamDbg("{}: detect in all {} tracks", Identifier, tracksCount);
-        return ProcessAllSubtracks(params, inputData, container, callback);
+        return ProcessAllSubtracks(params, std::move(inputData), container, callback);
       }
     }
 
@@ -205,7 +208,7 @@ namespace ZXTune
       return false;
     }
 
-    bool ProcessAllSubtracks(const Parameters::Accessor& params, const DataLocation::Ptr& inputData,
+    bool ProcessAllSubtracks(const Parameters::Accessor& params, DataLocation::Ptr inputData,
                              const Formats::Multitrack::Container& container, Module::DetectCallback& callback) const
     {
       bool result = false;

@@ -11,11 +11,11 @@
 #include "core/plugins/players/plugin.h"
 
 #include "core/plugins/scan_result.h"
+#include "core/src/location.h"
 #include "module/players/properties_helper.h"
 
 #include "core/module_detect.h"
 #include "core/plugin_attrs.h"
-#include "module/attributes.h"
 
 #include "make_ptr.h"
 
@@ -62,11 +62,13 @@ namespace ZXTune
         auto properties = callback.CreateInitialProperties(inputData->GetPath()->AsString());
         Module::PropertiesHelper props(*properties);
         props.SetContainer(inputData->GetPluginsChain()->AsString());
-        if (auto holder = Factory->CreateModule(params, *data, properties))
+        auto [holder, source] = Factory->CreateModule(params, *data, properties);
+        if (const auto usedSize = source ? source->Size() : 0; holder && usedSize && usedSize <= data->Size())
         {
+          props.SetSource(*source);
           props.SetType(Identifier);
+          inputData = CreateTrimmedLocation(std::move(inputData), usedSize);
           callback.ProcessModule(*inputData, std::move(holder));
-          const auto usedSize = Parameters::GetInteger<std::size_t>(*properties, Module::ATTR_SIZE);
           return Analysis::CreateMatchedResult(usedSize);
         }
       }
@@ -78,10 +80,13 @@ namespace ZXTune
     {
       if (Decoder->Check(data))
       {
-        if (auto result = Factory->CreateModule(params, data, properties))
+        auto result = Factory->CreateModule(params, data, properties);
+        if (result.first && result.second)
         {
-          Module::PropertiesHelper(*properties).SetType(Identifier);
-          return result;
+          Module::PropertiesHelper props(*properties);
+          props.SetSource(*result.second);
+          props.SetType(Identifier);
+          return std::move(result.first);
         }
       }
       return {};
@@ -145,8 +150,10 @@ namespace ZXTune
         {
           props.SetSource(*container);
           props.SetType(Identifier);
+          const auto usedSize = container->Size();
+          inputData = CreateTrimmedLocation(std::move(inputData), usedSize);
           callback.ProcessModule(*inputData, std::move(holder));
-          return Analysis::CreateMatchedResult(container->Size());
+          return Analysis::CreateMatchedResult(usedSize);
         }
       }
       return ZXTune::CreateUnmatchedResult(params, Decoder->GetFormat(), std::move(data));
@@ -155,14 +162,14 @@ namespace ZXTune
     Module::Holder::Ptr TryOpen(const Parameters::Accessor& params, const Binary::Container& data,
                                 Parameters::Container::Ptr properties) const override
     {
-      if (const auto container = Decoder->Decode(data))
+      if (auto container = Decoder->Decode(data))
       {
-        if (auto result = Factory->CreateModule(params, *container, properties))
+        if (auto holder = Factory->CreateModule(params, *container, properties))
         {
           Module::PropertiesHelper props(*properties);
           props.SetSource(*container);
           props.SetType(Identifier);
-          return result;
+          return holder;
         }
       }
       return {};

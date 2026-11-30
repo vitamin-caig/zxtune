@@ -10,6 +10,7 @@
 
 #include "formats/chiptune/aym/ayc.h"
 
+#include "module/players/aym/all.h"
 #include "module/players/aym/aym_base.h"
 #include "module/players/aym/aym_base_stream.h"
 #include "module/players/aym/aym_chiptune.h"
@@ -76,17 +77,16 @@ namespace Module::AYC
 
 namespace Module::AYM
 {
-  Chiptune::Ptr CreateAYCChiptune(const Binary::Container& rawData, PropertiesHelper& props)
+  ChiptuneResult CreateAYCChiptune(const Binary::Container& rawData, PropertiesHelper& props)
   {
     AYC::DataBuilder dataBuilder;
-    if (const auto container = Formats::Chiptune::AYC::Parse(rawData, dataBuilder))
+    if (auto container = Formats::Chiptune::AYC::Parse(rawData, dataBuilder))
     {
       if (auto data = dataBuilder.CaptureResult())
       {
-        props.SetSource(*container);
         props.SetPlatform(Platforms::AMSTRAD_CPC);
         props.SetChipFrequency(1000000);
-        return CreateStreamedChiptune(std::move(data));
+        return {CreateStreamedChiptune(std::move(data)), std::move(container)};
       }
     }
     return {};

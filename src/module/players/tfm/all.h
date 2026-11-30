@@ -10,7 +10,7 @@
 
 #pragma once
 
-#include "module/players/tfm/tfm_chiptune.h"
+#include "module/players/tfm/tfm_factory.h"
 
 #include "binary/container.h"
 
@@ -21,8 +21,8 @@ namespace Module
 
 namespace Module::TFM
 {
-  Chiptune::Ptr CreateTFCChiptune(const Binary::Container& rawData, PropertiesHelper& props);
-  Chiptune::Ptr CreateTFDChiptune(const Binary::Container& rawData, PropertiesHelper& props);
-  Chiptune::Ptr CreateTFMMusicMaker05Chiptune(const Binary::Container& rawData, PropertiesHelper& props);
-  Chiptune::Ptr CreateTFMMusicMaker13Chiptune(const Binary::Container& rawData, PropertiesHelper& props);
+  ChiptuneResult CreateTFCChiptune(const Binary::Container& rawData, PropertiesHelper& props);
+  ChiptuneResult CreateTFDChiptune(const Binary::Container& rawData, PropertiesHelper& props);
+  ChiptuneResult CreateTFMMusicMaker05Chiptune(const Binary::Container& rawData, PropertiesHelper& props);
+  ChiptuneResult CreateTFMMusicMaker13Chiptune(const Binary::Container& rawData, PropertiesHelper& props);
 }  // namespace Module::TFM

@@ -22,7 +22,9 @@ namespace Module
 
 namespace Module::TFM
 {
-  using Factory = Chiptune::Ptr (*)(const Binary::Container& rawData, PropertiesHelper& props);
+  using ChiptuneResult = WithSource<Chiptune::Ptr>;
+
+  using Factory = ChiptuneResult (*)(const Binary::Container& rawData, PropertiesHelper& props);
 
   Module::Factory::Ptr CreateModuleFactory(Factory create);
 }  // namespace Module::TFM

@@ -1,4 +1,4 @@
-﻿# Domains
+# Domains
 
 * chiptune
 * DSP
@@ -61,6 +61,12 @@ All sources should have different filenames upon the library.
 * DON'T access unless explicitly asked.
 * DON'T list or read files at the project root.
 * Note: the Android app build writes here at runtime and this is expected - Gradle `buildDir` is redirected to `pkg/<module>` (`make/android/project.gradle`) and release artifacts are published to `Builds/<version>/android`. These are generated outputs; don't hand-edit them, and don't treat their appearance as an unsolicited change.
+
+## Commits
+
+Use a title prefix only for end-user app changes (e.g. 'zxtune-qt: add new feature') or 3rdparty library changes (e.g. 'he: fix bug').
+Add a description for large or non-trivial changes; keep it concise and comprehensive.
+Keep both the title and each description line within 80 characters.
 
 ## C++ style
 

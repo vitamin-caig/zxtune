@@ -10,6 +10,7 @@
 
 #include "formats/chiptune/digital/digitalstudio.h"
 
+#include "module/players/dac/all.h"
 #include "module/players/dac/dac_simple.h"
 
 #include "binary/container.h"
@@ -28,14 +29,13 @@ namespace Module::DigitalStudio
 
 namespace Module::DAC
 {
-  Chiptune::Ptr CreateDigitalStudioChiptune(const Binary::Container& rawData, PropertiesHelper& props)
+  ChiptuneResult CreateDigitalStudioChiptune(const Binary::Container& rawData, PropertiesHelper& props)
   {
     props.SetChannels(DigitalStudio::CHANNELS_COUNT);
     DigitalStudio::DataBuilder::Ptr dataBuilder = CreateSimpleDataBuilder<DigitalStudio::CHANNELS_COUNT>(props);
-    if (const auto container = Formats::Chiptune::DigitalStudio::Parse(rawData, *dataBuilder))
+    if (auto container = Formats::Chiptune::DigitalStudio::Parse(rawData, *dataBuilder))
     {
-      props.SetSource(*container);
-      return CreateSimpleChiptune(dataBuilder->CaptureResult());
+      return {CreateSimpleChiptune(dataBuilder->CaptureResult()), std::move(container)};
     }
     return {};
   }

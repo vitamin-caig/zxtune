@@ -10,6 +10,7 @@
 
 #include "formats/chiptune/aym/psg.h"
 
+#include "module/players/aym/all.h"
 #include "module/players/aym/aym_base.h"
 #include "module/players/aym/aym_base_stream.h"
 #include "module/players/aym/aym_chiptune.h"
@@ -57,15 +58,14 @@ namespace Module::PSG
 
 namespace Module::AYM
 {
-  Chiptune::Ptr CreatePSGChiptune(const Binary::Container& rawData, PropertiesHelper& props)
+  ChiptuneResult CreatePSGChiptune(const Binary::Container& rawData, PropertiesHelper& props)
   {
     PSG::DataBuilder dataBuilder;
-    if (const auto container = Formats::Chiptune::PSG::Parse(rawData, dataBuilder))
+    if (auto container = Formats::Chiptune::PSG::Parse(rawData, dataBuilder))
     {
       if (auto data = dataBuilder.CaptureResult())
       {
-        props.SetSource(*container);
-        return CreateStreamedChiptune(std::move(data));
+        return {CreateStreamedChiptune(std::move(data)), std::move(container)};
       }
     }
     return {};

@@ -10,6 +10,7 @@
 
 #include "formats/chiptune/aym/soundtrackerpro.h"
 
+#include "module/players/aym/all.h"
 #include "module/players/aym/aym_base_track.h"
 #include "module/players/aym/aym_chiptune.h"
 #include "module/players/aym/aym_properties_helper.h"
@@ -282,13 +283,12 @@ namespace Module::SoundTrackerPro
 
 namespace Module::AYM
 {
-  Chiptune::Ptr CreateSoundTrackerProChiptune(const Binary::Container& rawData, PropertiesHelper& props)
+  ChiptuneResult CreateSoundTrackerProChiptune(const Binary::Container& rawData, PropertiesHelper& props)
   {
     SoundTrackerPro::DataBuilder dataBuilder(props);
-    if (const auto container = Formats::Chiptune::SoundTrackerPro::ParseCompiled(rawData, dataBuilder))
+    if (auto container = Formats::Chiptune::SoundTrackerPro::ParseCompiled(rawData, dataBuilder))
     {
-      props.SetSource(*container);
-      return CreateTrackingChiptune<SoundTrackerPro::DataRenderer>(dataBuilder.CaptureResult());
+      return {CreateTrackingChiptune<SoundTrackerPro::DataRenderer>(dataBuilder.CaptureResult()), std::move(container)};
     }
     return {};
   }

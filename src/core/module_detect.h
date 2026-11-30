@@ -36,6 +36,7 @@ namespace Module
 
     virtual Parameters::Container::Ptr CreateInitialProperties(StringView subpath) const = 0;
     //! @brief Process module
+    //! @param location Location with data limited to detected module's container
     virtual void ProcessModule(const ZXTune::DataLocation& location, Module::Holder::Ptr holder) = 0;
     virtual void ProcessUnknownData(const ZXTune::DataLocation& /*location*/){};
     //! @brief Logging callback

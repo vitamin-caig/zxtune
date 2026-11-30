@@ -10,6 +10,7 @@
 
 #include "formats/chiptune/aym/ascsoundmaster.h"
 
+#include "module/players/aym/all.h"
 #include "module/players/aym/aym_base.h"
 #include "module/players/aym/aym_base_track.h"
 #include "module/players/aym/aym_chiptune.h"
@@ -503,24 +504,23 @@ namespace Module::ASCSoundMaster
 
 namespace Module::AYM
 {
-  AYM::Chiptune::Ptr CreateModule(const Binary::Container& rawData, PropertiesHelper& props,
-                                  Formats::Chiptune::ASCSoundMaster::Parser parse)
+  ChiptuneResult CreateModule(const Binary::Container& rawData, PropertiesHelper& props,
+                              Formats::Chiptune::ASCSoundMaster::Parser parse)
   {
     ASCSoundMaster::DataBuilder dataBuilder(props);
-    if (const auto container = parse(rawData, dataBuilder))
+    if (auto container = parse(rawData, dataBuilder))
     {
-      props.SetSource(*container);
-      return CreateTrackingChiptune<ASCSoundMaster::DataRenderer>(dataBuilder.CaptureResult());
+      return {CreateTrackingChiptune<ASCSoundMaster::DataRenderer>(dataBuilder.CaptureResult()), std::move(container)};
     }
     return {};
   }
 
-  Chiptune::Ptr CreateASCSoundMasterChiptune(const Binary::Container& rawData, PropertiesHelper& props)
+  ChiptuneResult CreateASCSoundMasterChiptune(const Binary::Container& rawData, PropertiesHelper& props)
   {
     return CreateModule(rawData, props, Formats::Chiptune::ASCSoundMaster::Ver1::Parse);
   }
 
-  Chiptune::Ptr CreateASCSoundMaster0Chiptune(const Binary::Container& rawData, PropertiesHelper& props)
+  ChiptuneResult CreateASCSoundMaster0Chiptune(const Binary::Container& rawData, PropertiesHelper& props)
   {
     return CreateModule(rawData, props, Formats::Chiptune::ASCSoundMaster::Ver0::Parse);
   }

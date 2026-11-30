@@ -535,25 +535,25 @@ namespace Module::VideoGameMusic
   class Factory : public Module::Factory
   {
   public:
-    Holder::Ptr CreateModule(const Parameters::Accessor& /*params*/, const Binary::Container& rawData,
-                             Parameters::Container::Ptr properties) const override
+    FactoryResult CreateModule(const Parameters::Accessor& /*params*/, const Binary::Container& rawData,
+                               Parameters::Container::Ptr properties) const override
     {
       try
       {
         PropertiesHelper props(*properties);
         DataBuilder dataBuilder(props);
-        if (const auto container = Formats::Chiptune::VideoGameMusic::Parse(rawData, dataBuilder))
+        if (auto container = Formats::Chiptune::VideoGameMusic::Parse(rawData, dataBuilder))
         {
           auto tune = MakePtr<LibVGM::Model>(&LibVGM::Create< ::VGMPlayer>, *container);
           // TODO: move to builder
           props.SetPlatform(DetectPlatform(*tune->Data));
 
-          props.SetSource(*container);
           auto layout = MakePtr<LibVGM::ChannelsLayout>(*tune);
           props.SetChannels(layout->GetChannelsNames());
           auto info = dataBuilder.CaptureResult(*properties);
 
-          return MakePtr<LibVGM::Holder>(std::move(tune), std::move(info), std::move(layout), std::move(properties));
+          return {MakePtr<LibVGM::Holder>(std::move(tune), std::move(info), std::move(layout), std::move(properties)),
+                  std::move(container)};
         }
       }
       catch (const std::exception& e)
@@ -604,23 +604,23 @@ namespace Module::Sound98
   class Factory : public Module::Factory
   {
   public:
-    Holder::Ptr CreateModule(const Parameters::Accessor& /*params*/, const Binary::Container& rawData,
-                             Parameters::Container::Ptr properties) const override
+    FactoryResult CreateModule(const Parameters::Accessor& /*params*/, const Binary::Container& rawData,
+                               Parameters::Container::Ptr properties) const override
     {
       try
       {
         PropertiesHelper props(*properties);
         DataBuilder dataBuilder(props);
-        if (const auto container = Formats::Chiptune::Sound98::Parse(rawData, dataBuilder))
+        if (auto container = Formats::Chiptune::Sound98::Parse(rawData, dataBuilder))
         {
           auto tune = MakePtr<LibVGM::Model>(&LibVGM::Create< ::S98Player>, *container);
 
-          props.SetSource(*container);
           auto layout = MakePtr<LibVGM::ChannelsLayout>(*tune);
           props.SetChannels(layout->GetChannelsNames());
 
-          return MakePtr<LibVGM::Holder>(std::move(tune), dataBuilder.CaptureResult(), std::move(layout),
-                                         std::move(properties));
+          return {MakePtr<LibVGM::Holder>(std::move(tune), dataBuilder.CaptureResult(), std::move(layout),
+                                          std::move(properties)),
+                  std::move(container)};
         }
       }
       catch (const std::exception& e)

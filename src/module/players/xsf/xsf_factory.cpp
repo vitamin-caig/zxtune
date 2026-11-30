@@ -159,28 +159,28 @@ namespace Module::XSF
       : Create(create)
     {}
 
-    Holder::Ptr CreateModule(const Parameters::Accessor& params, const Binary::Container& rawData,
-                             Parameters::Container::Ptr properties) const override
+    FactoryResult CreateModule(const Parameters::Accessor& params, const Binary::Container& rawData,
+                               Parameters::Container::Ptr properties) const override
     {
       try
       {
         Dbg("Try to parse");
         File file;
-        if (const auto source = Parse(rawData, file))
+        if (auto source = Parse(rawData, file))
         {
-          PropertiesHelper props(*properties);
-          props.SetSource(*source);
-
           FillDuration(params, file);
           if (file.Dependencies.empty())
           {
             Dbg("Singlefile");
-            return Create(file, {}, std::move(properties));
+            if (auto holder = Create(file, {}, std::move(properties)))
+            {
+              return {std::move(holder), std::move(source)};
+            }
           }
           else
           {
             Dbg("Multifile");
-            return MakePtr<MultiFileHolder>(Create, std::move(file), std::move(properties));
+            return {MakePtr<MultiFileHolder>(Create, std::move(file), std::move(properties)), std::move(source)};
           }
         }
       }

@@ -11,6 +11,7 @@
 #include "formats/chiptune/digital/digitalmusicmaker.h"
 
 #include "devices/dac/sample_factories.h"
+#include "module/players/dac/all.h"
 #include "module/players/dac/dac_properties_helper.h"
 #include "module/players/dac/dac_simple.h"
 #include "module/players/properties_meta.h"
@@ -623,14 +624,14 @@ namespace Module::DigitalMusicMaker
 
 namespace Module::DAC
 {
-  Chiptune::Ptr CreateDigitalMusicMakerChiptune(const Binary::Container& rawData, PropertiesHelper& props)
+  ChiptuneResult CreateDigitalMusicMakerChiptune(const Binary::Container& rawData, PropertiesHelper& props)
   {
     props.SetChannels(DigitalMusicMaker::CHANNELS_COUNT);
     DigitalMusicMaker::DataBuilder dataBuilder(props);
-    if (const auto container = Formats::Chiptune::DigitalMusicMaker::Parse(rawData, dataBuilder))
+    if (auto container = Formats::Chiptune::DigitalMusicMaker::Parse(rawData, dataBuilder))
     {
-      props.SetSource(*container);
-      return CreateTrackingChiptune<DigitalMusicMaker::DataRenderer>(dataBuilder.CaptureResult());
+      return {CreateTrackingChiptune<DigitalMusicMaker::DataRenderer>(dataBuilder.CaptureResult()),
+              std::move(container)};
     }
     return {};
   }

@@ -14,6 +14,7 @@
 #include "module/players/properties_meta.h"
 #include "module/players/simple_orderlist.h"
 #include "module/players/streaming.h"
+#include "module/players/tfm/all.h"
 #include "module/players/tfm/tfm_base.h"
 #include "module/players/tfm/tfm_base_track.h"
 #include "module/players/track_builder.h"
@@ -1235,25 +1236,24 @@ namespace Module::TFMMusicMaker
 
 namespace Module::TFM
 {
-  Chiptune::Ptr CreateTFMMusicMakerChiptune(Formats::Chiptune::TFMMusicMaker::Parser parse,
-                                            const Binary::Container& rawData, PropertiesHelper& props)
+  ChiptuneResult CreateTFMMusicMakerChiptune(Formats::Chiptune::TFMMusicMaker::Parser parse,
+                                             const Binary::Container& rawData, PropertiesHelper& props)
   {
     TFMMusicMaker::DataBuilder dataBuilder(props);
-    if (const auto container = parse(rawData, dataBuilder))
+    if (auto container = parse(rawData, dataBuilder))
     {
-      props.SetSource(*container);
       props.SetChannels("FM"sv, Devices::TFM::VOICES);
-      return MakePtr<TFMMusicMaker::Chiptune>(dataBuilder.CaptureResult());
+      return {MakePtr<TFMMusicMaker::Chiptune>(dataBuilder.CaptureResult()), std::move(container)};
     }
     return {};
   }
 
-  Chiptune::Ptr CreateTFMMusicMaker05Chiptune(const Binary::Container& rawData, PropertiesHelper& props)
+  ChiptuneResult CreateTFMMusicMaker05Chiptune(const Binary::Container& rawData, PropertiesHelper& props)
   {
     return CreateTFMMusicMakerChiptune(Formats::Chiptune::TFMMusicMaker::Ver05::Parse, rawData, props);
   }
 
-  Chiptune::Ptr CreateTFMMusicMaker13Chiptune(const Binary::Container& rawData, PropertiesHelper& props)
+  ChiptuneResult CreateTFMMusicMaker13Chiptune(const Binary::Container& rawData, PropertiesHelper& props)
   {
     return CreateTFMMusicMakerChiptune(Formats::Chiptune::TFMMusicMaker::Ver13::Parse, rawData, props);
   }

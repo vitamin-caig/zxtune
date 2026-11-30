@@ -279,9 +279,9 @@ namespace ZXTune
     {
       for (const auto& plugin : PlayerPlugin::Enumerate())
       {
-        if (auto res = plugin->TryOpen(*Params, data, initialProperties))
+        if (auto holder = plugin->TryOpen(*Params, data, initialProperties))
         {
-          return res;
+          return holder;
         }
       }
       throw Error(THIS_LINE, translate("Failed to find module at specified location."));

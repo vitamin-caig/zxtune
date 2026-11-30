@@ -94,7 +94,7 @@ namespace Module::TS
     Module::Holder::Ptr TryOpenAYModule(const Binary::Container& data) const
     {
       const auto initialProperties = Parameters::Container::Create();
-      return Delegate.CreateModule(Params, data, initialProperties);
+      return Delegate.CreateModule(Params, data, initialProperties).first;
     }
 
   private:
@@ -114,16 +114,15 @@ namespace Module::TS
       : Delegate(std::move(delegate))
     {}
 
-    Module::Holder::Ptr CreateModule(const Parameters::Accessor& params, const Binary::Container& data,
-                                     Parameters::Container::Ptr properties) const override
+    Module::FactoryResult CreateModule(const Parameters::Accessor& params, const Binary::Container& data,
+                                       Parameters::Container::Ptr properties) const override
     {
       DataBuilder dataBuilder(params, data, *Delegate);
-      if (const auto container = Formats::Chiptune::TurboSound::Parse(data, dataBuilder))
+      if (auto container = Formats::Chiptune::TurboSound::Parse(data, dataBuilder))
       {
         if (dataBuilder.HasResult())
         {
           AYM::PropertiesHelper props(*properties);
-          props.SetSource(*container);
           props.SetChipsCount(Devices::TurboSound::CHIPS);
           // A composite supports everything its parts do
           const auto firstIds = Parameters::GetString(*dataBuilder.GetFirstProperties(), ATTR_SUPPORTED_PARAMETERS);
@@ -133,7 +132,7 @@ namespace Module::TS
           auto moduleProperties = TurboSound::CreateModuleProperties(properties, dataBuilder.GetFirstProperties(),
                                                                      dataBuilder.GetSecondProperties());
           auto chiptune = TurboSound::CreateChiptune(dataBuilder.GetFirst(), dataBuilder.GetSecond());
-          return TurboSound::CreateHolder(std::move(chiptune), std::move(moduleProperties));
+          return {TurboSound::CreateHolder(std::move(chiptune), std::move(moduleProperties)), std::move(container)};
         }
       }
       return {};

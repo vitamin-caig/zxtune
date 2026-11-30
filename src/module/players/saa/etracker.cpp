@@ -401,19 +401,18 @@ namespace Module::ETracker
   class Factory : public Module::Factory
   {
   public:
-    Holder::Ptr CreateModule(const Parameters::Accessor& /*params*/, const Binary::Container& rawData,
-                             Parameters::Container::Ptr properties) const override
+    FactoryResult CreateModule(const Parameters::Accessor& /*params*/, const Binary::Container& rawData,
+                               Parameters::Container::Ptr properties) const override
     {
       PropertiesHelper props(*properties);
       DataBuilder dataBuilder(props);
-      if (const auto container = Formats::Chiptune::ETracker::Parse(rawData, dataBuilder))
+      if (auto container = Formats::Chiptune::ETracker::Parse(rawData, dataBuilder))
       {
-        props.SetSource(*container);
         props.SetSupportedParameters(SAA::ChipParameters::ALL);
         props.SetPlatform(Platforms::SAM_COUPE);
         props.SetChannels({"A"s, "B"s, "C"s, "N"s, "E"s}, 2);
         auto chiptune = MakePtr<Chiptune>(dataBuilder.CaptureResult());
-        return SAA::CreateHolder(std::move(chiptune), std::move(properties));
+        return {SAA::CreateHolder(std::move(chiptune), std::move(properties)), std::move(container)};
       }
       return {};
     }
