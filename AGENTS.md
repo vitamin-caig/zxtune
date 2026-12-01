@@ -68,6 +68,12 @@ Use a title prefix only for end-user app changes (e.g. 'zxtune-qt: add new featu
 Add a description for large or non-trivial changes; keep it concise and comprehensive.
 Keep both the title and each description line within 80 characters.
 
+## Code review
+
+Always do code review in a separate subagent.
+Reuse the same review subagent session for later iterations.
+Keep its session handle across turns unless explicitly asked to start a new one.
+
 ## C++ style
 
 C++ source files extensions are `.cpp` and `.h`.
