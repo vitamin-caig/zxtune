@@ -76,7 +76,7 @@ namespace ZXTune
         {
           props.SetSource(*result.second);
           props.SetType(Identifier);
-          inputData = CreateTrimmedLocation(std::move(inputData), usedSize);
+          inputData = CreateLocationWithData(std::move(inputData), std::move(result.second));
           callback.ProcessModule(*inputData, std::move(result.first));
           return Analysis::CreateMatchedResult(usedSize);
         }
@@ -167,7 +167,7 @@ namespace ZXTune
           props.SetSource(*container);
           props.SetType(Identifier);
           const auto usedSize = container->Size();
-          inputData = CreateTrimmedLocation(std::move(inputData), usedSize);
+          inputData = CreateLocationWithData(std::move(inputData), std::move(container));
           callback.ProcessModule(*inputData, std::move(holder));
           return Analysis::CreateMatchedResult(usedSize);
         }

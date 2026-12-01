@@ -25,7 +25,8 @@ namespace ZXTune
 
   DataLocation::Ptr CreateNestedLocation(DataLocation::Ptr parent, Binary::Container::Ptr subData, PluginId subPlugin,
                                          StringView subPath);
-  DataLocation::Ptr CreateTrimmedLocation(DataLocation::Ptr location, std::size_t size);
+  //! @brief Replace location data, preserving its path and plugins chain
+  DataLocation::Ptr CreateLocationWithData(DataLocation::Ptr location, Binary::Container::Ptr data);
   DataLocation::Ptr CreateLocation(Binary::Container::Ptr data, StringView pluginsChain, StringView path);
 
 }  // namespace ZXTune

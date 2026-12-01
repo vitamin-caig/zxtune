@@ -30,12 +30,8 @@ namespace ZXTune
     {
       for (const auto& plugin : PlayerPlugin::Enumerate())
       {
-        auto targetProperties = Parameters::Container::Create();
-        if (properties)
-        {
-          // Supplied stream/track/tune values must shadow decoder-derived ones.
-          targetProperties = Parameters::CreateMergedContainer(properties, std::move(targetProperties));
-        }
+        // Supplied stream/track/tune values must shadow decoder-derived ones.
+        auto targetProperties = Parameters::CreateMergedContainer(properties, Parameters::Container::Create());
         auto parameters = Parameters::CreateMergedAccessor(targetProperties, params);
         if (auto result = plugin->TryOpen(std::move(parameters), data, std::move(targetProperties)); result.first)
         {

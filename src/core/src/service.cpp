@@ -26,7 +26,6 @@
 
 #include "error_tools.h"
 #include "make_ptr.h"
-#include "string_type.h"
 #include "string_view.h"
 
 #include <utility>
@@ -168,67 +167,6 @@ namespace ZXTune
     const bool PropagateErrors;
   };
 
-  class OpenModuleCallback : public Module::DetectCallback
-  {
-  public:
-    explicit OpenModuleCallback(const Module::OverridesProvider* overrides)
-      : Overrides(overrides)
-    {}
-
-    Parameters::Accessor::Ptr GetModuleOverrides(StringView subpath) const override
-    {
-      return Overrides ? Overrides->GetModuleOverrides(subpath) : Parameters::Accessor::Ptr{};
-    }
-
-    void ProcessModule(const DataLocation& location, Module::Holder::Ptr holder) override
-    {
-      // Detected location data is already bound to the parsed source
-      LocationData = location.GetData();
-      UsedSize = LocationData->Size();
-      PluginsChain = location.GetPluginsChain()->AsString();
-      Path = location.GetPath()->AsString();
-      Result = std::move(holder);
-    }
-
-    Log::ProgressCallback* GetProgress() const override
-    {
-      return nullptr;
-    }
-
-    Module::Holder::Ptr GetResult() const
-    {
-      return Result;
-    }
-
-    std::size_t GetUsedSize() const
-    {
-      return UsedSize;
-    }
-
-    Binary::Container::Ptr GetLocationData() const
-    {
-      return LocationData;
-    }
-
-    const String& GetPluginsChain() const
-    {
-      return PluginsChain;
-    }
-
-    const String& GetPath() const
-    {
-      return Path;
-    }
-
-  private:
-    const Module::OverridesProvider* const Overrides;
-    Module::Holder::Ptr Result;
-    Binary::Container::Ptr LocationData;
-    String PluginsChain;
-    String Path;
-    std::size_t UsedSize = 0;
-  };
-
   class ServiceImpl
     : public Service
     , private LocationSource
@@ -239,48 +177,33 @@ namespace ZXTune
       , CombinedArchives(EnumerateCombinedArchives())
     {}
 
-    Binary::Container::Ptr OpenData(Binary::Container::Ptr data, StringView subpath) const override
-    {
-      return OpenLocation(std::move(data), subpath)->GetData();
-    }
-
     OpenResult OpenModule(Binary::Container::Ptr data, StringView subpath,
                           const Module::OverridesProvider* overrides) const override
     {
-      if (subpath.empty())
+      auto sourceData = data;
+      auto location = OpenLocation(std::move(data), subpath);
+      auto moduleOverrides = overrides ? overrides->GetModuleOverrides(location->GetPath()->AsString())
+                                       : Parameters::Accessor::Ptr{};
+      const auto container = location->GetPluginsChain()->AsString();
+      for (const auto& plugin : PlayerPlugin::Enumerate())
       {
-        auto location = OpenLocation(data, subpath);
-        auto moduleOverrides = overrides ? overrides->GetModuleOverrides(location->GetPath()->AsString())
-                                         : Parameters::Accessor::Ptr{};
-        const auto container = location->GetPluginsChain()->AsString();
-        for (const auto& plugin : PlayerPlugin::Enumerate())
+        auto targetProperties = Parameters::Container::Create();
+        if (!container.empty())
         {
-          auto targetProperties = Parameters::Container::Create();
-          if (!container.empty())
-          {
-            targetProperties->SetValue(Module::ATTR_CONTAINER, container);
-          }
-          if (moduleOverrides)
-          {
-            targetProperties = Parameters::CreateMergedContainer(moduleOverrides, std::move(targetProperties));
-          }
-          auto parameters = Parameters::CreateMergedAccessor(targetProperties, Params);
-          if (auto result = plugin->TryOpen(std::move(parameters), *location->GetData(), std::move(targetProperties));
-              result.first)
-          {
-            const auto usedSize = result.second ? result.second->Size() : 0;
-            return {std::move(result.first), CreateTrimmedLocation(std::move(location), usedSize)};
-          }
+          targetProperties->SetValue(Module::ATTR_CONTAINER, container);
         }
-      }
-      else
-      {
-        OpenModuleCallback callback(overrides);
-        OpenModuleWithLocation(std::move(data), subpath, callback, true);
-        if (auto holder = callback.GetResult())
+        if (moduleOverrides)
         {
-          auto location = CreateLocation(callback.GetLocationData(), callback.GetPluginsChain(), callback.GetPath());
-          return {std::move(holder), CreateTrimmedLocation(std::move(location), callback.GetUsedSize())};
+          targetProperties = Parameters::CreateMergedContainer(moduleOverrides, std::move(targetProperties));
+        }
+        auto parameters = Parameters::CreateMergedAccessor(targetProperties, Params);
+        if (auto result = plugin->TryOpen(std::move(parameters), *location->GetData(), std::move(targetProperties));
+            result.first)
+        {
+          location = CreateLocationWithData(std::move(location), std::move(result.second));
+          AdditionalFilesResolver resolver(*this, std::move(sourceData));
+          resolver.Resolve(*location, *result.first);
+          return {std::move(result.first), std::move(location)};
         }
       }
       throw Error(THIS_LINE, translate("Failed to find module at specified location."));
@@ -290,10 +213,6 @@ namespace ZXTune
     {
       ResolveAdditionalFilesAdapter adapter(*this, data, callback);
       DetectModules(CreateLocation(data), adapter);
-    }
-    void OpenModule(Binary::Container::Ptr data, StringView subpath, Module::DetectCallback& callback) const override
-    {
-      OpenModuleWithLocation(std::move(data), subpath, callback, true);
     }
 
   private:
@@ -349,18 +268,6 @@ namespace ZXTune
         }
       }
       return {};
-    }
-
-    DataLocation::Ptr OpenModuleWithLocation(Binary::Container::Ptr data, StringView subpath,
-                                             Module::DetectCallback& callback, bool propagateErrors = false) const
-    {
-      ResolveAdditionalFilesAdapter adapter(*this, data, callback, propagateErrors);
-      auto location = OpenLocation(std::move(data), subpath);
-      if (!DetectBy(PlayerPlugin::Enumerate(), location, adapter))
-      {
-        throw Error(THIS_LINE, translate("Failed to find module at specified location."));
-      }
-      return location;
     }
 
     void DetectModules(const DataLocation::Ptr& location, Module::DetectCallback& callback) const

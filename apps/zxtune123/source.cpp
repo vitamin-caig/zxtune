@@ -261,7 +261,8 @@ namespace
         }
         else
         {
-          Service->OpenModule(std::move(data), subpath, detectCallback);
+          auto result = Service->OpenModule(std::move(data), subpath, &detectCallback);
+          detectCallback.ProcessModule(*result.second, std::move(result.first));
         }
       }
       catch (const Error& e)

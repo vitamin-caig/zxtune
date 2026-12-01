@@ -391,10 +391,10 @@ namespace
       return std::move(result.first);
     }
 
-    Binary::Data::Ptr GetModuleData(std::size_t size) const
+    Binary::Data::Ptr GetModuleData() const
     {
       auto data = Source->GetData();
-      return Service->OpenData(std::move(data), ModuleId->Subpath())->GetSubcontainer(0, size);
+      return Service->OpenModule(std::move(data), ModuleId->Subpath(), &Overrides).second->GetData();
     }
 
     String GetFullPath() const
@@ -482,7 +482,7 @@ namespace
 
     Binary::Data::Ptr GetModuleData() const override
     {
-      return Source.GetModuleData(GetSize());
+      return Source.GetModuleData();
     }
 
     Parameters::Accessor::Ptr GetModuleProperties() const override
@@ -665,12 +665,6 @@ namespace
       : Delegate(ZXTune::Service::Create(std::move(parameters)))
     {}
 
-    Binary::Container::Ptr OpenData(Binary::Container::Ptr data, StringView subpath) const override
-    {
-      EnsureNotMainThread();
-      return Delegate->OpenData(std::move(data), subpath);
-    }
-
     OpenResult OpenModule(Binary::Container::Ptr data, StringView subpath,
                           const Module::OverridesProvider* overrides) const override
     {
@@ -682,12 +676,6 @@ namespace
     {
       EnsureNotMainThread();
       return Delegate->DetectModules(std::move(data), callback);
-    }
-
-    void OpenModule(Binary::Container::Ptr data, StringView subpath, Module::DetectCallback& callback) const override
-    {
-      EnsureNotMainThread();
-      return Delegate->OpenModule(std::move(data), subpath, callback);
     }
 
   private:
@@ -727,7 +715,8 @@ namespace
 
       auto data = Provider->GetData(id->Path());
       DetectCallback detectCallback(detectParams, Attributes, Provider, Service, std::move(id));
-      Service->OpenModule(std::move(data), subpath, detectCallback);
+      auto result = Service->OpenModule(std::move(data), subpath, &detectCallback);
+      detectCallback.ProcessModule(*result.second, std::move(result.first));
     }
 
   private:

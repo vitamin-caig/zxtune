@@ -210,22 +210,6 @@ namespace CoreMultitrackTest
     std::vector<DetectedModule> Modules;
   };
 
-  class CountingCallback : public Module::DetectCallback
-  {
-  public:
-    void ProcessModule(const DataLocation&, Module::Holder::Ptr) override
-    {
-      ++Modules;
-    }
-
-    Log::ProgressCallback* GetProgress() const override
-    {
-      return nullptr;
-    }
-
-    std::size_t Modules = 0;
-  };
-
   class ShadowedSizeCallback : public CollectCallback
   {
   public:
@@ -288,19 +272,6 @@ namespace CoreMultitrackTest
     throw std::runtime_error("Expected module open to fail");
   }
 
-  void CheckOpenDataFails(const Service& service, const Binary::Container::Ptr& data, StringView path)
-  {
-    try
-    {
-      service.OpenData(data, path);
-    }
-    catch (const Error&)
-    {
-      return;
-    }
-    throw std::runtime_error("Expected data open to fail");
-  }
-
   void CheckTrackPaths(const std::vector<DetectedModule>& modules, StringView prefix)
   {
     for (uint_t idx = 0; idx != modules.size(); ++idx)
@@ -356,25 +327,6 @@ namespace CoreMultitrackTest
       Check(details.find("additional files") != String::npos, String("Unexpected error: ") + details);
       Check(details.find(missing) != String::npos, String("Missing satellite is not identified: ") + details);
     }
-  }
-
-  void CheckCallbackOpenFails(const Service& service, const Binary::Container::Ptr& data, StringView path,
-                              StringView missing)
-  {
-    CountingCallback callback;
-    try
-    {
-      service.OpenModule(data, path, callback);
-    }
-    catch (const Error& e)
-    {
-      Check(callback.Modules == 0, "Callback received an unresolved module");
-      const auto details = e.ToString();
-      Check(details.find("additional files") != String::npos, String("Unexpected error: ") + details);
-      Check(details.find(missing) != String::npos, String("Missing satellite is not identified: ") + details);
-      return;
-    }
-    throw std::runtime_error("Expected callback open to fail");
   }
 
   void CheckTrailingData(const Service& service, const Binary::Container::Ptr& data, uint_t expectedCount,
@@ -553,18 +505,16 @@ namespace CoreMultitrackTest
     std::cout << "Testing unavailable additional files in raw data" << std::endl;
     const auto unavailableRaw = MakeRawAdditionalFiles(false);
     CheckAdditionalFiles(service, unavailableRaw.Data, unavailableRaw.Path, false, MISSING_RAW_SATELLITE);
-    CheckCallbackOpenFails(service, unavailableRaw.Data, unavailableRaw.Path, MISSING_RAW_SATELLITE);
     std::cout << "Testing available additional files in zip archive" << std::endl;
     const auto archive = ReadPath(ADDITIONAL_FILES_ZIP);
     CheckAdditionalFiles(service, archive, ZIP_SATELLITE_TRACK, true);
     std::cout << "Testing unavailable additional files in zip archive" << std::endl;
     CheckAdditionalFiles(service, archive, ZIP_MISSING_TRACK, false, "lib.psf"sv);
-    CheckCallbackOpenFails(service, archive, ZIP_MISSING_TRACK, "lib.psf"sv);
   }
 
   void TestMultitrackArchiveMember(const Service& service)
   {
-    std::cout << "Testing multitrack archive member without track suffix" << std::endl;
+    std::cout << "Testing explicit multitrack archive track path" << std::endl;
     const auto data = ReadPath(ADDITIONAL_FILES_ZIP);
     const auto detected = Detect(service, data);
     std::vector<DetectedModule> modules;
@@ -576,16 +526,15 @@ namespace CoreMultitrackTest
       }
     }
     Check(modules.size() == 2, "Unexpected detected modules count");
-    const auto opened = service.OpenModule(data, ZIP_MULTITRACK);
-    Check(!!opened.first, "Failed to open module");
-    const auto path = opened.second->GetPath()->AsString();
-    Check(path == modules.back().Path, String("Location is not bound to the opened track: ") + path);
-    Check(opened.first->GetModuleInformation().Duration == modules.back().Duration, "Opened wrong track");
-    CollectCallback callback;
-    service.OpenModule(data, ZIP_MULTITRACK, callback);
-    Check(callback.Modules.size() == 2, "Callback open did not emit all subsongs");
-    Check(callback.Modules.front().Path == modules.front().Path, "Callback open emitted wrong first subsong");
-    Check(callback.Modules.back().Path == modules.back().Path, "Callback open emitted wrong last subsong");
+    for (const auto& module : modules)
+    {
+      const auto opened = service.OpenModule(data, module.Path);
+      Check(!!opened.first, "Failed to open module");
+      const auto path = opened.second->GetPath()->AsString();
+      Check(path == module.Path, String("Location is not bound to the opened track: ") + path);
+      Check(opened.first->GetModuleInformation().Duration == module.Duration, "Opened wrong track");
+    }
+    CheckOpenFails(service, data, ZIP_MULTITRACK);
   }
 
   void TestOpenFailures(const Service& service)
@@ -597,8 +546,6 @@ namespace CoreMultitrackTest
     CheckOpenFails(service, multi, {});
     CheckOpenFails(service, single, "#1");
     CheckOpenFails(service, multi, invalidPath);
-    CheckOpenDataFails(service, single, "#1");
-    CheckOpenDataFails(service, multi, invalidPath);
   }
 }  // namespace CoreMultitrackTest
 

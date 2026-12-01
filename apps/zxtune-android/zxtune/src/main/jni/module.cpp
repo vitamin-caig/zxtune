@@ -288,9 +288,9 @@ EXPORTED void JNICALL Java_app_zxtune_core_jni_JniApi_loadModuleData(JNIEnv* env
   return Jni::Call(env, [=]() {
     try
     {
-      const auto data =
-          GetService().OpenData(Binary::CreateByteBufferContainer(env, buffer), Jni::JstringView(env, subpath));
-      return CallbacksJni::CallOnData(env, cb, *data);
+      auto data = Binary::CreateByteBufferContainer(env, buffer);
+      const auto result = GetService().OpenModule(std::move(data), Jni::JstringView(env, subpath));
+      return CallbacksJni::CallOnData(env, cb, *result.second->GetData());
     }
     catch (const Error& e)
     {

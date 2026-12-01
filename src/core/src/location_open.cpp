@@ -85,10 +85,10 @@ namespace ZXTune
     const Analysis::Path::Ptr Plugins;
   };
 
-  class TrimmedLocation : public DataLocation
+  class DataLocationWithData : public DataLocation
   {
   public:
-    TrimmedLocation(DataLocation::Ptr delegate, Binary::Container::Ptr data)
+    DataLocationWithData(DataLocation::Ptr delegate, Binary::Container::Ptr data)
       : Delegate(std::move(delegate))
       , Data(std::move(data))
     {}
@@ -126,13 +126,8 @@ namespace ZXTune
     return MakePtr<GeneratedLocation>(std::move(data), plugin, path);
   }
 
-  DataLocation::Ptr CreateTrimmedLocation(DataLocation::Ptr location, std::size_t size)
+  DataLocation::Ptr CreateLocationWithData(DataLocation::Ptr location, Binary::Container::Ptr data)
   {
-    auto data = location->GetData();
-    if (size == 0 || size >= data->Size())
-    {
-      return location;
-    }
-    return MakePtr<TrimmedLocation>(std::move(location), data->GetSubcontainer(0, size));
+    return MakePtr<DataLocationWithData>(std::move(location), std::move(data));
   }
 }  // namespace ZXTune

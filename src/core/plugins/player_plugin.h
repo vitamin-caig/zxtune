@@ -39,7 +39,9 @@ namespace ZXTune
     virtual Analysis::Result::Ptr Detect(Parameters::Accessor::Ptr params, DataLocation::Ptr inputData,
                                          Module::DetectCallback& callback) const = 0;
 
-    //! @brief Open module directly, returning parsed source to bound location data
+    //! @brief Open module directly
+    //! @return Holder and the parsed source used as bound location data. On success both are
+    //!         non-null and the source size is the consumed source size.
     virtual Module::FactoryResult TryOpen(Parameters::Accessor::Ptr params, const Binary::Container& data,
                                           Parameters::Container::Ptr properties) const = 0;
   };

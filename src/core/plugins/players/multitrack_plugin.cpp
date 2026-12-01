@@ -172,7 +172,7 @@ namespace ZXTune
       if (auto container = Decoder->Decode(*data))
       {
         const auto usedSize = container->Size();
-        inputData = CreateTrimmedLocation(std::move(inputData), usedSize);
+        inputData = CreateLocationWithData(std::move(inputData), container);
         if (DetectModules(params, std::move(inputData), container, callback))
         {
           return Analysis::CreateMatchedResult(usedSize);
