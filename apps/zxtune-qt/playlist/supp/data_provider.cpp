@@ -365,7 +365,7 @@ namespace
           Parameters::CreateMergedContainer(std::move(forcedProperties), Parameters::Container::Create());
       auto data = Source->GetData();
       const auto& subpath = ModuleId->Subpath();
-      auto module = Service->OpenModule(std::move(data), subpath, std::move(initialProperties));
+      auto module = Service->OpenModule(std::move(data), subpath, std::move(initialProperties)).first;
       if (subpath.empty())
       {
         if (const auto* const files = dynamic_cast<const Module::AdditionalFiles*>(module.get()))
@@ -656,8 +656,8 @@ namespace
       return Delegate->OpenData(std::move(data), subpath);
     }
 
-    Module::Holder::Ptr OpenModule(Binary::Container::Ptr data, StringView subpath,
-                                   Parameters::Container::Ptr initialProperties) const override
+    OpenResult OpenModule(Binary::Container::Ptr data, StringView subpath,
+                          Parameters::Container::Ptr initialProperties) const override
     {
       EnsureNotMainThread();
       return Delegate->OpenModule(std::move(data), subpath, std::move(initialProperties));

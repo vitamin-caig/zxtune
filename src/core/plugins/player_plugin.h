@@ -11,6 +11,7 @@
 #pragma once
 
 #include "core/src/location.h"
+#include "module/players/factory.h"
 
 #include "analysis/result.h"
 #include "core/plugin.h"
@@ -37,7 +38,8 @@ namespace ZXTune
     virtual Analysis::Result::Ptr Detect(const Parameters::Accessor& params, DataLocation::Ptr inputData,
                                          Module::DetectCallback& callback) const = 0;
 
-    virtual Module::Holder::Ptr TryOpen(const Parameters::Accessor& params, const Binary::Container& data,
-                                        Parameters::Container::Ptr initialProperties) const = 0;
+    //! @brief Open module directly, returning parsed source to bound location data
+    virtual Module::FactoryResult TryOpen(const Parameters::Accessor& params, const Binary::Container& data,
+                                          Parameters::Container::Ptr initialProperties) const = 0;
   };
 }  // namespace ZXTune

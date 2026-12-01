@@ -960,6 +960,11 @@ namespace ZXTune::Raw
       {
         const auto offset = pathIndex.GetIndex();
         const auto inData = location->GetData();
+        if (offset >= inData->Size())
+        {
+          // Wrapping null data would crash additional-file resolution instead of reporting the miss
+          return {};
+        }
         auto subData = inData->GetSubcontainer(offset, inData->Size() - offset);
         return CreateNestedLocation(std::move(location), std::move(subData), ID, pathComp);
       }

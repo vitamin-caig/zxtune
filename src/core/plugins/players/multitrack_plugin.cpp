@@ -99,8 +99,8 @@ namespace ZXTune
       return DetectModules(params, std::move(inputData), callback);
     }
 
-    Module::Holder::Ptr TryOpen(const Parameters::Accessor& params, const Binary::Container& data,
-                                Parameters::Container::Ptr properties) const override
+    Module::FactoryResult TryOpen(const Parameters::Accessor& params, const Binary::Container& data,
+                                  Parameters::Container::Ptr properties) const override
     {
       if (auto container = Decoder->Decode(data))
       {
@@ -113,7 +113,7 @@ namespace ZXTune
           Module::PropertiesHelper props(*properties);
           props.SetSource(*container);
           props.SetType(Identifier);
-          return holder;
+          return {std::move(holder), std::move(container)};
         }
       }
       return {};

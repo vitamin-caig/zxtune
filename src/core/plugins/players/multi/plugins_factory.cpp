@@ -24,9 +24,9 @@ namespace ZXTune
     {
       for (const auto& plugin : PlayerPlugin::Enumerate())
       {
-        if (auto holder = plugin->TryOpen(params, data, properties))
+        if (auto result = plugin->TryOpen(params, data, properties); result.first)
         {
-          return {std::move(holder), {}};
+          return result;
         }
       }
       return {};

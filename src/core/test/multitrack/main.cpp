@@ -51,6 +51,11 @@ namespace CoreMultitrackTest
   constexpr auto TS_TRACK = "../../../../samples/chiptunes/AY-3-8910/ts/INEEDREST.ts"sv;
   constexpr auto NSFE_TRACK = "../../../../samples/chiptunes/RP2A0X/nsfe/SuperContra.nsfe"sv;
   constexpr auto KSS_TRACK = "../../../../samples/chiptunes/Multi/kss/MSX_Fan.kss"sv;
+  constexpr auto ADDITIONAL_FILES_ZIP = "additional_files.zip"sv;
+  constexpr auto ZIP_SATELLITE_TRACK = "satellite/track.psf"sv;
+  constexpr auto ZIP_MISSING_TRACK = "missing/track.psf"sv;
+  constexpr auto ZIP_MULTITRACK = "multitrack/test.mod"sv;
+  constexpr auto MISSING_RAW_SATELLITE = "+1000"sv;
   constexpr auto SINGLE_TRACK_TITLE = "Love Is a Shield"sv;
   constexpr auto MULTI_TRACK_TITLE = "RoboCop 3"sv;
   constexpr uint_t MULTI_TRACKS_COUNT = 20;
@@ -114,6 +119,58 @@ namespace CoreMultitrackTest
     constexpr std::size_t EXTRA_BANKS_OFFSET = 13;
     bytes[EXTRA_BANKS_OFFSET] = 0;
     return result.CaptureResult();
+  }
+
+  Binary::Container::Ptr MakePsf(StringView lib, StringView title)
+  {
+    Binary::DataBuilder result;
+    const char signature[] = {'P', 'S', 'F', 1};
+    result.Add(Binary::View(signature, sizeof(signature)));
+    std::memset(result.Allocate(3 * sizeof(uint32_t)), 0, 3 * sizeof(uint32_t));
+    String tags;
+    if (!lib.empty() || !title.empty())
+    {
+      tags = "[TAG]\n";
+      if (!lib.empty())
+      {
+        tags += String("_lib=") + String(lib) + "\n";
+      }
+      if (!title.empty())
+      {
+        tags += String("title=") + String(title) + "\n";
+      }
+    }
+    if (!tags.empty())
+    {
+      result.Add(Binary::View(tags.data(), tags.size()));
+    }
+    return result.CaptureResult();
+  }
+
+  struct AdditionalFilesData
+  {
+    Binary::Container::Ptr Data;
+    String Path;
+  };
+
+  AdditionalFilesData MakeRawAdditionalFiles(bool available)
+  {
+    // Library data goes first and has no tags, so its parser stops at its own data end
+    // instead of consuming the following track; the track refers to it by raw offset.
+    constexpr std::size_t LIB_OFFSET = 64;
+    constexpr std::size_t HEAD_OFFSET = 128;
+    const auto lib = MakePsf({}, {});
+    const auto track =
+        MakePsf(available ? String("+") + std::to_string(LIB_OFFSET) : String(MISSING_RAW_SATELLITE), "Track"sv);
+    Binary::DataBuilder result;
+    if (available)
+    {
+      result.Resize(LIB_OFFSET);
+      result.Add(Binary::View(*lib));
+      result.Resize(HEAD_OFFSET);
+    }
+    result.Add(Binary::View(*track));
+    return {result.CaptureResult(), available ? String("+") + std::to_string(HEAD_OFFSET) : String("+0")};
   }
 
   struct DetectedModule
@@ -180,7 +237,7 @@ namespace CoreMultitrackTest
   Module::Holder::Ptr CheckOpen(const Service& service, const Binary::Container::Ptr& data, StringView path,
                                 StringView title)
   {
-    const auto holder = service.OpenModule(data, path, Parameters::Container::Create());
+    const auto holder = service.OpenModule(data, path, Parameters::Container::Create()).first;
     Check(!!holder, "Failed to open module");
     const auto actual = Parameters::GetString(*holder->GetModuleProperties(), Module::ATTR_TITLE);
     Check(actual == title, "Unexpected module title");
@@ -241,6 +298,35 @@ namespace CoreMultitrackTest
     Check(std::memcmp(actual->Start(), expected->Start(), expected->Size()) == 0, "Unexpected module data");
   }
 
+  void CheckOpenData(const Service& service, const Binary::Container::Ptr& data, StringView path,
+                     const Binary::Container::Ptr& expected)
+  {
+    const auto opened = service.OpenModule(data, path, Parameters::Container::Create());
+    Check(!!opened.first, "Failed to open module");
+    CheckData(opened.second->GetData(), expected);
+  }
+
+  void CheckAdditionalFiles(const Service& service, const Binary::Container::Ptr& data, StringView path, bool available,
+                            StringView missing = {})
+  {
+    try
+    {
+      const auto opened = service.OpenModule(data, path, Parameters::Container::Create());
+      Check(available, "Expected additional files resolution failure");
+      Check(!!opened.first, "Failed to open module");
+      const auto title = Parameters::GetString(*opened.first->GetModuleProperties(), Module::ATTR_TITLE);
+      Check(title == "Track", String("Unexpected module title: ") + title);
+      opened.first->GetModuleInformation();
+    }
+    catch (const Error& e)
+    {
+      const auto details = e.ToString();
+      Check(!available, String("Unexpected additional files resolution failure: ") + details);
+      Check(details.find("additional files") != String::npos, String("Unexpected error: ") + details);
+      Check(details.find(missing) != String::npos, String("Missing satellite is not identified: ") + details);
+    }
+  }
+
   void CheckTrailingData(const Service& service, const Binary::Container::Ptr& data, uint_t expectedCount,
                          std::size_t expectedDataSize)
   {
@@ -295,6 +381,8 @@ namespace CoreMultitrackTest
     std::cout << "Testing trailing data is excluded from module location" << std::endl;
     const auto pt3 = ReadPath(PT3_TRACK);
     CheckTrailingData(service, pt3, 1, pt3->Size());
+    CheckOpenData(service, AddTail(pt3, PREFIX_SIZE), {}, pt3);
+    CheckOpenData(service, AddTail(pt3, PREFIX_SIZE), "+0"sv, pt3);
 
     std::cout << "Testing multitrack plugin with trailing data" << std::endl;
     const auto sid = ReadFile(MULTI_TRACK);
@@ -302,6 +390,7 @@ namespace CoreMultitrackTest
     CheckTrailingData(service, sid, MULTI_TRACKS_COUNT, sid->Size() + PREFIX_SIZE);
     const auto nsfe = ReadPath(NSFE_TRACK);
     CheckTrailingData(service, nsfe, NSFE_TRACKS_COUNT, nsfe->Size());
+    CheckOpenData(service, AddTail(nsfe, PREFIX_SIZE), "#2", nsfe);
   }
 
   void TestExternalParsingTrailingData(const Service& service)
@@ -340,8 +429,9 @@ namespace CoreMultitrackTest
     CheckData(callback.Modules.front().Data, pt3);
 
     const auto properties = Parameters::Container::Create();
-    const auto holder = (*plugin)->TryOpen(params, *pt3, properties);
-    Check(!!holder, "Failed to open PT3");
+    const auto opened = (*plugin)->TryOpen(params, *pt3, properties);
+    Check(!!opened.first, "Failed to open PT3");
+    Check(opened.second && opened.second->Size() == pt3->Size(), "Unexpected source size");
     for (const auto* written : {properties.get(), callback.WrittenProperties.get()})
     {
       Check(written->FindInteger(Module::ATTR_SIZE) == pt3->Size(), "Source size was not published");
@@ -360,6 +450,36 @@ namespace CoreMultitrackTest
     std::cout << "Testing prefixed multiple tracks are not auto-detected" << std::endl;
     const auto data = AddPrefix(ReadFile(MULTI_TRACK), PREFIX_SIZE);
     Check(Detect(service, data).empty(), "Unexpected detected modules count");
+  }
+
+  void TestAdditionalFiles(const Service& service)
+  {
+    std::cout << "Testing available additional files in raw data" << std::endl;
+    const auto availableRaw = MakeRawAdditionalFiles(true);
+    CheckAdditionalFiles(service, availableRaw.Data, availableRaw.Path, true);
+    std::cout << "Testing unavailable additional files in raw data" << std::endl;
+    const auto unavailableRaw = MakeRawAdditionalFiles(false);
+    CheckAdditionalFiles(service, unavailableRaw.Data, unavailableRaw.Path, false, MISSING_RAW_SATELLITE);
+    std::cout << "Testing available additional files in zip archive" << std::endl;
+    const auto archive = ReadPath(ADDITIONAL_FILES_ZIP);
+    CheckAdditionalFiles(service, archive, ZIP_SATELLITE_TRACK, true);
+    std::cout << "Testing unavailable additional files in zip archive" << std::endl;
+    CheckAdditionalFiles(service, archive, ZIP_MISSING_TRACK, false, "lib.psf"sv);
+  }
+
+  void TestMultitrackArchiveMember(const Service& service)
+  {
+    std::cout << "Testing multitrack archive member without track suffix" << std::endl;
+    const auto data = ReadPath(ADDITIONAL_FILES_ZIP);
+    CollectCallback callback;
+    service.OpenModule(data, ZIP_MULTITRACK, callback);
+    const auto& modules = callback.Modules;
+    Check(modules.size() == 2, "Unexpected detected modules count");
+    const auto opened = service.OpenModule(data, ZIP_MULTITRACK, Parameters::Container::Create());
+    Check(!!opened.first, "Failed to open module");
+    const auto path = opened.second->GetPath()->AsString();
+    Check(path == modules.back().Path, String("Location is not bound to the opened track: ") + path);
+    Check(opened.first->GetModuleInformation().Duration == modules.back().Duration, "Opened wrong track");
   }
 
   void TestOpenFailures(const Service& service)
@@ -389,6 +509,8 @@ int main()
     TestTrailingData(*service);
     TestExternalParsingTrailingData(*service);
     TestComposite(*service);
+    TestAdditionalFiles(*service);
+    TestMultitrackArchiveMember(*service);
     TestShadowedSourceSize(*params);
     TestPrefixedSingleTrack(*service);
     TestPrefixedMultipleTracks(*service);

@@ -23,6 +23,7 @@
 
 #include "error_tools.h"
 #include "make_ptr.h"
+#include "string_type.h"
 #include "string_view.h"
 
 namespace ZXTune
@@ -38,36 +39,24 @@ namespace ZXTune
     virtual DataLocation::Ptr OpenLocation(Binary::Container::Ptr data, StringView subpath) const = 0;
   };
 
-  class ResolveAdditionalFilesAdapter : public Module::DetectCallbackDelegate
+  class AdditionalFilesResolver
   {
   public:
-    ResolveAdditionalFilesAdapter(const LocationSource& src, Binary::Container::Ptr data,
-                                  Module::DetectCallback& delegate)
-      : DetectCallbackDelegate(delegate)
-      , Source(std::make_unique<FullpathFilesSource>(src, std::move(data)))
+    AdditionalFilesResolver(const LocationSource& src, Binary::Container::Ptr data)
+      : Source(std::make_unique<FullpathFilesSource>(src, std::move(data)))
     {}
 
-    void ProcessModule(const DataLocation& location, Module::Holder::Ptr holder) override
+    // @throws Error
+    void Resolve(const DataLocation& location, const Module::Holder& holder) const
     {
-      if (const auto* const files = dynamic_cast<const Module::AdditionalFiles*>(holder.get()))
+      if (const auto* const files = dynamic_cast<const Module::AdditionalFiles*>(&holder))
       {
-        const auto path = location.GetPath();
-        if (const auto dir = path->GetParent())
+        if (const auto dir = location.GetPath()->GetParent())
         {
-          try
-          {
-            const ArchivedFilesSource source(dir, Source);
-            ResolveAdditionalFiles(source, *files);
-          }
-          catch (const Error& e)
-          {
-            Dbg(e.ToString().c_str());
-            Delegate.ProcessUnknownData(location);
-            return;
-          }
+          const ArchivedFilesSource source(dir, Source);
+          ResolveAdditionalFiles(source, *files);
         }
       }
-      Delegate.ProcessModule(location, std::move(holder));
     }
 
   private:
@@ -140,6 +129,40 @@ namespace ZXTune
     const CachedFilesSource Source;
   };
 
+  class ResolveAdditionalFilesAdapter : public Module::DetectCallbackDelegate
+  {
+  public:
+    ResolveAdditionalFilesAdapter(const LocationSource& src, Binary::Container::Ptr data,
+                                  Module::DetectCallback& delegate, bool propagateErrors = false)
+      : DetectCallbackDelegate(delegate)
+      , Resolver(src, std::move(data))
+      , PropagateErrors(propagateErrors)
+    {}
+
+    void ProcessModule(const DataLocation& location, Module::Holder::Ptr holder) override
+    {
+      try
+      {
+        Resolver.Resolve(location, *holder);
+      }
+      catch (const Error& e)
+      {
+        if (PropagateErrors)
+        {
+          throw;
+        }
+        Dbg(e.ToString().c_str());
+        Delegate.ProcessUnknownData(location);
+        return;
+      }
+      Delegate.ProcessModule(location, std::move(holder));
+    }
+
+  private:
+    const AdditionalFilesResolver Resolver;
+    const bool PropagateErrors;
+  };
+
   class OpenModuleCallback : public Module::DetectCallback
   {
   public:
@@ -153,8 +176,13 @@ namespace ZXTune
       return Properties;
     }
 
-    void ProcessModule(const DataLocation& /*location*/, Module::Holder::Ptr holder) override
+    void ProcessModule(const DataLocation& location, Module::Holder::Ptr holder) override
     {
+      // Detected location data is already bound to the parsed source
+      LocationData = location.GetData();
+      UsedSize = LocationData->Size();
+      PluginsChain = location.GetPluginsChain()->AsString();
+      Path = location.GetPath()->AsString();
       Result = std::move(holder);
     }
 
@@ -168,9 +196,33 @@ namespace ZXTune
       return Result;
     }
 
+    std::size_t GetUsedSize() const
+    {
+      return UsedSize;
+    }
+
+    Binary::Container::Ptr GetLocationData() const
+    {
+      return LocationData;
+    }
+
+    const String& GetPluginsChain() const
+    {
+      return PluginsChain;
+    }
+
+    const String& GetPath() const
+    {
+      return Path;
+    }
+
   private:
     mutable Parameters::Container::Ptr Properties;
     Module::Holder::Ptr Result;
+    Binary::Container::Ptr LocationData;
+    String PluginsChain;
+    String Path;
+    std::size_t UsedSize = 0;
   };
 
   class ServiceImpl
@@ -188,19 +240,32 @@ namespace ZXTune
       return OpenLocation(std::move(data), subpath)->GetData();
     }
 
-    Module::Holder::Ptr OpenModule(Binary::Container::Ptr data, StringView subpath,
-                                   Parameters::Container::Ptr initialProperties) const override
+    OpenResult OpenModule(Binary::Container::Ptr data, StringView subpath,
+                          Parameters::Container::Ptr initialProperties) const override
     {
       if (subpath.empty())
       {
-        return OpenModule(*data, initialProperties);
+        auto location = OpenLocation(std::move(data), subpath);
+        for (const auto& plugin : PlayerPlugin::Enumerate())
+        {
+          if (auto result = plugin->TryOpen(*Params, *location->GetData(), initialProperties); result.first)
+          {
+            const auto usedSize = result.second ? result.second->Size() : 0;
+            return {std::move(result.first), CreateTrimmedLocation(std::move(location), usedSize)};
+          }
+        }
       }
       else
       {
         OpenModuleCallback callback(std::move(initialProperties));
-        OpenModule(std::move(data), subpath, callback);
-        return callback.GetResult();
+        OpenModuleWithLocation(std::move(data), subpath, callback, true);
+        if (auto holder = callback.GetResult())
+        {
+          auto location = CreateLocation(callback.GetLocationData(), callback.GetPluginsChain(), callback.GetPath());
+          return {std::move(holder), CreateTrimmedLocation(std::move(location), callback.GetUsedSize())};
+        }
       }
+      throw Error(THIS_LINE, translate("Failed to find module at specified location."));
     }
 
     void DetectModules(Binary::Container::Ptr data, Module::DetectCallback& callback) const override
@@ -211,12 +276,7 @@ namespace ZXTune
 
     void OpenModule(Binary::Container::Ptr data, StringView subpath, Module::DetectCallback& callback) const override
     {
-      ResolveAdditionalFilesAdapter adapter(*this, data, callback);
-      auto location = OpenLocation(std::move(data), subpath);
-      if (!DetectBy(PlayerPlugin::Enumerate(), std::move(location), adapter))
-      {
-        throw Error(THIS_LINE, translate("Failed to find module at specified location."));
-      }
+      OpenModuleWithLocation(std::move(data), subpath, callback);
     }
 
   private:
@@ -274,17 +334,16 @@ namespace ZXTune
       return {};
     }
 
-    Module::Holder::Ptr OpenModule(const Binary::Container& data,
-                                   const Parameters::Container::Ptr& initialProperties) const
+    DataLocation::Ptr OpenModuleWithLocation(Binary::Container::Ptr data, StringView subpath,
+                                             Module::DetectCallback& callback, bool propagateErrors = false) const
     {
-      for (const auto& plugin : PlayerPlugin::Enumerate())
+      ResolveAdditionalFilesAdapter adapter(*this, data, callback, propagateErrors);
+      auto location = OpenLocation(std::move(data), subpath);
+      if (!DetectBy(PlayerPlugin::Enumerate(), location, adapter))
       {
-        if (auto holder = plugin->TryOpen(*Params, data, initialProperties))
-        {
-          return holder;
-        }
+        throw Error(THIS_LINE, translate("Failed to find module at specified location."));
       }
-      throw Error(THIS_LINE, translate("Failed to find module at specified location."));
+      return location;
     }
 
     void DetectModules(const DataLocation::Ptr& location, Module::DetectCallback& callback) const

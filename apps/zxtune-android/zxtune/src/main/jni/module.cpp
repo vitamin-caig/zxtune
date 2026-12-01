@@ -174,7 +174,8 @@ namespace
     try
     {
       auto initialProperties = Parameters::Container::Create();
-      return GetService().OpenModule(std::move(data), subpath, std::move(initialProperties));
+      auto result = GetService().OpenModule(std::move(data), subpath, std::move(initialProperties));
+      return std::move(result.first);
     }
     catch (const Error& e)
     {
