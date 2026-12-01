@@ -112,14 +112,11 @@ namespace ZXTune
       {
         return {};
       }
-      auto targetProperties = std::move(properties);
-      auto parameters = Parameters::CreateMergedAccessor(targetProperties, params);
+      // Single-use: consumes params/properties after the content branch is selected.
       const auto create = [&](Formats::Multitrack::Container::Ptr content) -> Module::FactoryResult {
-        Module::PropertiesHelper props(*targetProperties);
-        if (auto holder = Factory->CreateModule(std::move(parameters), *content, targetProperties))
+        auto parameters = Parameters::CreateMergedAccessor(properties, std::move(params));
+        if (auto holder = Factory->CreateModule(std::move(parameters), *content, std::move(properties)))
         {
-          props.SetSource(*content);
-          props.SetType(Identifier);
           return {std::move(holder), std::move(content)};
         }
         return {};

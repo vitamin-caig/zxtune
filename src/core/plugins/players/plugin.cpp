@@ -89,16 +89,8 @@ namespace ZXTune
     {
       if (Decoder->Check(data))
       {
-        auto targetProperties = std::move(properties);
-        auto parameters = Parameters::CreateMergedAccessor(targetProperties, params);
-        Module::PropertiesHelper props(*targetProperties);
-        auto result = Factory->CreateModule(std::move(parameters), data, targetProperties);
-        if (result.first && result.second)
-        {
-          props.SetSource(*result.second);
-          props.SetType(Identifier);
-          return result;
-        }
+        auto parameters = Parameters::CreateMergedAccessor(properties, std::move(params));
+        return Factory->CreateModule(std::move(parameters), data, std::move(properties));
       }
       return {};
     }
@@ -180,13 +172,9 @@ namespace ZXTune
     {
       if (auto container = Decoder->Decode(data))
       {
-        auto targetProperties = std::move(properties);
-        auto parameters = Parameters::CreateMergedAccessor(targetProperties, params);
-        Module::PropertiesHelper props(*targetProperties);
-        if (auto holder = Factory->CreateModule(std::move(parameters), *container, targetProperties))
+        auto parameters = Parameters::CreateMergedAccessor(properties, std::move(params));
+        if (auto holder = Factory->CreateModule(std::move(parameters), *container, std::move(properties)))
         {
-          props.SetSource(*container);
-          props.SetType(Identifier);
           return {std::move(holder), std::move(container)};
         }
       }

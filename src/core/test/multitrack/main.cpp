@@ -462,7 +462,7 @@ namespace CoreMultitrackTest
     Check(!!converted, "Failed to convert nested MTC AY module");
   }
 
-  void TestShadowedSourceSize(Parameters::Accessor::Ptr params)
+  void TestShadowedSourceSize(const Service& service, Parameters::Accessor::Ptr params)
   {
     std::cout << "Testing callback-provided size does not limit module location" << std::endl;
     const auto pt3 = ReadPath(PT3_TRACK);
@@ -477,10 +477,20 @@ namespace CoreMultitrackTest
     CheckData(callback.Modules.front().Data, pt3);
 
     const auto properties = Parameters::Container::Create();
-    const auto opened = (*plugin)->TryOpen(params, *pt3, properties);
+    const auto opened = (*plugin)->TryOpen(std::move(params), *pt3, properties);
     Check(!!opened.first, "Failed to open PT3");
     Check(opened.second && opened.second->Size() == pt3->Size(), "Unexpected source size");
-    Check(properties->FindInteger(Module::ATTR_SIZE) == pt3->Size(), "Source size was not published");
+    Check(!properties->FindInteger(Module::ATTR_SIZE), "TryOpen published source size");
+    Check(!properties->FindInteger(Module::ATTR_CRC), "TryOpen published source CRC");
+    Check(!properties->FindInteger(Module::ATTR_FIXEDCRC), "TryOpen published source fixed CRC");
+
+    const auto viaService = service.OpenModule(pt3, {});
+    Check(!!viaService.first, "Failed to open PT3 via service");
+    const auto serviceProperties = viaService.first->GetModuleProperties();
+    Check(Parameters::GetInteger<std::size_t>(*serviceProperties, Module::ATTR_SIZE) == pt3->Size(),
+          "Service did not publish source size");
+    Check(!!serviceProperties->FindInteger(Module::ATTR_CRC), "Service did not publish source CRC");
+    Check(!!serviceProperties->FindInteger(Module::ATTR_FIXEDCRC), "Service did not publish source fixed CRC");
   }
 
   void TestPrefixedSingleTrack(const Service& service)
@@ -566,7 +576,7 @@ int main()
     TestNestedMtcConversion(*service);
     TestAdditionalFiles(*service);
     TestMultitrackArchiveMember(*service);
-    TestShadowedSourceSize(params);
+    TestShadowedSourceSize(*service, params);
     TestPrefixedSingleTrack(*service);
     TestPrefixedMultipleTracks(*service);
     TestOpenFailures(*service);

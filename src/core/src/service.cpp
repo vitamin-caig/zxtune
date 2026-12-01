@@ -12,15 +12,16 @@
 
 #include "core/plugins/archive_plugin.h"
 #include "core/plugins/player_plugin.h"
+#include "core/plugins/players/multi/plugins_factory.h"
 #include "core/src/callback.h"
 #include "core/src/l10n.h"
 #include "core/src/location.h"
+#include "module/players/properties_helper.h"
 
 #include "core/additional_files_resolve.h"
 #include "debug/log.h"
 #include "module/attributes.h"
 #include "parameters/container.h"
-#include "parameters/merged_accessor.h"
 #include "parameters/merged_container.h"
 #include "strings/map.h"
 
@@ -175,6 +176,7 @@ namespace ZXTune
     explicit ServiceImpl(Parameters::Accessor::Ptr params)
       : Params(std::move(params))
       , CombinedArchives(EnumerateCombinedArchives())
+      , PlayerFactory(CreatePluginsDelegateFactory())
     {}
 
     OpenResult OpenModule(Binary::Container::Ptr data, StringView subpath,
@@ -182,31 +184,25 @@ namespace ZXTune
     {
       auto sourceData = data;
       auto location = OpenLocation(std::move(data), subpath);
-      auto moduleOverrides = overrides ? overrides->GetModuleOverrides(location->GetPath()->AsString())
-                                       : Parameters::Accessor::Ptr{};
-      const auto container = location->GetPluginsChain()->AsString();
-      for (const auto& plugin : PlayerPlugin::Enumerate())
+      auto targetProperties = Parameters::Container::Create();
+      if (auto moduleOverrides = overrides ? overrides->GetModuleOverrides(location->GetPath()->AsString())
+                                           : Parameters::Accessor::Ptr{})
       {
-        auto targetProperties = Parameters::Container::Create();
-        if (!container.empty())
-        {
-          targetProperties->SetValue(Module::ATTR_CONTAINER, container);
-        }
-        if (moduleOverrides)
-        {
-          targetProperties = Parameters::CreateMergedContainer(moduleOverrides, std::move(targetProperties));
-        }
-        auto parameters = Parameters::CreateMergedAccessor(targetProperties, Params);
-        if (auto result = plugin->TryOpen(std::move(parameters), *location->GetData(), std::move(targetProperties));
-            result.first)
-        {
-          location = CreateLocationWithData(std::move(location), std::move(result.second));
-          AdditionalFilesResolver resolver(*this, std::move(sourceData));
-          resolver.Resolve(*location, *result.first);
-          return {std::move(result.first), std::move(location)};
-        }
+        targetProperties = Parameters::CreateMergedContainer(std::move(moduleOverrides), std::move(targetProperties));
       }
-      throw Error(THIS_LINE, translate("Failed to find module at specified location."));
+      Module::PropertiesHelper props(*targetProperties);
+      props.SetContainer(location->GetPluginsChain()->AsString());
+      auto result = PlayerFactory->CreateModule(Params, *location->GetData(), targetProperties);
+      if (!result.first)
+      {
+        throw Error(THIS_LINE, translate("Failed to find module at specified location."));
+      }
+      auto source = std::move(result.second);
+      props.SetSource(*source);
+      location = CreateLocationWithData(std::move(location), std::move(source));
+      AdditionalFilesResolver resolver(*this, std::move(sourceData));
+      resolver.Resolve(*location, *result.first);
+      return {std::move(result.first), std::move(location)};
     }
 
     void DetectModules(Binary::Container::Ptr data, Module::DetectCallback& callback) const override
@@ -345,6 +341,7 @@ namespace ZXTune
   private:
     const Parameters::Accessor::Ptr Params;
     const std::vector<ArchivePlugin::Ptr> CombinedArchives;
+    const Module::Factory::Ptr PlayerFactory;
   };
 
   Service::Ptr Service::Create(Parameters::Accessor::Ptr parameters)

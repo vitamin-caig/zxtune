@@ -11,9 +11,9 @@
 #include "core/plugins/players/multi/plugins_factory.h"
 
 #include "core/plugins/player_plugin.h"
+#include "module/players/properties_helper.h"
 
 #include "parameters/container.h"
-#include "parameters/merged_accessor.h"
 #include "parameters/merged_container.h"
 
 #include "make_ptr.h"
@@ -31,10 +31,12 @@ namespace ZXTune
       for (const auto& plugin : PlayerPlugin::Enumerate())
       {
         // Supplied stream/track/tune values must shadow decoder-derived ones.
-        auto targetProperties = Parameters::CreateMergedContainer(properties, Parameters::Container::Create());
-        auto parameters = Parameters::CreateMergedAccessor(targetProperties, params);
-        if (auto result = plugin->TryOpen(std::move(parameters), data, std::move(targetProperties)); result.first)
+        auto targetProperties = Parameters::Container::Create();
+        auto mergedProperties = Parameters::CreateMergedContainer(properties, targetProperties);
+        if (auto result = plugin->TryOpen(params, data, std::move(mergedProperties)); result.first)
         {
+          // Must be after TryOpen so nested streams resolve their own type first.
+          Module::PropertiesHelper(*targetProperties).SetType(plugin->Id());
           return result;
         }
       }
