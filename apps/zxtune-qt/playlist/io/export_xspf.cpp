@@ -14,9 +14,11 @@
 #include "apps/zxtune-qt/ui/utils.h"
 
 #include "core/plugins/archives/zdata_supp.h"
+#include "formats/archived/multitrack/filename.h"
 #include "zxtune.h"
 
 #include "debug/log.h"
+#include "formats/multitrack/container.h"
 #include "module/attributes.h"
 #include "parameters/convert.h"
 #include "sound/parameters.h"
@@ -345,6 +347,17 @@ namespace
     const QDir Root;
   };
 
+  String GetTrackSubpath(const Binary::Data& content)
+  {
+    const auto* const container = dynamic_cast<const Formats::Multitrack::Container*>(&content);
+    if (container && container->TracksCount() > 1)
+    {
+      return String(1, Module::SUBPATH_DELIMITER)
+             + Formats::Archived::MultitrackArchives::CreateFilename(container->StartTrackIndex() + 1);
+    }
+    return {};
+  }
+
   class ItemContentLocationWriter : public ItemWriter
   {
   public:
@@ -356,7 +369,8 @@ namespace
       {
         const ZXTune::DataLocation::Ptr container = ZXTune::BuildZdataContainer(*rawContent);
         const String id = container->GetPath()->AsString();
-        saver.SaveModuleLocation(StringView{XSPF::EMBEDDED_PREFIX.data(), XSPF::EMBEDDED_PREFIX.size()} + id);
+        saver.SaveModuleLocation(StringView{XSPF::EMBEDDED_PREFIX.data(), XSPF::EMBEDDED_PREFIX.size()} + id
+                                 + GetTrackSubpath(*rawContent));
         if (Ids.insert(id).second)
         {
           saver.SaveData(*container->GetData());
