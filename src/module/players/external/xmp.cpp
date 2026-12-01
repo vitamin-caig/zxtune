@@ -23,8 +23,12 @@
 #include "make_ptr.h"
 
 #include "3rdparty/xmp/include/xmp.h"
+#include "3rdparty/xmp/src/common.h"
 #include "3rdparty/xmp/src/xmp_private.h"
 
+#include <algorithm>
+#include <limits>
+#include <optional>
 #include <utility>
 
 namespace Module::Xmp
@@ -56,6 +60,17 @@ namespace Module::Xmp
       CheckError(func(Data, p...));
     }
 
+    bool PlayFrame()
+    {
+      const auto result = ::xmp_play_frame(Data);
+      if (result == -XMP_END)
+      {
+        return false;
+      }
+      CheckError(result);
+      return true;
+    }
+
   private:
     static void CheckError(int code)
     {
@@ -82,6 +97,17 @@ namespace Module::Xmp
     {
       ::xmp_release_module(Data);
     }
+
+    void StartPlayer(int sampleRate)
+    {
+      Call(&::xmp_start_player, sampleRate, 0);
+      // The bundled libxmp leaves pending row and pattern effects across restarts.
+      auto& flow = static_cast<context_data*>(static_cast<void*>(Data))->p.flow;
+      flow.delay = 0;
+      flow.skip_fetch = 0;
+      flow.loop_chn = 0;
+      flow.rowdelay = 0;
+    }
   };
 
   using DurationType = Time::Milliseconds;
@@ -96,14 +122,18 @@ namespace Module::Xmp
 
   State MakeTrackState(const xmp_frame_info& info)
   {
-    return {.At = Time::AtMillisecond() + DurationType(info.time),
-            .LoopCount = static_cast<uint_t>(info.loop_count),
-            .Track = {{.Position = static_cast<uint_t>(info.pos),
-                       .Pattern = static_cast<uint_t>(info.pattern),
-                       .Line = static_cast<uint_t>(info.row),
-                       .Tempo = static_cast<uint_t>(info.speed),
-                       .Quirk = static_cast<uint_t>(info.frame),
-                       .Channels = static_cast<uint_t>(info.virt_used)}}};
+    State result{.At = Time::AtMillisecond() + DurationType(info.time),
+                 .LoopCount = static_cast<uint_t>(info.loop_count)};
+    if (info.row >= 0 && info.row < info.num_rows)
+    {
+      result.Track = {.Position = static_cast<uint_t>(info.pos),
+                      .Pattern = static_cast<uint_t>(info.pattern),
+                      .Line = static_cast<uint_t>(info.row),
+                      .Tempo = static_cast<uint_t>(info.speed),
+                      .Quirk = static_cast<uint_t>(std::max(0, info.frame)),
+                      .Channels = static_cast<uint_t>(info.virt_used)};
+    }
+    return result;
   }
 
   class XmpParameters
@@ -147,9 +177,11 @@ namespace Module::Xmp
       : Ctx(std::move(ctx))
       , Params(std::move(params))
       , ChannelsCount(channels)
+      , SampleRate(static_cast<int>(samplerate))
     {
       // Required in order to perform initial seeking
-      Ctx->Call(&::xmp_start_player, static_cast<int>(samplerate), 0);
+      Ctx->StartPlayer(SampleRate);
+      CurrentState = InitialState = ReadInitialState();
     }
 
     ~Renderer() override
@@ -159,45 +191,112 @@ namespace Module::Xmp
 
     Module::State GetState() const override
     {
-      return MakeTrackState(State);
+      return CurrentState;
     }
 
     Sound::Chunk Render() override
+    {
+      if (PendingPosition && Params.IsChanged())
+      {
+        SetPosition(*PendingPosition);
+      }
+      auto frame = std::exchange(PendingPosition, {}) ? std::move(PendingFrame) : RenderFrame();
+      if (!frame.Audio.empty())
+      {
+        CurrentState = frame.EndState;
+      }
+      return std::move(frame.Audio);
+    }
+
+    void Reset() override
+    {
+      Params.Reset();
+      Ctx->StartPlayer(SampleRate);
+      CurrentState = InitialState;
+      PendingPosition.reset();
+      PendingFrame = {};
+    }
+
+    void SetPosition(Time::AtMillisecond request) override
+    {
+      static_assert(request.PER_SECOND == DurationType::PER_SECOND, "Fail");
+      // This libxmp only applies repositioning when the native order changes.
+      Reset();
+      const auto time = std::min<uint_t>(request.Get(), std::numeric_limits<int>::max());
+      Ctx->Call(&::xmp_seek_time, static_cast<int>(time));
+      // The backend reads the state before Render(). Keep the matching PCM for that call.
+      PendingFrame = RenderFrame();
+      PendingPosition = request;
+      CurrentState = PendingFrame.EndState;
+      const auto end = CurrentState.At.Get();
+      CurrentState.At = Time::AtMillisecond(end - std::min(end, PendingFrame.Duration.Get()));
+    }
+
+  private:
+    struct RenderedFrame
+    {
+      Module::State EndState;
+      DurationType Duration;
+      Sound::Chunk Audio;
+    };
+
+    RenderedFrame RenderFrame()
     {
       static_assert(Sound::Sample::CHANNELS == 2, "Incompatible sound channels count");
       static_assert(Sound::Sample::BITS == 16, "Incompatible sound bits count");
       static_assert(Sound::Sample::MID == 0, "Incompatible sound sample type");
       static_assert(sizeof(Sound::Sample) == 4, "Incompatible sound sample size");
 
-      for (;;)
+      ApplyParameters();
+      while (Ctx->PlayFrame())
       {
-        ApplyParameters();
-        Ctx->Call(&::xmp_play_frame);
-        Ctx->Call(&::xmp_get_frame_info, &State);
-        if (const std::size_t bytes = State.buffer_size)
+        xmp_frame_info frame;
+        Ctx->Call(&::xmp_get_frame_info, &frame);
+        if (const std::size_t bytes = frame.buffer_size)
         {
           const std::size_t samples = bytes / sizeof(Sound::Sample);
           Sound::Chunk chunk(samples);
-          std::memcpy(chunk.data(), State.buffer, samples * sizeof(Sound::Sample));
-          return chunk;
+          std::memcpy(chunk.data(), frame.buffer, samples * sizeof(Sound::Sample));
+          const auto duration = Time::Microseconds(std::max(0, frame.frame_time)).CastTo<Time::Millisecond>();
+          return {MakeTrackState(frame), duration, std::move(chunk)};
         }
       }
       return {};
     }
 
-    void Reset() override
+    Module::State ReadInitialState() const
     {
-      Params.Reset();
-      Ctx->Call(&::xmp_restart_module);
+      xmp_frame_info frame;
+      Ctx->Call(&::xmp_get_frame_info, &frame);
+      if (!frame.num_rows)
+      {
+        // libxmp can still report order zero when the sequence starts after a skip marker.
+        xmp_module_info info;
+        Ctx->Call(&::xmp_get_module_info, &info);
+        if (frame.sequence >= 0 && frame.sequence < info.num_sequences)
+        {
+          const auto& mod = *info.mod;
+          constexpr int END_MARKER = 0xff;
+          for (int pos = info.seq_data[frame.sequence].entry_point; pos >= 0 && pos < mod.len; ++pos)
+          {
+            const auto pattern = mod.xxo[pos];
+            if (pattern < mod.pat && mod.xxp[pattern])
+            {
+              frame.pos = pos;
+              frame.pattern = pattern;
+              frame.num_rows = mod.xxp[pattern]->rows;
+              break;
+            }
+            if (pattern == END_MARKER)
+            {
+              break;
+            }
+          }
+        }
+      }
+      return MakeTrackState(frame);
     }
 
-    void SetPosition(Time::AtMillisecond request) override
-    {
-      static_assert(request.PER_SECOND == DurationType::PER_SECOND, "Fail");
-      Ctx->Call(&::xmp_seek_time, int(request.Get()));
-    }
-
-  private:
     void ApplyParameters()
     {
       if (Params.IsChanged())
@@ -219,9 +318,13 @@ namespace Module::Xmp
 
   private:
     const Context::Ptr Ctx;
-    xmp_frame_info State;
+    Module::State InitialState;
+    Module::State CurrentState;
+    RenderedFrame PendingFrame;
+    std::optional<Time::AtMillisecond> PendingPosition;
     XmpParameters Params;
     const uint_t ChannelsCount;
+    const int SampleRate;
   };
 
   class Holder : public Module::Holder
@@ -275,7 +378,7 @@ namespace Module::Xmp
       : Loader(loader)
     {}
 
-    Module::Holder::Ptr CreateModule(const Parameters::Accessor& /*params*/,
+    Module::Holder::Ptr CreateModule(Parameters::Accessor::Ptr /*params*/,
                                      const Formats::Chiptune::Container& container,
                                      Parameters::Container::Ptr properties) const override
     {

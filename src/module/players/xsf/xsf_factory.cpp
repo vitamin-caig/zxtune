@@ -159,8 +159,8 @@ namespace Module::XSF
       : Create(create)
     {}
 
-    FactoryResult CreateModule(const Parameters::Accessor& params, const Binary::Container& rawData,
-                               Parameters::Container::Ptr properties) const override
+    Module::FactoryResult CreateModule(Parameters::Accessor::Ptr params, const Binary::Container& rawData,
+                                       Parameters::Container::Ptr properties) const override
     {
       try
       {
@@ -168,7 +168,7 @@ namespace Module::XSF
         File file;
         if (auto source = Parse(rawData, file))
         {
-          FillDuration(params, file);
+          FillDuration(*params, file);
           if (file.Dependencies.empty())
           {
             Dbg("Singlefile");

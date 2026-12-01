@@ -128,7 +128,7 @@ namespace ZXTune
       return Decoder->GetFormat();
     }
 
-    Analysis::Result::Ptr Detect(const Parameters::Accessor& params, DataLocation::Ptr input,
+    Analysis::Result::Ptr Detect(Parameters::Accessor::Ptr params, DataLocation::Ptr input,
                                  ArchiveCallback& callback) const override
     {
       auto rawData = input->GetData();
@@ -141,7 +141,7 @@ namespace ZXTune
         }
         return Analysis::CreateMatchedResult(archive->Size());
       }
-      return ZXTune::CreateUnmatchedResult(params, Decoder->GetFormat(), std::move(rawData));
+      return ZXTune::CreateUnmatchedResult(*params, Decoder->GetFormat(), std::move(rawData));
     }
 
     DataLocation::Ptr TryOpen(const Parameters::Accessor& /*params*/, DataLocation::Ptr location,

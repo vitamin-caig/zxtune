@@ -14,14 +14,19 @@
 #include "module/players/aym/aym_base.h"
 #include "module/players/aym/aym_properties_helper.h"
 #include "module/players/aym/turbosound.h"
+#include "module/players/multitrack/multi.h"
 #include "module/players/properties_helper.h"
 
 #include "debug/log.h"
 #include "module/attributes.h"
 #include "parameters/accessor.h"
+#include "parameters/container.h"
 #include "parameters/identifiers_set.h"
+#include "parameters/merged_accessor.h"
 
 #include "make_ptr.h"
+
+#include <utility>
 
 namespace Module::TS
 {
@@ -30,7 +35,7 @@ namespace Module::TS
   class DataBuilder : public Formats::Chiptune::TurboSound::Builder
   {
   public:
-    DataBuilder(const Parameters::Accessor& params, const Binary::Container& data, const Factory& delegate)
+    DataBuilder(Parameters::Accessor::Ptr params, const Binary::Container& data, const Factory& delegate)
       : Params(params)
       , Data(data)
       , Delegate(delegate)
@@ -82,23 +87,27 @@ namespace Module::TS
                       Parameters::Accessor::Ptr& properties) const
     {
       const auto content = Data.GetSubcontainer(offset, size);
-      if (const auto holder = std::dynamic_pointer_cast<const AYM::Holder>(TryOpenAYModule(*content)))
+      if (const auto opened = TryOpenAYModule(*content))
       {
-        tune = holder->GetChiptune();
-        properties = holder->GetModuleProperties();
-        return true;
+        if (const auto* holder = dynamic_cast<const AYM::Holder*>(Multi::GetDelegateHolder(*opened)))
+        {
+          tune = holder->GetChiptune();
+          properties = holder->GetModuleProperties();
+          return true;
+        }
       }
       return false;
     }
 
     Module::Holder::Ptr TryOpenAYModule(const Binary::Container& data) const
     {
-      const auto initialProperties = Parameters::Container::Create();
-      return Delegate.CreateModule(Params, data, initialProperties).first;
+      auto targetProperties = Parameters::Container::Create();
+      auto parameters = Parameters::CreateMergedAccessor(targetProperties, Params);
+      return Delegate.CreateModule(std::move(parameters), data, std::move(targetProperties)).first;
     }
 
   private:
-    const Parameters::Accessor& Params;
+    const Parameters::Accessor::Ptr Params;
     const Binary::Container& Data;
     const Factory& Delegate;
     AYM::Chiptune::Ptr First;
@@ -114,7 +123,7 @@ namespace Module::TS
       : Delegate(std::move(delegate))
     {}
 
-    Module::FactoryResult CreateModule(const Parameters::Accessor& params, const Binary::Container& data,
+    Module::FactoryResult CreateModule(Parameters::Accessor::Ptr params, const Binary::Container& data,
                                        Parameters::Container::Ptr properties) const override
     {
       DataBuilder dataBuilder(params, data, *Delegate);
@@ -129,8 +138,8 @@ namespace Module::TS
           const auto secondIds = Parameters::GetString(*dataBuilder.GetSecondProperties(), ATTR_SUPPORTED_PARAMETERS);
           props.SetSupportedParameters(Parameters::IdentifiersSet::Parse(firstIds)
                                        | Parameters::IdentifiersSet::Parse(secondIds));
-          auto moduleProperties = TurboSound::CreateModuleProperties(properties, dataBuilder.GetFirstProperties(),
-                                                                     dataBuilder.GetSecondProperties());
+          auto moduleProperties = TurboSound::CreateModuleProperties(
+              std::move(properties), dataBuilder.GetFirstProperties(), dataBuilder.GetSecondProperties());
           auto chiptune = TurboSound::CreateChiptune(dataBuilder.GetFirst(), dataBuilder.GetSecond());
           return {TurboSound::CreateHolder(std::move(chiptune), std::move(moduleProperties)), std::move(container)};
         }

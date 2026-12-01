@@ -795,7 +795,7 @@ namespace Module::AYEMUL
   class Factory : public Module::Factory
   {
   public:
-    Module::FactoryResult CreateModule(const Parameters::Accessor& params, const Binary::Container& rawData,
+    Module::FactoryResult CreateModule(Parameters::Accessor::Ptr params, const Binary::Container& rawData,
                                        Parameters::Container::Ptr properties) const override
     {
       PropertiesHelper props(*properties);
@@ -803,7 +803,7 @@ namespace Module::AYEMUL
       if (auto container = Formats::Chiptune::AY::Parse(rawData, 0, builder))
       {
         props.SetSupportedParameters(AYM::ChipParameters::ALL | CPUParameters::ALL);
-        builder.FillTimingInfo(params);
+        builder.FillTimingInfo(*params);
         auto data = builder.GetResult();
         return {MakePtr<Holder>(std::move(data), std::move(properties)), std::move(container)};
       }

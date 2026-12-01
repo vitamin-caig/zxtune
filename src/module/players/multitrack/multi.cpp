@@ -10,6 +10,8 @@
 
 #include "module/players/multitrack/multi.h"
 
+#include "module/players/properties_helper.h"
+
 #include "module/attributes.h"
 #include "parameters/container.h"
 #include "parameters/identifiers_set.h"
@@ -177,16 +179,22 @@ namespace Module
       Target.Reset();
     }
 
-    static Ptr Create(uint_t samplerate, const Parameters::Accessor::Ptr& params, const Multi::HoldersArray& holders)
+    static Ptr Create(uint_t samplerate, Parameters::Accessor::Ptr params, const Multi::HoldersArray& holders)
     {
       const auto count = holders.size();
-      Require(count > 1);
+      Require(count > 0);
+      if (count == 1)
+      {
+        const auto& holder = *holders.front();
+        return holder.CreateRenderer(samplerate,
+                                     Parameters::CreateMergedAccessor(holder.GetModuleProperties(), std::move(params)));
+      }
       RenderersArray delegates(count);
       for (std::size_t idx = 0; idx != count; ++idx)
       {
-        const auto& holder = holders[idx];
+        const auto& holder = *holders[idx];
         delegates[idx] =
-            holder->CreateRenderer(samplerate, Parameters::CreateMergedAccessor(holder->GetModuleProperties(), params));
+            holder.CreateRenderer(samplerate, Parameters::CreateMergedAccessor(holder.GetModuleProperties(), params));
       }
       return MakePtr<MultiRenderer>(std::move(delegates));
     }
@@ -196,12 +204,15 @@ namespace Module
     CumulativeChunk Target;
   };
 
-  class MultiHolder : public Holder
+  class MultiHolder
+    : public Holder
+    , public Multi::DelegateHolder
   {
   public:
-    MultiHolder(Parameters::Accessor::Ptr props, Multi::HoldersArray delegates)
-      : Properties(std::move(props))
+    MultiHolder(Parameters::Container::Ptr properties, Multi::HoldersArray delegates)
+      : Properties(std::move(properties))
       , Delegates(std::move(delegates))
+      , ModuleProperties(CreateModuleProperties(Properties, Delegates))
     {}
 
     Information GetModuleInformation() const override
@@ -211,29 +222,57 @@ namespace Module
 
     Parameters::Accessor::Ptr GetModuleProperties() const override
     {
-      return Properties;
+      return ModuleProperties;
     }
 
     Renderer::Ptr CreateRenderer(uint_t samplerate, Parameters::Accessor::Ptr params) const override
     {
-      return MultiRenderer::Create(samplerate, params, Delegates);
+      return MultiRenderer::Create(samplerate, std::move(params), Delegates);
+    }
+
+    const Holder* GetDelegate() const override
+    {
+      return Delegates.size() == 1 ? Delegates.front().get() : nullptr;
     }
 
   private:
-    const Parameters::Accessor::Ptr Properties;
+    static Parameters::Accessor::Ptr CreateModuleProperties(Parameters::Container::Ptr properties,
+                                                            const Multi::HoldersArray& delegates)
+    {
+      if (delegates.size() == 1)
+      {
+        return Parameters::CreateMergedAccessor(std::move(properties), delegates.front()->GetModuleProperties());
+      }
+      return properties;
+    }
+
+  private:
+    const Parameters::Container::Ptr Properties;
     const Multi::HoldersArray Delegates;
+    const Parameters::Accessor::Ptr ModuleProperties;
   };
 }  // namespace Module
 
 namespace Module::Multi
 {
-  Holder::Ptr CreateHolder(Parameters::Accessor::Ptr tuneProperties, HoldersArray holders)
+  const Holder* GetDelegateHolder(const Holder& holder)
+  {
+    const auto* current = &holder;
+    while (const auto* delegating = dynamic_cast<const DelegateHolder*>(current))
+    {
+      const auto* delegate = delegating->GetDelegate();
+      if (!delegate)
+      {
+        break;
+      }
+      current = delegate;
+    }
+    return current;
+  }
+
+  Holder::Ptr CreateHolder(Parameters::Container::Ptr tuneProperties, HoldersArray holders)
   {
     Require(!holders.empty());
-    if (holders.size() == 1)
-    {
-      return std::move(holders.front());
-    }
     // A composite supports everything its delegates do
     String supported;
     for (const auto& holder : holders)
@@ -250,9 +289,8 @@ namespace Module::Multi
     }
     if (!supported.empty())
     {
-      auto extra = Parameters::Container::Create();
-      extra->SetValue(ATTR_SUPPORTED_PARAMETERS, Parameters::IdentifiersSet::Parse(supported).ToString());
-      tuneProperties = Parameters::CreateMergedAccessor(std::move(tuneProperties), std::move(extra));
+      PropertiesHelper props(*tuneProperties);
+      props.SetSupportedParameters(Parameters::IdentifiersSet::Parse(supported));
     }
     return MakePtr<MultiHolder>(std::move(tuneProperties), std::move(holders));
   }

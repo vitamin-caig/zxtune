@@ -26,6 +26,8 @@
 
 #include "3rdparty/hvl/hvl_replay.h"
 
+#include <mutex>
+
 namespace Module::AHX
 {
   const Debug::Stream Dbg("Core::AHXSupp");
@@ -40,12 +42,8 @@ namespace Module::AHX
 
   HvlPtr LoadModule(Binary::View data, uint_t samplerate = 44100)
   {
-    static bool initialized = false;
-    if (!initialized)
-    {
-      hvl_InitReplayer();
-      initialized = true;
-    }
+    static std::once_flag initialized;
+    std::call_once(initialized, hvl_InitReplayer);
     auto result =
         HvlPtr(hvl_ParseTune(static_cast<const uint8*>(data.Start()), data.Size(), samplerate, MONO), &hvl_FreeTune);
     Require(result != nullptr);
@@ -54,23 +52,23 @@ namespace Module::AHX
 
   const auto FRAME_DURATION = Time::Milliseconds::FromFrequency(50);
 
-  Module::Information MakeTrackInformation(Binary::View data)
+  Module::Information MakeTrackInformation(hvl_tune& hvl)
   {
-    const auto hvl = LoadModule(data);
+    hvl_InitSubsong(&hvl, 0);
     uint_t loopTime = 0;
-    while (!hvl->ht_SongEndReached)
+    while (!hvl.ht_SongEndReached)
     {
-      hvl_NextFrame(hvl.get());
-      if (hvl->ht_PosNr == hvl->ht_Restart && 0 == hvl->ht_NoteNr && hvl->ht_Tempo == hvl->ht_StepWaitFrames)
+      hvl_NextFrame(&hvl);
+      if (hvl.ht_PosNr == hvl.ht_Restart && 0 == hvl.ht_NoteNr && hvl.ht_Tempo == hvl.ht_StepWaitFrames)
       {
-        loopTime = hvl->ht_PlayingTime;
+        loopTime = hvl.ht_PlayingTime;
       }
     }
-    const auto toTime = [&hvl](auto time) { return FRAME_DURATION * (time / hvl->ht_SpeedMultiplier); };
+    const auto toTime = [&hvl](auto time) { return FRAME_DURATION * (time / hvl.ht_SpeedMultiplier); };
     Module::TrackLayout track{
-        .ChannelsCount = hvl->ht_Channels, .PositionsCount = hvl->ht_PositionNr, .LoopPosition = hvl->ht_PosJump};
-    return {.Duration = toTime(hvl->ht_PlayingTime),
-            .LoopDuration = toTime(hvl->ht_PlayingTime - loopTime),
+        .ChannelsCount = hvl.ht_Channels, .PositionsCount = hvl.ht_PositionNr, .LoopPosition = hvl.ht_PosJump};
+    return {.Duration = toTime(hvl.ht_PlayingTime),
+            .LoopDuration = toTime(hvl.ht_PlayingTime - loopTime),
             .Track = std::move(track)};
   }
 
@@ -204,7 +202,8 @@ namespace Module::AHX
 
     Module::Information GetModuleInformation() const override
     {
-      return MakeTrackInformation(*Tune);
+      LoadTrackData();
+      return TrackInfo;
     }
 
     Parameters::Accessor::Ptr GetModuleProperties() const override
@@ -218,8 +217,18 @@ namespace Module::AHX
     }
 
   private:
+    void LoadTrackData() const
+    {
+      std::call_once(TrackDataLoaded, [this] {
+        auto tune = LoadModule(*Tune);
+        TrackInfo = MakeTrackInformation(*tune);
+      });
+    }
+
     const Binary::Data::Ptr Tune;
     const Parameters::Accessor::Ptr Properties;
+    mutable std::once_flag TrackDataLoaded;
+    mutable Module::Information TrackInfo;
   };
 
   class DataBuilder : public Formats::Chiptune::AbyssHighestExperience::Builder
@@ -257,8 +266,8 @@ namespace Module::AHX
       : Parse(std::move(parse))
     {}
 
-    FactoryResult CreateModule(const Parameters::Accessor& /*params*/, const Binary::Container& rawData,
-                               Parameters::Container::Ptr properties) const override
+    Module::FactoryResult CreateModule(Parameters::Accessor::Ptr /*params*/, const Binary::Container& rawData,
+                                       Parameters::Container::Ptr properties) const override
     {
       try
       {

@@ -401,8 +401,8 @@ namespace Module::ETracker
   class Factory : public Module::Factory
   {
   public:
-    FactoryResult CreateModule(const Parameters::Accessor& /*params*/, const Binary::Container& rawData,
-                               Parameters::Container::Ptr properties) const override
+    Module::FactoryResult CreateModule(Parameters::Accessor::Ptr /*params*/, const Binary::Container& rawData,
+                                       Parameters::Container::Ptr properties) const override
     {
       PropertiesHelper props(*properties);
       DataBuilder dataBuilder(props);

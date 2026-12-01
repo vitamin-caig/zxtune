@@ -339,8 +339,7 @@ namespace ZXTune::Raw
 
     //! @brief all of the delegates are measured and accounted here, while the postpone accounting
     //!        of each missed scan is carried out on its own result later
-    DetectResult Detect(const Parameters::Accessor& params, DataLocation::Ptr inputData,
-                        ArchiveCallback& callback) const
+    DetectResult Detect(Parameters::Accessor::Ptr params, DataLocation::Ptr inputData, ArchiveCallback& callback) const
     {
       const Time::Timer detectTimer;
       auto result = DetectImpl(params, std::move(inputData), callback);
@@ -348,7 +347,7 @@ namespace ZXTune::Raw
       {
         AddAimed(detectTimer);
         // the plugin found something the scaner must not take, so the scan is not a miss either
-        if (HideMatch(params))
+        if (HideMatch(*params))
         {
           return DetectResult(*this, Analysis::CreateUnmatchedResult(matched));
         }
@@ -362,7 +361,7 @@ namespace ZXTune::Raw
   protected:
     //! @brief ArchiveCallback is a Module::DetectCallback, so a single signature serves both
     //!        delegate types
-    virtual Analysis::Result::Ptr DetectImpl(const Parameters::Accessor& params, DataLocation::Ptr inputData,
+    virtual Analysis::Result::Ptr DetectImpl(Parameters::Accessor::Ptr params, DataLocation::Ptr inputData,
                                              ArchiveCallback& callback) const = 0;
 
     //! @brief the matched data is accounted differently for the plugin kinds and the scaner sees
@@ -404,10 +403,10 @@ namespace ZXTune::Raw
     {}
 
   private:
-    Analysis::Result::Ptr DetectImpl(const Parameters::Accessor& params, DataLocation::Ptr inputData,
+    Analysis::Result::Ptr DetectImpl(Parameters::Accessor::Ptr params, DataLocation::Ptr inputData,
                                      ArchiveCallback& callback) const override
     {
-      return GetPlugin<PlayerPlugin>().Detect(params, std::move(inputData), callback);
+      return GetPlugin<PlayerPlugin>().Detect(std::move(params), std::move(inputData), callback);
     }
 
     void AddMatched(std::size_t size) const override
@@ -427,10 +426,10 @@ namespace ZXTune::Raw
     {}
 
   private:
-    Analysis::Result::Ptr DetectImpl(const Parameters::Accessor& params, DataLocation::Ptr inputData,
+    Analysis::Result::Ptr DetectImpl(Parameters::Accessor::Ptr params, DataLocation::Ptr inputData,
                                      ArchiveCallback& callback) const override
     {
-      return GetPlugin<ArchivePlugin>().Detect(params, std::move(inputData), callback);
+      return GetPlugin<ArchivePlugin>().Detect(std::move(params), std::move(inputData), callback);
     }
 
     void AddMatched(std::size_t size) const override
@@ -779,8 +778,8 @@ namespace ZXTune::Raw
   class RawDetectionPlugins
   {
   public:
-    RawDetectionPlugins(const Parameters::Accessor& params, const Detectors& detectors)
-      : Params(params)
+    RawDetectionPlugins(Parameters::Accessor::Ptr params, const Detectors& detectors)
+      : Params(std::move(params))
       , Plugins(detectors.Get())
     {}
 
@@ -870,7 +869,7 @@ namespace ZXTune::Raw
     }
 
   private:
-    const Parameters::Accessor& Params;
+    const Parameters::Accessor::Ptr Params;
     const Detectors::List& Plugins;
     LookaheadPlugins Lookaheads;
   };
@@ -900,7 +899,7 @@ namespace ZXTune::Raw
       return {};
     }
 
-    Analysis::Result::Ptr Detect(const Parameters::Accessor& params, DataLocation::Ptr input,
+    Analysis::Result::Ptr Detect(Parameters::Accessor::Ptr params, DataLocation::Ptr input,
                                  ArchiveCallback& callback) const override
     {
       const auto rawData = input->GetData();
@@ -912,14 +911,14 @@ namespace ZXTune::Raw
         return Analysis::CreateUnmatchedResult(size);
       }
 
-      const PluginParameters scanParams(params);
+      const PluginParameters scanParams(*params);
       const std::size_t minRawSize = scanParams.GetMinimalSize();
 
       const String currentPath = input->GetPath()->AsString();
       Dbg("Detecting modules in raw data at '{}'", currentPath);
       ScanProgress progress(callback.GetProgress(), size, currentPath);
 
-      RawDetectionPlugins usedPlugins(params, Plugins);
+      RawDetectionPlugins usedPlugins(std::move(params), Plugins);
 
       auto subLocation = MakePtr<ScanDataLocation>(input, 0);
 

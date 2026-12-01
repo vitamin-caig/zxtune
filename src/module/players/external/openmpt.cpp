@@ -589,7 +589,7 @@ namespace Module::MPT
       : Id(id)
     {}
 
-    Holder::Ptr CreateModule(const Parameters::Accessor& /*params*/, const Formats::Multitrack::Container& data,
+    Holder::Ptr CreateModule(Parameters::Accessor::Ptr /*params*/, const Formats::Multitrack::Container& data,
                              Parameters::Container::Ptr properties) const override
     {
       try

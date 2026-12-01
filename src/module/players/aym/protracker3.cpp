@@ -188,7 +188,7 @@ namespace Module::ProTracker3
       : Parse(std::move(parse))
     {}
 
-    Module::FactoryResult CreateModule(const Parameters::Accessor& /*params*/, const Binary::Container& rawData,
+    Module::FactoryResult CreateModule(Parameters::Accessor::Ptr /*params*/, const Binary::Container& rawData,
                                        Parameters::Container::Ptr properties) const override
     {
       AYM::PropertiesHelper props(*properties);

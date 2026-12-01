@@ -346,7 +346,7 @@ namespace Module::Sid
   class Factory : public MultitrackFactory
   {
   public:
-    Holder::Ptr CreateModule(const Parameters::Accessor& params, const Formats::Multitrack::Container& container,
+    Holder::Ptr CreateModule(Parameters::Accessor::Ptr params, const Formats::Multitrack::Container& container,
                              Parameters::Container::Ptr properties) const override
     {
       try
@@ -378,7 +378,7 @@ namespace Module::Sid
         props.SetChannels({"Voice 1"s, "Voice 2"s, "Voice 3"s}, tuneInfo.sidChips());
         props.SetSupportedParameters(SidParameters::ALL);
 
-        tune->FillDuration(params);
+        tune->FillDuration(*params);
         return MakePtr<Holder>(std::move(tune), std::move(properties));
       }
       catch (const std::exception&)

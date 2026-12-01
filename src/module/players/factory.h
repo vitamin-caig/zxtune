@@ -13,6 +13,7 @@
 #include "binary/container.h"
 #include "formats/chiptune/container.h"
 #include "module/holder.h"
+#include "parameters/accessor.h"
 #include "parameters/container.h"
 
 #include <utility>
@@ -36,7 +37,7 @@ namespace Module
     using Ptr = std::unique_ptr<const BaseFactory>;
     virtual ~BaseFactory() = default;
 
-    virtual ResultType CreateModule(const Parameters::Accessor& params, const ContainerType& data,
+    virtual ResultType CreateModule(Parameters::Accessor::Ptr params, const ContainerType& data,
                                     Parameters::Container::Ptr properties) const = 0;
   };
 

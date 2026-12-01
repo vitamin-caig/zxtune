@@ -10,6 +10,7 @@
 
 #include "module/players/external/openmpt.h"
 #include "module/players/pipeline.h"
+#include "module/players/properties_helper.h"
 
 #include "binary/container_factories.h"
 #include "binary/data_builder.h"
@@ -242,7 +243,7 @@ namespace
     }
     auto factory = Module::MPT::CreateMultitrackFactory(sample.Id);
     const auto params = Parameters::Container::Create();
-    auto holder = factory->CreateModule(*params, *container, Parameters::Container::Create());
+    auto holder = factory->CreateModule(params, *container, params);
     if (!holder)
     {
       throw std::runtime_error("Failed to create module from " + SamplePath(sample.Name));
@@ -302,7 +303,7 @@ namespace
   {
     const auto params = Parameters::Container::Create();
     auto factory = Module::MPT::CreateMultitrackFactory("MPT");
-    auto holder = factory->CreateModule(*params, TrackContainer(container, index), Parameters::Container::Create());
+    auto holder = factory->CreateModule(params, TrackContainer(container, index), params);
     if (!holder)
     {
       throw std::runtime_error("Failed to create multitrack module");

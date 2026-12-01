@@ -173,8 +173,7 @@ namespace
   {
     try
     {
-      auto initialProperties = Parameters::Container::Create();
-      auto result = GetService().OpenModule(std::move(data), subpath, std::move(initialProperties));
+      auto result = GetService().OpenModule(std::move(data), subpath);
       return std::move(result.first);
     }
     catch (const Error& e)
@@ -229,11 +228,6 @@ namespace
       , Delegate(delegate)
       , Log(log)
     {}
-
-    Parameters::Container::Ptr CreateInitialProperties(StringView /*subpath*/) const override
-    {
-      return Parameters::Container::Create();
-    }
 
     void ProcessModule(const ZXTune::DataLocation& location, Module::Holder::Ptr holder) override
     {

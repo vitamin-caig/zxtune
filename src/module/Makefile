@@ -10,6 +10,7 @@ includes.dirs.vgmstream.cpp = $(dirs.root)/3rdparty/vgmstream/ext_includes
 includes.dirs.sid.cpp = $(dirs.root)/3rdparty/sidplayfp/src
 includes.dirs.ffmpeg.cpp = $(dirs.root)/3rdparty/ffmpeg
 includes.dirs.ogg.cpp = $(dirs.root)/3rdparty
+includes.dirs.xmp.cpp = $(dirs.root)/3rdparty/xmp/include
 
 defines.gme.cpp = HAVE_STDINT_H
 defines.openmpt.cpp = BUILDING_STATIC

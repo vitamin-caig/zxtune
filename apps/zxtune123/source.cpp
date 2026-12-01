@@ -24,7 +24,6 @@
 #include "core/service.h"
 #include "io/api.h"
 #include "parameters/merged_accessor.h"
-#include "parameters/merged_container.h"
 #include "platform/application.h"
 #include "strings/array.h"
 #include "time/elapsed.h"
@@ -142,12 +141,11 @@ namespace
       , ProgressCallback(showLogs ? new ProgressCallbackImpl() : nullptr)
     {}
 
-    Parameters::Container::Ptr CreateInitialProperties(StringView subpath) const override
+    Parameters::Accessor::Ptr GetModuleOverrides(StringView subpath) const override
     {
       auto subId = Id->WithSubpath(subpath);
       auto pathProperties = Module::CreatePathProperties(std::move(subId));
-      return Parameters::CreateMergedContainer(Parameters::CreateMergedAccessor(std::move(pathProperties), Params),
-                                               Parameters::Container::Create());
+      return Parameters::CreateMergedAccessor(std::move(pathProperties), Params);
     }
 
     void ProcessModule(const ZXTune::DataLocation& location, Module::Holder::Ptr holder) override
@@ -256,7 +254,7 @@ namespace
         DetectCallback detectCallback(Params, id, callback, ShowProgress);
         auto data = IO::OpenData(id->Path(), *Params, Log::ProgressCallback::Stub());
 
-        const String subpath = id->Subpath();
+        const auto subpath = id->Subpath();
         if (subpath.empty())
         {
           Service->DetectModules(std::move(data), detectCallback);

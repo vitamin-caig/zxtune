@@ -12,19 +12,32 @@
 
 #include "core/plugins/player_plugin.h"
 
+#include "parameters/container.h"
+#include "parameters/merged_accessor.h"
+#include "parameters/merged_container.h"
+
 #include "make_ptr.h"
+
+#include <utility>
 
 namespace ZXTune
 {
   class PluginsDelegateFactory : public Module::Factory
   {
   public:
-    Module::FactoryResult CreateModule(const Parameters::Accessor& params, const Binary::Container& data,
+    Module::FactoryResult CreateModule(Parameters::Accessor::Ptr params, const Binary::Container& data,
                                        Parameters::Container::Ptr properties) const override
     {
       for (const auto& plugin : PlayerPlugin::Enumerate())
       {
-        if (auto result = plugin->TryOpen(params, data, properties); result.first)
+        auto targetProperties = Parameters::Container::Create();
+        if (properties)
+        {
+          // Supplied stream/track/tune values must shadow decoder-derived ones.
+          targetProperties = Parameters::CreateMergedContainer(properties, std::move(targetProperties));
+        }
+        auto parameters = Parameters::CreateMergedAccessor(targetProperties, params);
+        if (auto result = plugin->TryOpen(std::move(parameters), data, std::move(targetProperties)); result.first)
         {
           return result;
         }

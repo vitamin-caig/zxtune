@@ -228,9 +228,9 @@ namespace Module::USF
   class Holder : public Module::Holder
   {
   public:
-    Holder(ModuleData::Ptr tune, Parameters::Accessor::Ptr props)
+    Holder(ModuleData::Ptr tune, Parameters::Container::Ptr properties)
       : Tune(std::move(tune))
-      , Properties(std::move(props))
+      , Properties(std::move(properties))
     {}
 
     Module::Information GetModuleInformation() const override
@@ -261,7 +261,7 @@ namespace Module::USF
 
   private:
     const ModuleData::Ptr Tune;
-    const Parameters::Accessor::Ptr Properties;
+    const Parameters::Container::Ptr Properties;
   };
 
   class ModuleDataBuilder : public XSF::MergeTarget

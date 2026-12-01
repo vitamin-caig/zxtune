@@ -368,7 +368,7 @@ namespace Module::Mp3
   class Factory : public Module::Factory
   {
   public:
-    Module::FactoryResult CreateModule(const Parameters::Accessor& /*params*/, const Binary::Container& rawData,
+    Module::FactoryResult CreateModule(Parameters::Accessor::Ptr /*params*/, const Binary::Container& rawData,
                                        Parameters::Container::Ptr properties) const override
     {
       try

@@ -26,7 +26,7 @@ namespace Module::AYM
       : Create(create)
     {}
 
-    Module::FactoryResult CreateModule(const Parameters::Accessor& /*params*/, const Binary::Container& data,
+    Module::FactoryResult CreateModule(Parameters::Accessor::Ptr /*params*/, const Binary::Container& data,
                                        Parameters::Container::Ptr properties) const override
     {
       PropertiesHelper props(*properties);

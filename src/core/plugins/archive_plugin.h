@@ -15,11 +15,7 @@
 #include "analysis/result.h"
 #include "core/module_detect.h"
 #include "core/plugin.h"
-
-namespace Parameters
-{
-  class Accessor;
-}
+#include "parameters/accessor.h"
 
 namespace ZXTune
 {
@@ -41,7 +37,7 @@ namespace ZXTune
     virtual Binary::Format::Ptr GetFormat() const = 0;
 
     //! @brief Detect modules in data
-    virtual Analysis::Result::Ptr Detect(const Parameters::Accessor& params, DataLocation::Ptr inputData,
+    virtual Analysis::Result::Ptr Detect(Parameters::Accessor::Ptr params, DataLocation::Ptr inputData,
                                          ArchiveCallback& callback) const = 0;
 
     virtual DataLocation::Ptr TryOpen(const Parameters::Accessor& params, DataLocation::Ptr inputData,

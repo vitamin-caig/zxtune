@@ -14,7 +14,6 @@
 #include "core/data_location.h"
 #include "core/module_detect.h"
 #include "module/holder.h"
-#include "parameters/container.h"
 
 #include "string_view.h"
 
@@ -33,12 +32,15 @@ namespace ZXTune
     // @throws Error if data cannot be resolved
     virtual Binary::Container::Ptr OpenData(Binary::Container::Ptr data, StringView subpath) const = 0;
 
-    //! @brief Open single module; the returned location data is trimmed to the parsed source
+    //! @brief Open single module; the returned location is bound to the detected/parsed source
     // @throws Error if no module found
     virtual OpenResult OpenModule(Binary::Container::Ptr data, StringView subpath,
-                                  Parameters::Container::Ptr initialProperties) const = 0;
+                                  const Module::OverridesProvider* overrides = nullptr) const = 0;
 
     virtual void DetectModules(Binary::Container::Ptr data, Module::DetectCallback& callback) const = 0;
+
+    //! @brief Open and report all modules at the resolved subpath
+    // @throws Error if no module found
     virtual void OpenModule(Binary::Container::Ptr data, StringView subpath,
                             Module::DetectCallback& callback) const = 0;
 

@@ -412,9 +412,9 @@ namespace Module::VGMStream
     , public Module::AdditionalFiles
   {
   public:
-    MultifileHolder(Vfs::Ptr model, Parameters::Container::Ptr props)
+    MultifileHolder(Vfs::Ptr model, Parameters::Container::Ptr properties)
       : Model(std::move(model))
-      , Properties(std::move(props))
+      , Properties(std::move(properties))
     {}
 
     Information GetModuleInformation() const override
@@ -480,7 +480,7 @@ namespace Module::VGMStream
       , Type(type)
     {}
 
-    Holder::Ptr CreateModule(const Parameters::Accessor& /*params*/, const Formats::Chiptune::Container& container,
+    Holder::Ptr CreateModule(Parameters::Accessor::Ptr /*params*/, const Formats::Chiptune::Container& container,
                              Parameters::Container::Ptr properties) const override
     {
       try
@@ -526,7 +526,7 @@ namespace Module::VGMStream
       , Suffix(suffix)
     {}
 
-    Holder::Ptr CreateModule(const Parameters::Accessor& /*params*/, const Formats::Multitrack::Container& container,
+    Holder::Ptr CreateModule(Parameters::Accessor::Ptr /*params*/, const Formats::Multitrack::Container& container,
                              Parameters::Container::Ptr properties) const override
     {
       try

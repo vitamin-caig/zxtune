@@ -19,12 +19,17 @@
 #include "core/additional_files_resolve.h"
 #include "debug/log.h"
 #include "module/attributes.h"
+#include "parameters/container.h"
+#include "parameters/merged_accessor.h"
+#include "parameters/merged_container.h"
 #include "strings/map.h"
 
 #include "error_tools.h"
 #include "make_ptr.h"
 #include "string_type.h"
 #include "string_view.h"
+
+#include <utility>
 
 namespace ZXTune
 {
@@ -166,14 +171,13 @@ namespace ZXTune
   class OpenModuleCallback : public Module::DetectCallback
   {
   public:
-    explicit OpenModuleCallback(Parameters::Container::Ptr properties)
-      : Properties(std::move(properties))
+    explicit OpenModuleCallback(const Module::OverridesProvider* overrides)
+      : Overrides(overrides)
     {}
 
-    Parameters::Container::Ptr CreateInitialProperties(StringView /*subpath*/) const override
+    Parameters::Accessor::Ptr GetModuleOverrides(StringView subpath) const override
     {
-      // May be called multiple times, so do not destruct
-      return Properties;
+      return Overrides ? Overrides->GetModuleOverrides(subpath) : Parameters::Accessor::Ptr{};
     }
 
     void ProcessModule(const DataLocation& location, Module::Holder::Ptr holder) override
@@ -217,7 +221,7 @@ namespace ZXTune
     }
 
   private:
-    mutable Parameters::Container::Ptr Properties;
+    const Module::OverridesProvider* const Overrides;
     Module::Holder::Ptr Result;
     Binary::Container::Ptr LocationData;
     String PluginsChain;
@@ -241,14 +245,28 @@ namespace ZXTune
     }
 
     OpenResult OpenModule(Binary::Container::Ptr data, StringView subpath,
-                          Parameters::Container::Ptr initialProperties) const override
+                          const Module::OverridesProvider* overrides) const override
     {
       if (subpath.empty())
       {
-        auto location = OpenLocation(std::move(data), subpath);
+        auto location = OpenLocation(data, subpath);
+        auto moduleOverrides = overrides ? overrides->GetModuleOverrides(location->GetPath()->AsString())
+                                         : Parameters::Accessor::Ptr{};
+        const auto container = location->GetPluginsChain()->AsString();
         for (const auto& plugin : PlayerPlugin::Enumerate())
         {
-          if (auto result = plugin->TryOpen(*Params, *location->GetData(), initialProperties); result.first)
+          auto targetProperties = Parameters::Container::Create();
+          if (!container.empty())
+          {
+            targetProperties->SetValue(Module::ATTR_CONTAINER, container);
+          }
+          if (moduleOverrides)
+          {
+            targetProperties = Parameters::CreateMergedContainer(moduleOverrides, std::move(targetProperties));
+          }
+          auto parameters = Parameters::CreateMergedAccessor(targetProperties, Params);
+          if (auto result = plugin->TryOpen(std::move(parameters), *location->GetData(), std::move(targetProperties));
+              result.first)
           {
             const auto usedSize = result.second ? result.second->Size() : 0;
             return {std::move(result.first), CreateTrimmedLocation(std::move(location), usedSize)};
@@ -257,7 +275,7 @@ namespace ZXTune
       }
       else
       {
-        OpenModuleCallback callback(std::move(initialProperties));
+        OpenModuleCallback callback(overrides);
         OpenModuleWithLocation(std::move(data), subpath, callback, true);
         if (auto holder = callback.GetResult())
         {
@@ -273,10 +291,9 @@ namespace ZXTune
       ResolveAdditionalFilesAdapter adapter(*this, data, callback);
       DetectModules(CreateLocation(data), adapter);
     }
-
     void OpenModule(Binary::Container::Ptr data, StringView subpath, Module::DetectCallback& callback) const override
     {
-      OpenModuleWithLocation(std::move(data), subpath, callback);
+      OpenModuleWithLocation(std::move(data), subpath, callback, true);
     }
 
   private:
@@ -362,12 +379,13 @@ namespace ZXTune
         , Delegate(delegate)
         , Progress(useProgress ? Delegate.GetProgress() : nullptr)
       {}
-      Parameters::Container::Ptr CreateInitialProperties(StringView subpath) const override
+
+      Parameters::Accessor::Ptr GetModuleOverrides(StringView subpath) const override
       {
-        return Delegate.CreateInitialProperties(subpath);
+        return Delegate.GetModuleOverrides(subpath);
       }
 
-      void ProcessModule(const DataLocation& location, Module::Holder::Ptr holder) override
+      void ProcessModule(const ZXTune::DataLocation& location, Module::Holder::Ptr holder) override
       {
         Delegate.ProcessModule(location, std::move(holder));
       }
@@ -407,7 +425,7 @@ namespace ZXTune
     {
       for (const auto& plugin : pluginsSet)
       {
-        const auto result = plugin->Detect(*Params, location, callback);
+        const auto result = plugin->Detect(Params, location, callback);
         if (auto usedSize = result->GetMatchedDataSize())
         {
           Dbg("Detected {} in {} bytes at {}.", plugin->Id(), usedSize, location->GetPath()->AsString());

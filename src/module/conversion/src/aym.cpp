@@ -12,6 +12,7 @@
 #include "module/conversion/api.h"
 #include "module/conversion/parameters.h"
 #include "module/players/aym/aym_base.h"
+#include "module/players/multitrack/multi.h"
 
 #include "binary/container_factories.h"
 #include "core/parameters.h"
@@ -159,7 +160,7 @@ namespace Module
                             const Parameters::Accessor::Ptr& params)
   {
     using namespace Conversion;
-    if (const auto* aymHolder = dynamic_cast<const AYM::Holder*>(&holder))
+    if (const auto* aymHolder = dynamic_cast<const AYM::Holder*>(Multi::GetDelegateHolder(holder)))
     {
       return ConvertAYMFormat(*aymHolder, spec, params);
     }

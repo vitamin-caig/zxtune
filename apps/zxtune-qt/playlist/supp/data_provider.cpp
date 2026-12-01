@@ -25,7 +25,6 @@
 #include "io/api.h"
 #include "module/attributes.h"
 #include "parameters/merged_accessor.h"
-#include "parameters/merged_container.h"
 #include "parameters/template.h"
 #include "parameters/tracking.h"
 #include "strings/encoding.h"
@@ -40,6 +39,7 @@
 
 #include <deque>
 #include <mutex>
+#include <utility>
 
 namespace
 {
@@ -347,33 +347,48 @@ namespace
     const String Dir;
   };
 
+  class ModuleOverridesProvider : public Module::OverridesProvider
+  {
+  public:
+    ModuleOverridesProvider(IO::Identifier::Ptr dataId, Parameters::Accessor::Ptr adjustedParams)
+      : DataId(std::move(dataId))
+      , AdjustedParams(std::move(adjustedParams))
+    {}
+
+    Parameters::Accessor::Ptr GetModuleOverrides(StringView subpath) const override
+    {
+      auto moduleId = DataId->WithSubpath(subpath);
+      return Parameters::CreateMergedAccessor(Module::CreatePathProperties(std::move(moduleId)), AdjustedParams);
+    }
+
+  private:
+    const IO::Identifier::Ptr DataId;
+    const Parameters::Accessor::Ptr AdjustedParams;
+  };
+
   class ModuleSource
   {
   public:
-    ModuleSource(ZXTune::Service::Ptr service, DataSource::Ptr source, IO::Identifier::Ptr moduleId)
+    ModuleSource(ZXTune::Service::Ptr service, DataSource::Ptr source, IO::Identifier::Ptr moduleId,
+                 Parameters::Accessor::Ptr adjustedParams)
       : Service(std::move(service))
       , Source(std::move(source))
       , ModuleId(std::move(moduleId))
+      , Overrides(Source->GetDataIdentifier(), std::move(adjustedParams))
     {}
 
-    Module::Holder::Ptr GetModule(Parameters::Accessor::Ptr adjustedParams) const
+    Module::Holder::Ptr GetModule() const
     {
-      auto forcedProperties =
-          Parameters::CreateMergedAccessor(Module::CreatePathProperties(ModuleId), std::move(adjustedParams));
-      // All the parsed data is written to new container, but adjustedParam is shadowing it
-      auto initialProperties =
-          Parameters::CreateMergedContainer(std::move(forcedProperties), Parameters::Container::Create());
       auto data = Source->GetData();
-      const auto& subpath = ModuleId->Subpath();
-      auto module = Service->OpenModule(std::move(data), subpath, std::move(initialProperties)).first;
-      if (subpath.empty())
+      auto result = Service->OpenModule(std::move(data), ModuleId->Subpath(), &Overrides);
+      if (result.second->GetPath()->Empty())
       {
-        if (const auto* const files = dynamic_cast<const Module::AdditionalFiles*>(module.get()))
+        if (const auto* const files = dynamic_cast<const Module::AdditionalFiles*>(result.first.get()))
         {
           Module::ResolveAdditionalFiles(*Source, *files);
         }
       }
-      return module;
+      return std::move(result.first);
     }
 
     Binary::Data::Ptr GetModuleData(std::size_t size) const
@@ -396,6 +411,7 @@ namespace
     const ZXTune::Service::Ptr Service;
     const DataSource::Ptr Source;
     const IO::Identifier::Ptr ModuleId;
+    const ModuleOverridesProvider Overrides;
   };
 
   class DynamicAttributesProvider
@@ -449,7 +465,7 @@ namespace
       try
       {
         SetCurrentState(Playlist::Item::ModuleState::MakeLoading());
-        auto res = Source.GetModule(AdjustedParams);
+        auto res = Source.GetModule();
         if (res)
         {
           Duration = res->GetModuleInformation().Duration;
@@ -602,15 +618,13 @@ namespace
       : Delegate(delegate)
       , Attributes(std::move(attributes))
       , Service(std::move(service))
-      , DataId(dataId)
-      , Source(MakePtr<DataSource>(std::move(provider), std::move(dataId)))
+      , DataId(std::move(dataId))
+      , Source(MakePtr<DataSource>(std::move(provider), DataId))
     {}
 
-    Parameters::Container::Ptr CreateInitialProperties(StringView subpath) const override
+    Parameters::Accessor::Ptr GetModuleOverrides(StringView subpath) const override
     {
-      auto moduleId = DataId->WithSubpath(subpath);
-      auto pathProps = Module::CreatePathProperties(std::move(moduleId));
-      return Parameters::CreateMergedContainer(std::move(pathProps), Parameters::Container::Create());
+      return Module::CreatePathProperties(DataId->WithSubpath(subpath));
     }
 
     void ProcessModule(const ZXTune::DataLocation& location, Module::Holder::Ptr holder) override
@@ -623,10 +637,11 @@ namespace
           Module::ResolveAdditionalFiles(*Source, *files);
         }
       }
+      auto adjustedParams = Delegate.CreateInitialAdjustedParameters();
       const auto info = holder->GetModuleInformation();
-      ModuleSource itemSource(Service, Source, DataId->WithSubpath(subPath));
+      ModuleSource itemSource(Service, Source, DataId->WithSubpath(subPath), adjustedParams);
       auto playitem = MakePtr<DataImpl>(Attributes, std::move(itemSource), holder->GetModuleProperties(),
-                                        Delegate.CreateInitialAdjustedParameters(), info.Duration);
+                                        std::move(adjustedParams), info.Duration);
       Delegate.ProcessItem(std::move(playitem));
     }
 
@@ -657,10 +672,10 @@ namespace
     }
 
     OpenResult OpenModule(Binary::Container::Ptr data, StringView subpath,
-                          Parameters::Container::Ptr initialProperties) const override
+                          const Module::OverridesProvider* overrides) const override
     {
       EnsureNotMainThread();
-      return Delegate->OpenModule(std::move(data), subpath, std::move(initialProperties));
+      return Delegate->OpenModule(std::move(data), subpath, overrides);
     }
 
     void DetectModules(Binary::Container::Ptr data, Module::DetectCallback& callback) const override
@@ -708,10 +723,11 @@ namespace
     void OpenModule(StringView path, Playlist::Item::DetectParameters& detectParams) const override
     {
       auto id = IO::ResolveUri(path);
+      const auto subpath = id->Subpath();
 
       auto data = Provider->GetData(id->Path());
-      DetectCallback detectCallback(detectParams, Attributes, Provider, Service, id);
-      Service->OpenModule(std::move(data), id->Subpath(), detectCallback);
+      DetectCallback detectCallback(detectParams, Attributes, Provider, Service, std::move(id));
+      Service->OpenModule(std::move(data), subpath, detectCallback);
     }
 
   private:

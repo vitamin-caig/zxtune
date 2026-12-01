@@ -8,6 +8,7 @@
  *
  **/
 
+#include "core/plugins/parameters.h"
 #include "formats/chiptune/emulation/nitrocomposersoundformat.h"
 #include "module/players/platforms.h"
 #include "module/players/properties_helper.h"
@@ -17,7 +18,6 @@
 #include "module/players/xsf/xsf.h"
 
 #include "binary/compression/zlib.h"
-#include "core/plugins/parameters.h"
 #include "debug/log.h"
 #include "math/bitops.h"
 #include "parameters/tracking_helper.h"
@@ -247,9 +247,9 @@ namespace Module::NCSF
   class Holder : public Module::Holder
   {
   public:
-    Holder(ModuleData::Ptr tune, Parameters::Accessor::Ptr props)
+    Holder(ModuleData::Ptr tune, Parameters::Container::Ptr properties)
       : Tune(std::move(tune))
-      , Properties(std::move(props))
+      , Properties(std::move(properties))
     {}
 
     Module::Information GetModuleInformation() const override
@@ -281,7 +281,7 @@ namespace Module::NCSF
 
   private:
     const ModuleData::Ptr Tune;
-    const Parameters::Accessor::Ptr Properties;
+    const Parameters::Container::Ptr Properties;
   };
 
   class ModuleDataBuilder : public XSF::MergeTarget

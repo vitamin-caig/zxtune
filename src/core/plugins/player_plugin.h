@@ -16,6 +16,7 @@
 #include "analysis/result.h"
 #include "core/plugin.h"
 #include "module/holder.h"
+#include "parameters/accessor.h"
 #include "parameters/container.h"
 
 namespace Module
@@ -35,11 +36,11 @@ namespace ZXTune
     virtual Binary::Format::Ptr GetFormat() const = 0;
 
     //! @brief Detect modules in data
-    virtual Analysis::Result::Ptr Detect(const Parameters::Accessor& params, DataLocation::Ptr inputData,
+    virtual Analysis::Result::Ptr Detect(Parameters::Accessor::Ptr params, DataLocation::Ptr inputData,
                                          Module::DetectCallback& callback) const = 0;
 
     //! @brief Open module directly, returning parsed source to bound location data
-    virtual Module::FactoryResult TryOpen(const Parameters::Accessor& params, const Binary::Container& data,
-                                          Parameters::Container::Ptr initialProperties) const = 0;
+    virtual Module::FactoryResult TryOpen(Parameters::Accessor::Ptr params, const Binary::Container& data,
+                                          Parameters::Container::Ptr properties) const = 0;
   };
 }  // namespace ZXTune

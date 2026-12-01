@@ -27,8 +27,8 @@ namespace Module::TFM
       : Create(create)
     {}
 
-    FactoryResult CreateModule(const Parameters::Accessor& /*params*/, const Binary::Container& data,
-                               Parameters::Container::Ptr properties) const override
+    Module::FactoryResult CreateModule(Parameters::Accessor::Ptr /*params*/, const Binary::Container& data,
+                                       Parameters::Container::Ptr properties) const override
     {
       PropertiesHelper props(*properties);
       if (auto [chiptune, source] = Create(data, props); chiptune)

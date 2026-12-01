@@ -16,6 +16,7 @@
 
 #include "debug/log.h"
 #include "module/attributes.h"
+#include "parameters/container.h"
 #include "parameters/merged_accessor.h"
 #include "parameters/merged_container.h"
 #include "parameters/serialize.h"
@@ -52,29 +53,29 @@ namespace Module::MTC
   class DataBuilder : public Formats::Chiptune::MultiTrackContainer::Builder
   {
   public:
-    DataBuilder(const Parameters::Accessor& params, Parameters::Container::Ptr props, const Factory& delegate)
-      : Module(params, std::move(props), delegate)
+    DataBuilder(Parameters::Accessor::Ptr params, Parameters::Container::Ptr props, const Factory& delegate)
+      : Module(std::move(params), std::move(props), delegate)
       , CurEntity(&Module)
     {}
 
     void SetAuthor(StringView author) override
     {
-      PropertiesHelper(GetCurrentProperties()).SetAuthor(author);
+      PropertiesHelper(*GetCurrentProperties()).SetAuthor(author);
     }
 
     void SetTitle(StringView title) override
     {
-      PropertiesHelper(GetCurrentProperties()).SetTitle(title);
+      PropertiesHelper(*GetCurrentProperties()).SetTitle(title);
     }
 
     void SetAnnotation(StringView annotation) override
     {
-      PropertiesHelper(GetCurrentProperties()).SetComment(annotation);
+      PropertiesHelper(*GetCurrentProperties()).SetComment(annotation);
     }
 
     void SetProperty(StringView name, StringView value) override
     {
-      Parameters::Convert(name, value, GetCurrentProperties());
+      Parameters::Convert(name, value, *GetCurrentProperties());
     }
 
     void StartTrack(uint_t idx) override
@@ -95,7 +96,7 @@ namespace Module::MTC
     }
 
   private:
-    Parameters::Modifier& GetCurrentProperties()
+    Parameters::Container::Ptr GetCurrentProperties()
     {
       return CurEntity->CreateProperties();
     }
@@ -109,7 +110,7 @@ namespace Module::MTC
 
       virtual Parameters::Accessor::Ptr GetProperties() const = 0;
 
-      virtual Parameters::Modifier& CreateProperties() = 0;
+      virtual Parameters::Container::Ptr CreateProperties() = 0;
     };
 
     class StaticPropertiesTrackEntity : public TrackEntity
@@ -120,13 +121,13 @@ namespace Module::MTC
         return Props;
       }
 
-      Parameters::Modifier& CreateProperties() override
+      Parameters::Container::Ptr CreateProperties() override
       {
         if (!Props)
         {
           Props = Parameters::Container::Create();
         }
-        return *Props;
+        return Props;
       }
 
     private:
@@ -136,9 +137,9 @@ namespace Module::MTC
     class Stream : public StaticPropertiesTrackEntity
     {
     public:
-      Stream(const Parameters::Accessor& params, Binary::Container::Ptr data, Parameters::Accessor::Ptr tuneProperties,
+      Stream(Parameters::Accessor::Ptr params, Binary::Container::Ptr data, Parameters::Accessor::Ptr tuneProperties,
              Parameters::Accessor::Ptr trackProperties, const Factory& delegate)
-        : Params(params)
+        : Params(std::move(params))
         , Data(std::move(data))
         , TuneProperties(std::move(tuneProperties))
         , TrackProperties(std::move(trackProperties))
@@ -205,15 +206,21 @@ namespace Module::MTC
       {
         if (Data)
         {
-          auto initialProperties = CombineProps(GetProperties(), std::move(TrackProperties), std::move(TuneProperties));
-          auto openProperties =
-              Parameters::CreateMergedContainer(std::move(initialProperties), Parameters::Container::Create());
-          Holder = Delegate.CreateModule(Params, *Data, std::move(openProperties)).first;
+          auto targetProperties = Parameters::Container::Create();
+          auto defaults = CombineProps(GetProperties(), std::move(TrackProperties), std::move(TuneProperties));
+          if (!defaults)
+          {
+            defaults = Parameters::Container::Create();
+          }
+          targetProperties = Parameters::CreateMergedContainer(std::move(defaults), std::move(targetProperties));
+          auto parameters = Parameters::CreateMergedAccessor(targetProperties, Params);
+          Holder = Delegate.CreateModule(std::move(parameters), *Data, std::move(targetProperties)).first;
+          Data.reset();
         }
       }
 
     private:
-      const Parameters::Accessor& Params;
+      const Parameters::Accessor::Ptr Params;
       mutable Binary::Container::Ptr Data;
       mutable Parameters::Accessor::Ptr TuneProperties;
       mutable Parameters::Accessor::Ptr TrackProperties;
@@ -225,8 +232,8 @@ namespace Module::MTC
     class Track : public StaticPropertiesTrackEntity
     {
     public:
-      Track(const Parameters::Accessor& params, Parameters::Accessor::Ptr tuneProperties, const Factory& delegate)
-        : Params(params)
+      Track(Parameters::Accessor::Ptr params, Parameters::Accessor::Ptr tuneProperties, const Factory& delegate)
+        : Params(std::move(params))
         , TuneProperties(std::move(tuneProperties))
         , Delegate(delegate)
       {}
@@ -263,7 +270,7 @@ namespace Module::MTC
       }
 
     private:
-      const Parameters::Accessor& Params;
+      const Parameters::Accessor::Ptr Params;
       const Parameters::Accessor::Ptr TuneProperties;
       const Factory& Delegate;
       std::list<Stream> Streams;
@@ -273,8 +280,8 @@ namespace Module::MTC
     class Tune : public TrackEntity
     {
     public:
-      Tune(const Parameters::Accessor& params, Parameters::Container::Ptr tuneProperties, const Factory& delegate)
-        : Params(params)
+      Tune(Parameters::Accessor::Ptr params, Parameters::Container::Ptr tuneProperties, const Factory& delegate)
+        : Params(std::move(params))
         , TuneProperties(std::move(tuneProperties))
         , Delegate(delegate)
       {}
@@ -307,9 +314,9 @@ namespace Module::MTC
         return TuneProperties;
       }
 
-      Parameters::Modifier& CreateProperties() override
+      Parameters::Container::Ptr CreateProperties() override
       {
-        return *TuneProperties;
+        return TuneProperties;
       }
 
     private:
@@ -319,7 +326,7 @@ namespace Module::MTC
       }
 
     private:
-      const Parameters::Accessor& Params;
+      const Parameters::Accessor::Ptr Params;
       Parameters::Container::Ptr TuneProperties;
       const Factory& Delegate;
       std::list<Track> Tracks;
@@ -339,8 +346,8 @@ namespace Module::MTC
       : Delegate(std::move(delegate))
     {}
 
-    FactoryResult CreateModule(const Parameters::Accessor& params, const Binary::Container& rawData,
-                               Parameters::Container::Ptr properties) const override
+    Module::FactoryResult CreateModule(Parameters::Accessor::Ptr params, const Binary::Container& rawData,
+                                       Parameters::Container::Ptr properties) const override
     {
       try
       {

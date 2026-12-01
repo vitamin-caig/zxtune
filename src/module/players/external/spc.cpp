@@ -280,8 +280,8 @@ namespace Module::SPC
   class Factory : public Module::Factory
   {
   public:
-    FactoryResult CreateModule(const Parameters::Accessor& params, const Binary::Container& rawData,
-                               Parameters::Container::Ptr properties) const override
+    Module::FactoryResult CreateModule(Parameters::Accessor::Ptr params, const Binary::Container& rawData,
+                                       Parameters::Container::Ptr properties) const override
     {
       try
       {
@@ -296,7 +296,7 @@ namespace Module::SPC
           auto duration = dataBuilder.GetDuration();
           if (!duration.Get())
           {
-            duration = GetDefaultDuration(params);
+            duration = GetDefaultDuration(*params);
           }
           auto tune = MakePtr<Model>(*container, duration);
 

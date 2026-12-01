@@ -535,8 +535,8 @@ namespace Module::VideoGameMusic
   class Factory : public Module::Factory
   {
   public:
-    FactoryResult CreateModule(const Parameters::Accessor& /*params*/, const Binary::Container& rawData,
-                               Parameters::Container::Ptr properties) const override
+    Module::FactoryResult CreateModule(Parameters::Accessor::Ptr params, const Binary::Container& rawData,
+                                       Parameters::Container::Ptr properties) const override
     {
       try
       {
@@ -550,7 +550,7 @@ namespace Module::VideoGameMusic
 
           auto layout = MakePtr<LibVGM::ChannelsLayout>(*tune);
           props.SetChannels(layout->GetChannelsNames());
-          auto info = dataBuilder.CaptureResult(*properties);
+          auto info = dataBuilder.CaptureResult(*params);
 
           return {MakePtr<LibVGM::Holder>(std::move(tune), std::move(info), std::move(layout), std::move(properties)),
                   std::move(container)};
@@ -604,8 +604,8 @@ namespace Module::Sound98
   class Factory : public Module::Factory
   {
   public:
-    FactoryResult CreateModule(const Parameters::Accessor& /*params*/, const Binary::Container& rawData,
-                               Parameters::Container::Ptr properties) const override
+    Module::FactoryResult CreateModule(Parameters::Accessor::Ptr params, const Binary::Container& rawData,
+                                       Parameters::Container::Ptr properties) const override
     {
       try
       {

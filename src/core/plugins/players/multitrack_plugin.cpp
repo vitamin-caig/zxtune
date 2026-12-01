@@ -16,9 +16,14 @@
 #include "formats/archived/multitrack/filename.h"
 #include "module/players/properties_helper.h"
 
+#include "analysis/path.h"
 #include "core/module_detect.h"
 #include "core/plugin_attrs.h"
 #include "debug/log.h"
+#include "parameters/accessor.h"
+#include "parameters/container.h"
+#include "parameters/merged_accessor.h"
+#include "parameters/merged_container.h"
 #include "tools/xrange.h"
 
 #include "make_ptr.h"
@@ -93,37 +98,53 @@ namespace ZXTune
     }
 
     // PlayerPlugin
-    Analysis::Result::Ptr Detect(const Parameters::Accessor& params, DataLocation::Ptr inputData,
+    Analysis::Result::Ptr Detect(Parameters::Accessor::Ptr params, DataLocation::Ptr inputData,
                                  Module::DetectCallback& callback) const override
     {
-      return DetectModules(params, std::move(inputData), callback);
+      return DetectModules(std::move(params), std::move(inputData), callback);
     }
 
-    Module::FactoryResult TryOpen(const Parameters::Accessor& params, const Binary::Container& data,
+    Module::FactoryResult TryOpen(Parameters::Accessor::Ptr params, const Binary::Container& data,
                                   Parameters::Container::Ptr properties) const override
     {
-      if (auto container = Decoder->Decode(data))
+      auto container = Decoder->Decode(data);
+      if (!container)
       {
-        if (container->TracksCount() != 1)
+        return {};
+      }
+      auto targetProperties = std::move(properties);
+      auto parameters = Parameters::CreateMergedAccessor(targetProperties, params);
+      const auto create = [&](Formats::Multitrack::Container::Ptr content) -> Module::FactoryResult {
+        Module::PropertiesHelper props(*targetProperties);
+        if (auto holder = Factory->CreateModule(std::move(parameters), *content, targetProperties))
+        {
+          props.SetSource(*content);
+          props.SetType(Identifier);
+          return {std::move(holder), std::move(content)};
+        }
+        return {};
+      };
+      if (const auto* const selected = dynamic_cast<const Formats::Multitrack::Container*>(&data))
+      {
+        if (selected->StartTrackIndex() >= container->TracksCount())
         {
           return {};
         }
-        if (auto holder = Factory->CreateModule(params, *container, properties))
-        {
-          Module::PropertiesHelper props(*properties);
-          props.SetSource(*container);
-          props.SetType(Identifier);
-          return {std::move(holder), std::move(container)};
-        }
+        auto adapted = MakePtr<ChangedTrackIndexAdapter>(std::move(container), selected->StartTrackIndex());
+        return create(std::move(adapted));
+      }
+      if (container->TracksCount() == 1)
+      {
+        return create(std::move(container));
       }
       return {};
     }
 
     // ArchivePlugin
-    Analysis::Result::Ptr Detect(const Parameters::Accessor& params, DataLocation::Ptr inputData,
+    Analysis::Result::Ptr Detect(Parameters::Accessor::Ptr params, DataLocation::Ptr inputData,
                                  ArchiveCallback& callback) const override
     {
-      return DetectModules(params, std::move(inputData), callback);
+      return DetectModules(std::move(params), std::move(inputData), callback);
     }
 
     DataLocation::Ptr TryOpen(const Parameters::Accessor& /*params*/, DataLocation::Ptr inputData,
@@ -144,7 +165,7 @@ namespace ZXTune
     }
 
   private:
-    Analysis::Result::Ptr DetectModules(const Parameters::Accessor& params, DataLocation::Ptr inputData,
+    Analysis::Result::Ptr DetectModules(Parameters::Accessor::Ptr params, DataLocation::Ptr inputData,
                                         Module::DetectCallback& callback) const
     {
       auto data = inputData->GetData();
@@ -152,24 +173,25 @@ namespace ZXTune
       {
         const auto usedSize = container->Size();
         inputData = CreateTrimmedLocation(std::move(inputData), usedSize);
-        if (DetectModules(params, std::move(inputData), *container, callback))
+        if (DetectModules(params, std::move(inputData), container, callback))
         {
           return Analysis::CreateMatchedResult(usedSize);
         }
       }
-      return ZXTune::CreateUnmatchedResult(params, Decoder->GetFormat(), std::move(data));
+      return ZXTune::CreateUnmatchedResult(*params, Decoder->GetFormat(), std::move(data));
     }
 
-    DataLocation::Ptr CreateSubtrackLocation(DataLocation::Ptr inputData, Binary::Container::Ptr content,
+    DataLocation::Ptr CreateSubtrackLocation(DataLocation::Ptr inputData, Formats::Multitrack::Container::Ptr content,
                                              uint_t idx) const
     {
-      return CreateNestedLocation(std::move(inputData), std::move(content), Identifier, Filename::FromIndex(idx));
+      auto subData = MakePtr<ChangedTrackIndexAdapter>(std::move(content), idx);
+      return CreateNestedLocation(std::move(inputData), std::move(subData), Identifier, Filename::FromIndex(idx));
     }
 
-    bool DetectModules(const Parameters::Accessor& params, DataLocation::Ptr inputData,
-                       const Formats::Multitrack::Container& container, Module::DetectCallback& callback) const
+    bool DetectModules(Parameters::Accessor::Ptr params, const DataLocation::Ptr& inputData,
+                       const Formats::Multitrack::Container::Ptr& container, Module::DetectCallback& callback) const
     {
-      const auto tracksCount = container.TracksCount();
+      const auto tracksCount = container->TracksCount();
       if (tracksCount == 0)
       {
         return false;
@@ -177,28 +199,33 @@ namespace ZXTune
       if (tracksCount == 1)
       {
         MultistreamDbg("{}: detect in single track container", Identifier);
-        return ProcessSubtrack(params, *inputData, container, callback);
+        return ProcessSubtrack(std::move(params), *inputData, *container, callback);
       }
       else if (const auto index = FindTrackIndexIn(*inputData->GetPath()))
       {
         MultistreamDbg("{}: detect in specified track {} out of {}", Identifier, *index, tracksCount);
         return *index < tracksCount
-               && ProcessSubtrack(params, *inputData, ChangedTrackIndexAdapter(container, *index), callback);
+               && ProcessSubtrack(std::move(params), *inputData, ChangedTrackIndexAdapter(container, *index), callback);
       }
       else
       {
         MultistreamDbg("{}: detect in all {} tracks", Identifier, tracksCount);
-        return ProcessAllSubtracks(params, std::move(inputData), container, callback);
+        return ProcessAllSubtracks(std::move(params), inputData, container, callback);
       }
     }
 
-    bool ProcessSubtrack(const Parameters::Accessor& params, const DataLocation& inputData,
+    bool ProcessSubtrack(Parameters::Accessor::Ptr params, const DataLocation& inputData,
                          const Formats::Multitrack::Container& container, Module::DetectCallback& callback) const
     {
-      auto properties = callback.CreateInitialProperties(inputData.GetPath()->AsString());
-      Module::PropertiesHelper props(*properties);
+      auto targetProperties = Parameters::Container::Create();
+      if (auto overrides = callback.GetModuleOverrides(inputData.GetPath()->AsString()))
+      {
+        targetProperties = Parameters::CreateMergedContainer(std::move(overrides), std::move(targetProperties));
+      }
+      auto parameters = Parameters::CreateMergedAccessor(targetProperties, std::move(params));
+      Module::PropertiesHelper props(*targetProperties);
       props.SetContainer(inputData.GetPluginsChain()->AsString());
-      if (auto holder = Factory->CreateModule(params, container, properties))
+      if (auto holder = Factory->CreateModule(std::move(parameters), container, targetProperties))
       {
         props.SetSource(container);
         props.SetType(Identifier);
@@ -208,13 +235,14 @@ namespace ZXTune
       return false;
     }
 
-    bool ProcessAllSubtracks(const Parameters::Accessor& params, DataLocation::Ptr inputData,
-                             const Formats::Multitrack::Container& container, Module::DetectCallback& callback) const
+    bool ProcessAllSubtracks(Parameters::Accessor::Ptr params, const DataLocation::Ptr& inputData,
+                             const Formats::Multitrack::Container::Ptr& container,
+                             Module::DetectCallback& callback) const
     {
       bool result = false;
-      for (auto index : xrange(container.TracksCount()))
+      for (auto index : xrange(container->TracksCount()))
       {
-        const auto subData = CreateSubtrackLocation(inputData, inputData->GetData(), index);
+        const auto subData = CreateSubtrackLocation(inputData, container, index);
         if (ProcessSubtrack(params, *subData, ChangedTrackIndexAdapter(container, index), callback))
         {
           result = true;
@@ -226,39 +254,39 @@ namespace ZXTune
     class ChangedTrackIndexAdapter : public Formats::Multitrack::Container
     {
     public:
-      ChangedTrackIndexAdapter(const Formats::Multitrack::Container& delegate, uint_t index)
-        : Delegate(delegate)
+      ChangedTrackIndexAdapter(Formats::Multitrack::Container::Ptr delegate, uint_t index)
+        : Delegate(std::move(delegate))
         , Index(index)
       {}
 
       const void* Start() const override
       {
-        return Delegate.Start();
+        return Delegate->Start();
       }
 
       std::size_t Size() const override
       {
-        return Delegate.Size();
+        return Delegate->Size();
       }
 
       Binary::Container::Ptr GetSubcontainer(std::size_t offset, std::size_t size) const override
       {
-        return Delegate.GetSubcontainer(offset, size);
+        return Delegate->GetSubcontainer(offset, size);
       }
 
       uint_t Checksum() const override
       {
-        return Delegate.Checksum();
+        return Delegate->Checksum();
       }
 
       uint_t FixedChecksum() const override
       {
-        return Delegate.FixedChecksum();
+        return Delegate->FixedChecksum();
       }
 
       uint_t TracksCount() const override
       {
-        return Delegate.TracksCount();
+        return Delegate->TracksCount();
       }
 
       uint_t StartTrackIndex() const override
@@ -267,7 +295,7 @@ namespace ZXTune
       }
 
     private:
-      const Formats::Multitrack::Container& Delegate;
+      const Formats::Multitrack::Container::Ptr Delegate;
       const uint_t Index;
     };
 

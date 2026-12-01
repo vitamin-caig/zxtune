@@ -251,7 +251,7 @@ namespace ZXTune::Zdata
       return {};
     }
 
-    Analysis::Result::Ptr Detect(const Parameters::Accessor& /*params*/, DataLocation::Ptr input,
+    Analysis::Result::Ptr Detect(Parameters::Accessor::Ptr /*params*/, DataLocation::Ptr input,
                                  ArchiveCallback& /*callback*/) const override
     {
       return Analysis::CreateUnmatchedResult(input->GetData()->Size());

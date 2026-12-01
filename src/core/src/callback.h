@@ -14,6 +14,8 @@
 
 #include "string_view.h"
 
+#include <utility>
+
 namespace Module
 {
   // Helper classes
@@ -24,9 +26,9 @@ namespace Module
       : Delegate(delegate)
     {}
 
-    Parameters::Container::Ptr CreateInitialProperties(StringView subpath) const override
+    Parameters::Accessor::Ptr GetModuleOverrides(StringView subpath) const override
     {
-      return Delegate.CreateInitialProperties(subpath);
+      return Delegate.GetModuleOverrides(subpath);
     }
 
     void ProcessModule(const ZXTune::DataLocation& location, Module::Holder::Ptr holder) override
