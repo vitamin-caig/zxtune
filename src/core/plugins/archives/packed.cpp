@@ -85,9 +85,9 @@ namespace ZXTune
     }
 
     DataLocation::Ptr TryOpen(const Parameters::Accessor& /*params*/, DataLocation::Ptr inputData,
-                              const Analysis::Path& pathToOpen) const override
+                              const Subpath& pathToOpen) const override
     {
-      const auto& pathComponent = pathToOpen.Elements().front();
+      const auto pathComponent = pathToOpen.Front();
       const auto pluginId = DecodeArchivePluginFromPathComponent(pathComponent);
       if (pluginId != Identifier)
       {

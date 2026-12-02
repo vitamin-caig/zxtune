@@ -381,7 +381,7 @@ namespace
     {
       auto data = Source->GetData();
       auto result = Service->OpenModule(std::move(data), ModuleId->Subpath(), &Overrides);
-      if (result.second->GetPath()->Empty())
+      if (result.second->GetPath().Empty())
       {
         if (const auto* const files = dynamic_cast<const Module::AdditionalFiles*>(result.first.get()))
         {
@@ -629,7 +629,7 @@ namespace
 
     void ProcessModule(const ZXTune::DataLocation& location, Module::Holder::Ptr holder) override
     {
-      const String subPath = location.GetPath()->AsString();
+      const String subPath = location.GetPath().AsString();
       if (subPath.empty())
       {
         if (const auto* const files = dynamic_cast<const Module::AdditionalFiles*>(holder.get()))

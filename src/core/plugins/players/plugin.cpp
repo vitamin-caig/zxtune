@@ -61,7 +61,7 @@ namespace ZXTune
       if (Decoder->Check(*data))
       {
         auto targetProperties = Parameters::Container::Create();
-        if (auto overrides = callback.GetModuleOverrides(inputData->GetPath()->AsString()))
+        if (auto overrides = callback.GetModuleOverrides(inputData->GetPath().AsString()))
         {
           targetProperties = Parameters::CreateMergedContainer(std::move(overrides), std::move(targetProperties));
         }
@@ -141,7 +141,7 @@ namespace ZXTune
       if (const auto container = Decoder->Decode(*data))
       {
         auto targetProperties = Parameters::Container::Create();
-        if (auto overrides = callback.GetModuleOverrides(inputData->GetPath()->AsString()))
+        if (auto overrides = callback.GetModuleOverrides(inputData->GetPath().AsString()))
         {
           targetProperties = Parameters::CreateMergedContainer(std::move(overrides), std::move(targetProperties));
         }

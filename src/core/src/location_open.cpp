@@ -17,25 +17,16 @@
 
 namespace ZXTune
 {
-  Analysis::Path::Ptr CreateEmptyPath()
-  {
-    static const auto instance = Analysis::ParsePath({}, Module::SUBPATH_DELIMITER);
-    return instance;
-  }
-
-  Analysis::Path::Ptr CreateEmptyPluginsChain()
-  {
-    static const auto instance = Analysis::ParsePath({}, Module::CONTAINERS_DELIMITER);
-    return instance;
-  }
+  static_assert(Subpath::DelimiterChar == Module::SUBPATH_DELIMITER);
+  static_assert(PluginsChain::DelimiterChar == Module::CONTAINERS_DELIMITER);
 
   class Location : public DataLocation
   {
   public:
-    Location(Binary::Container::Ptr data, Analysis::Path::Ptr path, Analysis::Path::Ptr pluginsChain)
+    Location(Binary::Container::Ptr data, Subpath path, PluginsChain pluginsChain)
       : Data(std::move(data))
       , Path(std::move(path))
-      , PluginsChain(std::move(pluginsChain))
+      , Chain(std::move(pluginsChain))
     {}
 
     Binary::Container::Ptr GetData() const override
@@ -43,20 +34,20 @@ namespace ZXTune
       return Data;
     }
 
-    Analysis::Path::Ptr GetPath() const override
+    Subpath GetPath() const override
     {
       return Path;
     }
 
-    Analysis::Path::Ptr GetPluginsChain() const override
+    PluginsChain GetPluginsChain() const override
     {
-      return PluginsChain;
+      return Chain;
     }
 
   private:
     const Binary::Container::Ptr Data;
-    const Analysis::Path::Ptr Path;
-    const Analysis::Path::Ptr PluginsChain;
+    const Subpath Path;
+    const PluginsChain Chain;
   };
 }  // namespace ZXTune
 
@@ -64,18 +55,16 @@ namespace ZXTune
 {
   DataLocation::Ptr CreateLocation(Binary::Container::Ptr data)
   {
-    return CreateLocation(std::move(data), CreateEmptyPath(), CreateEmptyPluginsChain());
+    return CreateLocation(std::move(data), Subpath{}, PluginsChain{});
   }
 
-  DataLocation::Ptr CreateLocation(Binary::Container::Ptr data, Analysis::Path::Ptr path,
-                                   Analysis::Path::Ptr pluginsChain)
+  DataLocation::Ptr CreateLocation(Binary::Container::Ptr data, Subpath path, PluginsChain pluginsChain)
   {
     return MakePtr<Location>(std::move(data), std::move(path), std::move(pluginsChain));
   }
 
-  DataLocation::Ptr CreateLocation(Binary::Container::Ptr data, StringView plugin, StringView path)
+  DataLocation::Ptr CreateLocation(Binary::Container::Ptr data, StringView path, StringView pluginsChain)
   {
-    return CreateLocation(std::move(data), Analysis::ParsePath(path, Module::SUBPATH_DELIMITER),
-                          Analysis::ParsePath(plugin, Module::CONTAINERS_DELIMITER));
+    return CreateLocation(std::move(data), Subpath::Parse(path), PluginsChain::Parse(pluginsChain));
   }
 }  // namespace ZXTune

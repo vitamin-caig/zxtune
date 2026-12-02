@@ -150,7 +150,7 @@ namespace
 
     void ProcessModule(const ZXTune::DataLocation& location, Module::Holder::Ptr holder) override
     {
-      if (location.GetPath()->Empty())
+      if (location.GetPath().Empty())
       {
         if (const auto* const files = dynamic_cast<const Module::AdditionalFiles*>(holder.get()))
         {
@@ -163,8 +163,8 @@ namespace
 
     void ProcessUnknownData(const ZXTune::DataLocation& location) override
     {
-      const auto subId = Id->WithSubpath(location.GetPath()->AsString());
-      Callback.ProcessUnknownData(subId->Full(), location.GetPluginsChain()->AsString(), location.GetData());
+      const auto subId = Id->WithSubpath(location.GetPath().AsString());
+      Callback.ProcessUnknownData(subId->Full(), location.GetPluginsChain().AsString(), location.GetData());
     }
 
     Log::ProgressCallback* GetProgress() const override

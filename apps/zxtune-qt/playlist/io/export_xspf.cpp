@@ -368,7 +368,7 @@ namespace
       if (const Binary::Data::Ptr rawContent = item.GetModuleData())
       {
         const ZXTune::DataLocation::Ptr container = ZXTune::BuildZdataContainer(*rawContent);
-        const String id = container->GetPath()->AsString();
+        const String id = container->GetPath().AsString();
         saver.SaveModuleLocation(StringView{XSPF::EMBEDDED_PREFIX.data(), XSPF::EMBEDDED_PREFIX.size()} + id
                                  + GetTrackSubpath(*rawContent));
         if (Ids.insert(id).second)

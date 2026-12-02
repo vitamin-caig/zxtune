@@ -601,23 +601,23 @@ namespace ZXTune::Raw
       return Subdata;
     }
 
-    Analysis::Path::Ptr GetPath() const override
+    Subpath GetPath() const override
     {
       auto parentPath = Parent->GetPath();
       if (const auto offset = Subdata->GetOffset())
       {
         const auto subPath = CreateFilename(offset);
-        return parentPath->Append(subPath);
+        return parentPath.Append(subPath);
       }
       return parentPath;
     }
 
-    Analysis::Path::Ptr GetPluginsChain() const override
+    PluginsChain GetPluginsChain() const override
     {
       auto parentPlugins = Parent->GetPluginsChain();
       if (Subdata->GetOffset())
       {
-        return parentPlugins->Append(ID);
+        return parentPlugins.Append(ID);
       }
       return parentPlugins;
     }
@@ -666,23 +666,23 @@ namespace ZXTune::Raw
       return Parent->GetData()->GetSubcontainer(Start, End - Start);
     }
 
-    Analysis::Path::Ptr GetPath() const override
+    Subpath GetPath() const override
     {
       auto parentPath = Parent->GetPath();
       if (Start)
       {
         const auto subPath = CreateFilename(Start);
-        return parentPath->Append(subPath);
+        return parentPath.Append(subPath);
       }
       return parentPath;
     }
 
-    Analysis::Path::Ptr GetPluginsChain() const override
+    PluginsChain GetPluginsChain() const override
     {
       auto parentPlugins = Parent->GetPluginsChain();
       if (Start)
       {
-        return parentPlugins->Append(ID);
+        return parentPlugins.Append(ID);
       }
       return parentPlugins;
     }
@@ -803,7 +803,7 @@ namespace ZXTune::Raw
         auto scan = entry.Plugin->Detect(Params, input, callback);
         if (const auto usedSize = scan.GetMatchedDataSize())
         {
-          Dbg("Detected {} in {} bytes at {}", entry.Plugin->GetPlugin().Id(), usedSize, input->GetPath()->AsString());
+          Dbg("Detected {} in {} bytes at {}", entry.Plugin->GetPlugin().Id(), usedSize, input->GetPath().AsString());
           return {usedSize, true};
         }
         pending.emplace_back(&entry, std::move(scan));
@@ -840,7 +840,7 @@ namespace ZXTune::Raw
         auto scan = plug->Detect(Params, input, callback);
         if (const auto usedSize = scan.GetMatchedDataSize())
         {
-          Dbg("Detected {} in {} bytes at {}", plug->GetPlugin().Id(), usedSize, input->GetPath()->AsString());
+          Dbg("Detected {} in {} bytes at {}", plug->GetPlugin().Id(), usedSize, input->GetPath().AsString());
           return {usedSize, true};
         }
         pending.emplace_back(plug.get(), std::move(scan));
@@ -914,7 +914,7 @@ namespace ZXTune::Raw
       const PluginParameters scanParams(*params);
       const std::size_t minRawSize = scanParams.GetMinimalSize();
 
-      const String currentPath = input->GetPath()->AsString();
+      const String currentPath = input->GetPath().AsString();
       Dbg("Detecting modules in raw data at '{}'", currentPath);
       ScanProgress progress(callback.GetProgress(), size, currentPath);
 
@@ -951,9 +951,9 @@ namespace ZXTune::Raw
     }
 
     DataLocation::Ptr TryOpen(const Parameters::Accessor& /*params*/, DataLocation::Ptr location,
-                              const Analysis::Path& inPath) const override
+                              const Subpath& inPath) const override
     {
-      const auto& pathComp = inPath.Elements().front();
+      const auto pathComp = inPath.Front();
       const auto pathIndex = Strings::PrefixedIndex::Parse(PLUGIN_PREFIX, pathComp);
       if (pathIndex.IsValid())
       {

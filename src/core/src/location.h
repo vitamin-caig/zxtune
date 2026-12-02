@@ -36,8 +36,7 @@ namespace ZXTune
                                          PluginId type);
   //! @brief Append the player id to an already source-bound location
   DataLocation::Ptr CreateModuleLocation(DataLocation::Ptr location, PluginId type);
-  DataLocation::Ptr CreateLocation(Binary::Container::Ptr data, Analysis::Path::Ptr path,
-                                   Analysis::Path::Ptr pluginsChain);
-  DataLocation::Ptr CreateLocation(Binary::Container::Ptr data, StringView pluginsChain, StringView path);
+  DataLocation::Ptr CreateLocation(Binary::Container::Ptr data, Subpath path, PluginsChain pluginsChain);
+  DataLocation::Ptr CreateLocation(Binary::Container::Ptr data, StringView path, StringView pluginsChain);
 
 }  // namespace ZXTune

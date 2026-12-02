@@ -18,7 +18,6 @@
 
 #include "core/additional_files_resolve.h"
 #include "debug/log.h"
-#include "module/attributes.h"
 #include "parameters/container.h"
 #include "parameters/merged_container.h"
 #include "strings/map.h"
@@ -58,9 +57,9 @@ namespace ZXTune
     {
       if (const auto* const files = dynamic_cast<const Module::AdditionalFiles*>(&holder))
       {
-        if (const auto dir = location.GetPath()->GetParent())
+        if (auto dir = location.GetPath().GetParent())
         {
-          const ArchivedFilesSource source(dir, Source);
+          const ArchivedFilesSource source(std::move(*dir), Source);
           ResolveAdditionalFiles(source, *files);
         }
       }
@@ -70,20 +69,20 @@ namespace ZXTune
     class ArchivedFilesSource : public Module::AdditionalFilesSource
     {
     public:
-      ArchivedFilesSource(Analysis::Path::Ptr dir, const Module::AdditionalFilesSource& delegate)
+      ArchivedFilesSource(Subpath dir, const Module::AdditionalFilesSource& delegate)
         : Dir(std::move(dir))
         , Delegate(delegate)
       {}
 
       Binary::Container::Ptr Get(StringView name) const override
       {
-        const auto subpath = Dir->Append(name)->AsString();
+        const auto subpath = Dir.Append(name).AsString();
         Dbg("Resolve '{}' as '{}'", name, subpath);
         return Delegate.Get(subpath);
       }
 
     private:
-      const Analysis::Path::Ptr Dir;
+      const Subpath Dir;
       const AdditionalFilesSource& Delegate;
     };
 
@@ -191,7 +190,7 @@ namespace ZXTune
     {
       auto location = OpenLocation(data, subpath);
       auto targetProperties = Parameters::Container::Create();
-      if (auto moduleOverrides = overrides ? overrides->GetModuleOverrides(location->GetPath()->AsString())
+      if (auto moduleOverrides = overrides ? overrides->GetModuleOverrides(location->GetPath().AsString())
                                            : Parameters::Accessor::Ptr{})
       {
         targetProperties = Parameters::CreateMergedContainer(std::move(moduleOverrides), std::move(targetProperties));
@@ -213,7 +212,7 @@ namespace ZXTune
         props.SetSource(*result.second);
         AdditionalFilesResolver resolver(*this, std::move(data));
         resolver.Resolve(*location, *result.first);
-        props.SetContainer(location->GetPluginsChain()->AsString());
+        props.SetContainer(location->GetPluginsChain().AsString());
         location = CreateModuleLocation(std::move(location), std::move(result.second), type);
         return {std::move(result.first), std::move(location)};
       }
@@ -243,16 +242,17 @@ namespace ZXTune
     DataLocation::Ptr OpenLocation(Binary::Container::Ptr data, StringView subpath) const override
     {
       auto resolvedLocation = CreateLocation(std::move(data));
-      const auto sourcePath = Analysis::ParsePath(subpath, Module::SUBPATH_DELIMITER);
-      for (auto unresolved = sourcePath; !unresolved->Empty();)
+      const auto sourcePath = Subpath::Parse(subpath);
+      for (auto unresolved = sourcePath; !unresolved.Empty();)
       {
-        Dbg("Resolving '{}'", unresolved->AsString());
-        resolvedLocation = TryToOpenLocation(resolvedLocation, *unresolved);
+        Dbg("Resolving '{}'", unresolved.AsString());
+        resolvedLocation = TryToOpenLocation(resolvedLocation, unresolved);
         if (resolvedLocation)
         {
-          unresolved = sourcePath->Extract(resolvedLocation->GetPath()->AsString());
-          if (unresolved)
+          auto remainder = sourcePath.Extract(resolvedLocation->GetPath().AsString());
+          if (remainder)
           {
+            unresolved = std::move(*remainder);
             continue;
           }
         }
@@ -262,7 +262,7 @@ namespace ZXTune
       return resolvedLocation;
     }
 
-    DataLocation::Ptr TryToOpenLocation(const DataLocation::Ptr& location, const Analysis::Path& subPath) const
+    DataLocation::Ptr TryToOpenLocation(const DataLocation::Ptr& location, const Subpath& subPath) const
     {
       for (const auto& plugin : ArchivePlugin::Enumerate())
       {
@@ -305,7 +305,7 @@ namespace ZXTune
         const auto result = plugin->Detect(Params, location, callback);
         if (auto usedSize = result->GetMatchedDataSize())
         {
-          Dbg("Detected {} in {} bytes at {}.", plugin->Id(), usedSize, location->GetPath()->AsString());
+          Dbg("Detected {} in {} bytes at {}.", plugin->Id(), usedSize, location->GetPath().AsString());
           return usedSize;
         }
       }
@@ -346,8 +346,8 @@ namespace ZXTune
     const auto data = location.GetData();
     const auto* const source = dynamic_cast<const Formats::Chiptune::Container*>(data.get());
     const auto chain = location.GetPluginsChain();
-    const auto parent = chain ? chain->GetParent() : Analysis::Path::Ptr{};
-    const auto elements = chain ? chain->Elements() : std::span<const String>{};
+    const auto parent = chain.GetParent();
+    const auto elements = chain.Elements();
     if (!source || !parent || elements.empty())
     {
       assert(!"Player published a location without source or player chain");

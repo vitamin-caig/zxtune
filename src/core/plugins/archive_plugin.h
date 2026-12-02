@@ -44,6 +44,6 @@ namespace ZXTune
                                          ArchiveCallback& callback) const = 0;
 
     virtual DataLocation::Ptr TryOpen(const Parameters::Accessor& params, DataLocation::Ptr inputData,
-                                      const Analysis::Path& pathToOpen) const = 0;
+                                      const Subpath& pathToOpen) const = 0;
   };
 }  // namespace ZXTune

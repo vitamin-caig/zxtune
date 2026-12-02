@@ -232,7 +232,7 @@ namespace
     void ProcessModule(const ZXTune::DataLocation& location, Module::Holder::Ptr holder) override
     {
       auto* const object = CreateJniObject(Env, std::move(holder));
-      CallbacksJni::CallOnModule(Env, Delegate, location.GetPath()->AsString(), object);
+      CallbacksJni::CallOnModule(Env, Delegate, location.GetPath().AsString(), object);
     }
 
     void ProcessUnknownData(const ZXTune::DataLocation& location) override
@@ -242,7 +242,7 @@ namespace
       const std::size_t MAX_PICTURE_SIZE = 1048576 * 2;  // 2Mb
       if (data.Size() <= MAX_PICTURE_SIZE && IsPictureFormat(data))
       {
-        CallbacksJni::CallOnPicture(Env, Delegate, location.GetPath()->AsString(), Jni::MakeByteArray(Env, data));
+        CallbacksJni::CallOnPicture(Env, Delegate, location.GetPath().AsString(), Jni::MakeByteArray(Env, data));
       }
     }
 

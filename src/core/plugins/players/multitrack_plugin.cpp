@@ -142,7 +142,7 @@ namespace ZXTune
     }
 
     DataLocation::Ptr TryOpen(const Parameters::Accessor& /*params*/, DataLocation::Ptr inputData,
-                              const Analysis::Path& pathToOpen) const override
+                              const Subpath& pathToOpen) const override
     {
       if (const auto index = Filename::FindIndex(pathToOpen.AsString()))
       {
@@ -196,7 +196,7 @@ namespace ZXTune
                          Formats::Multitrack::Container::Ptr container, PlayerDetectCallback& callback) const
     {
       auto targetProperties = Parameters::Container::Create();
-      if (auto overrides = callback.GetModuleOverrides(inputData->GetPath()->AsString()))
+      if (auto overrides = callback.GetModuleOverrides(inputData->GetPath().AsString()))
       {
         targetProperties = Parameters::CreateMergedContainer(std::move(overrides), std::move(targetProperties));
       }

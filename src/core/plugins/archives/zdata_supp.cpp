@@ -219,8 +219,8 @@ namespace ZXTune
     Binary::DataBuilder builder;
     Zdata::Encode(Binary::View(header), builder);
     Zdata::Encode(*packed, builder);
-    return CreateLocation(builder.CaptureResult(), String{Zdata::ID},
-                          Strings::PrefixedIndex::Create(Zdata::PLUGIN_PREFIX, header.Crc).ToString());
+    const auto path = Strings::PrefixedIndex::Create(Zdata::PLUGIN_PREFIX, header.Crc).ToString();
+    return CreateLocation(builder.CaptureResult(), path, Zdata::ID);
   }
 }  // namespace ZXTune
 
@@ -258,9 +258,9 @@ namespace ZXTune::Zdata
     }
 
     DataLocation::Ptr TryOpen(const Parameters::Accessor& /*params*/, DataLocation::Ptr location,
-                              const Analysis::Path& inPath) const override
+                              const Subpath& inPath) const override
     {
-      const auto& pathComp = inPath.Elements().front();
+      const auto pathComp = inPath.Front();
       const auto pathIndex = Strings::PrefixedIndex::Parse(PLUGIN_PREFIX, pathComp);
       if (pathIndex.IsValid())
       {

@@ -15,7 +15,6 @@
 
 #include "core/plugin_attrs.h"
 #include "debug/log.h"
-#include "module/attributes.h"
 #include "strings/format.h"
 #include "tools/progress_callback.h"
 
@@ -61,7 +60,7 @@ namespace ZXTune
       : MaxSize(maxSize)
       , BaseLocation(std::move(location))
       , SubPlugin(plugin)
-      , Logger(count, callback.GetProgress(), SubPlugin, BaseLocation->GetPath()->AsString())
+      , Logger(count, callback.GetProgress(), SubPlugin, BaseLocation->GetPath().AsString())
       , Callback(callback)
     {}
 
@@ -145,7 +144,7 @@ namespace ZXTune
     }
 
     DataLocation::Ptr TryOpen(const Parameters::Accessor& /*params*/, DataLocation::Ptr location,
-                              const Analysis::Path& inPath) const override
+                              const Subpath& inPath) const override
     {
       const auto rawData = location->GetData();
       if (const auto archive = Decoder->Decode(*rawData))
@@ -167,14 +166,13 @@ namespace ZXTune
       return 0 != (Caps & Capabilities::Container::Traits::DIRECTORIES);
     }
 
-    Formats::Archived::File::Ptr FindFile(const Formats::Archived::Container& container,
-                                          const Analysis::Path& path) const
+    Formats::Archived::File::Ptr FindFile(const Formats::Archived::Container& container, const Subpath& path) const
     {
-      auto resolved = Analysis::ParsePath(String(), Module::SUBPATH_DELIMITER);
+      auto resolved = Subpath::Parse({});
       for (const auto& element : path.Elements())
       {
-        resolved = resolved->Append(element);
-        const String filename = resolved->AsString();
+        resolved = resolved.Append(element);
+        const String filename = resolved.AsString();
         ArchivedDbg("Trying '{}'", filename);
         if (auto file = container.FindFile(filename))
         {
