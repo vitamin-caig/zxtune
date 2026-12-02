@@ -12,8 +12,6 @@
 
 #include "core/plugins/archive_plugin.h"
 #include "core/plugins/player_plugin.h"
-#include "core/plugins/players/multi/plugins_factory.h"
-#include "core/src/callback.h"
 #include "core/src/l10n.h"
 #include "core/src/location.h"
 #include "module/players/properties_helper.h"
@@ -29,6 +27,8 @@
 #include "make_ptr.h"
 #include "string_view.h"
 
+#include <cassert>
+#include <memory>
 #include <utility>
 
 namespace ZXTune
@@ -47,6 +47,8 @@ namespace ZXTune
   class AdditionalFilesResolver
   {
   public:
+    using Ptr = std::shared_ptr<const AdditionalFilesResolver>;
+
     AdditionalFilesResolver(const LocationSource& src, Binary::Container::Ptr data)
       : Source(std::make_unique<FullpathFilesSource>(src, std::move(data)))
     {}
@@ -134,38 +136,44 @@ namespace ZXTune
     const CachedFilesSource Source;
   };
 
-  class ResolveAdditionalFilesAdapter : public Module::DetectCallbackDelegate
+  class ServiceImpl;
+
+  class DetectionCallback : public ArchiveCallback
   {
   public:
-    ResolveAdditionalFilesAdapter(const LocationSource& src, Binary::Container::Ptr data,
-                                  Module::DetectCallback& delegate, bool propagateErrors = false)
-      : DetectCallbackDelegate(delegate)
-      , Resolver(src, std::move(data))
-      , PropagateErrors(propagateErrors)
-    {}
-
-    void ProcessModule(const DataLocation& location, Module::Holder::Ptr holder) override
-    {
-      try
-      {
-        Resolver.Resolve(location, *holder);
-      }
-      catch (const Error& e)
-      {
-        if (PropagateErrors)
-        {
-          throw;
-        }
-        Dbg(e.ToString().c_str());
-        Delegate.ProcessUnknownData(location);
-        return;
-      }
-      Delegate.ProcessModule(location, std::move(holder));
-    }
+    DetectionCallback(const ServiceImpl& svc, Binary::Container::Ptr data, Module::DetectCallback& delegate,
+                      bool useProgress);
 
   private:
-    const AdditionalFilesResolver Resolver;
-    const bool PropagateErrors;
+    DetectionCallback(const ServiceImpl& svc, AdditionalFilesResolver::Ptr resolver, Module::DetectCallback& delegate,
+                      bool useProgress);
+
+  public:
+    Parameters::Accessor::Ptr GetModuleOverrides(StringView subpath) const override
+    {
+      return Delegate.GetModuleOverrides(subpath);
+    }
+
+    void ProcessUnknownData(const DataLocation& location) override
+    {
+      Delegate.ProcessUnknownData(location);
+    }
+
+    Log::ProgressCallback* GetProgress() const override
+    {
+      return UseProgress ? Delegate.GetProgress() : nullptr;
+    }
+
+    void ProcessData(DataLocation::Ptr data) override;
+
+    void ProcessModule(const DataLocation& location, Module::Holder::Ptr holder,
+                       Parameters::Container& properties) override;
+
+  private:
+    const ServiceImpl& Svc;
+    const AdditionalFilesResolver::Ptr Resolver;
+    Module::DetectCallback& Delegate;
+    const bool UseProgress;
   };
 
   class ServiceImpl
@@ -176,14 +184,12 @@ namespace ZXTune
     explicit ServiceImpl(Parameters::Accessor::Ptr params)
       : Params(std::move(params))
       , CombinedArchives(EnumerateCombinedArchives())
-      , PlayerFactory(CreatePluginsDelegateFactory())
     {}
 
     OpenResult OpenModule(Binary::Container::Ptr data, StringView subpath,
                           const Module::OverridesProvider* overrides) const override
     {
-      auto sourceData = data;
-      auto location = OpenLocation(std::move(data), subpath);
+      auto location = OpenLocation(data, subpath);
       auto targetProperties = Parameters::Container::Create();
       if (auto moduleOverrides = overrides ? overrides->GetModuleOverrides(location->GetPath()->AsString())
                                            : Parameters::Accessor::Ptr{})
@@ -191,24 +197,33 @@ namespace ZXTune
         targetProperties = Parameters::CreateMergedContainer(std::move(moduleOverrides), std::move(targetProperties));
       }
       Module::PropertiesHelper props(*targetProperties);
-      props.SetContainer(location->GetPluginsChain()->AsString());
-      auto result = PlayerFactory->CreateModule(Params, *location->GetData(), targetProperties);
-      if (!result.first)
+      for (const auto& plugin : PlayerPlugin::Enumerate())
       {
-        throw Error(THIS_LINE, translate("Failed to find module at specified location."));
+        // Failed plugins must not leak their properties into the result.
+        auto pluginProperties = Parameters::Container::Create();
+        auto result = plugin->TryOpen(Params, location->GetData(),
+                                      Parameters::CreateMergedContainer(targetProperties, pluginProperties));
+        if (!result.first)
+        {
+          continue;
+        }
+        // Must be after TryOpen so nested streams resolve their own type first.
+        const auto type = plugin->Id();
+        props.SetType(type);
+        props.SetSource(*result.second);
+        AdditionalFilesResolver resolver(*this, std::move(data));
+        resolver.Resolve(*location, *result.first);
+        props.SetContainer(location->GetPluginsChain()->AsString());
+        location = CreateModuleLocation(std::move(location), std::move(result.second), type);
+        return {std::move(result.first), std::move(location)};
       }
-      auto source = std::move(result.second);
-      props.SetSource(*source);
-      location = CreateLocationWithData(std::move(location), std::move(source));
-      AdditionalFilesResolver resolver(*this, std::move(sourceData));
-      resolver.Resolve(*location, *result.first);
-      return {std::move(result.first), std::move(location)};
+      throw Error(THIS_LINE, translate("Failed to find module at specified location."));
     }
 
     void DetectModules(Binary::Container::Ptr data, Module::DetectCallback& callback) const override
     {
-      ResolveAdditionalFilesAdapter adapter(*this, data, callback);
-      DetectModules(CreateLocation(data), adapter);
+      DetectionCallback detection(*this, data, callback, true);
+      DetectModules(CreateLocation(std::move(data)), detection);
     }
 
   private:
@@ -266,61 +281,20 @@ namespace ZXTune
       return {};
     }
 
-    void DetectModules(const DataLocation::Ptr& location, Module::DetectCallback& callback) const
+    void DetectModules(const DataLocation::Ptr& location, DetectionCallback& callback) const
     {
-      if (!DetectInArchives(location, callback) && !DetectBy(PlayerPlugin::Enumerate(), location, callback))
+      if (!DetectInArchives(location, callback))
       {
-        callback.ProcessUnknownData(*location);
+        if (!DetectBy(PlayerPlugin::Enumerate(), location, callback))
+        {
+          callback.ProcessUnknownData(*location);
+        }
       }
     }
 
-    class RecursiveDetectionAdapter : public ArchiveCallback
+    bool DetectInArchives(DataLocation::Ptr location, DetectionCallback& callback) const
     {
-    public:
-      RecursiveDetectionAdapter(const ServiceImpl& svc, Module::DetectCallback& delegate, bool useProgress)
-        : Svc(svc)
-        , Delegate(delegate)
-        , Progress(useProgress ? Delegate.GetProgress() : nullptr)
-      {}
-
-      Parameters::Accessor::Ptr GetModuleOverrides(StringView subpath) const override
-      {
-        return Delegate.GetModuleOverrides(subpath);
-      }
-
-      void ProcessModule(const ZXTune::DataLocation& location, Module::Holder::Ptr holder) override
-      {
-        Delegate.ProcessModule(location, std::move(holder));
-      }
-
-      void ProcessUnknownData(const ZXTune::DataLocation& location) override
-      {
-        Delegate.ProcessUnknownData(location);
-      }
-
-      Log::ProgressCallback* GetProgress() const override
-      {
-        return Progress;
-      }
-
-      void ProcessData(DataLocation::Ptr data) override
-      {
-        // TODO: proper progress
-        Svc.DetectModules(data, Delegate);
-      }
-
-    private:
-      const ServiceImpl& Svc;
-      Module::DetectCallback& Delegate;
-      Log::ProgressCallback* const Progress;
-    };
-
-    bool DetectInArchives(DataLocation::Ptr location, Module::DetectCallback& callback) const
-    {
-      // Track progress only for top-level container
-      const auto useProgress = location->GetPath()->Empty();
-      RecursiveDetectionAdapter adapter(*this, callback, useProgress);
-      return DetectBy(ArchivePlugin::Enumerate(), std::move(location), adapter);
+      return DetectBy(ArchivePlugin::Enumerate(), std::move(location), callback);
     }
 
     template<class PluginsSet, class CallbackType>
@@ -339,10 +313,63 @@ namespace ZXTune
     }
 
   private:
+    friend class DetectionCallback;
+
     const Parameters::Accessor::Ptr Params;
     const std::vector<ArchivePlugin::Ptr> CombinedArchives;
-    const Module::Factory::Ptr PlayerFactory;
   };
+
+  DetectionCallback::DetectionCallback(const ServiceImpl& svc, Binary::Container::Ptr data,
+                                       Module::DetectCallback& delegate, bool useProgress)
+    : DetectionCallback(
+        svc, std::make_shared<AdditionalFilesResolver>(static_cast<const LocationSource&>(svc), std::move(data)),
+        delegate, useProgress)
+  {}
+
+  DetectionCallback::DetectionCallback(const ServiceImpl& svc, AdditionalFilesResolver::Ptr resolver,
+                                       Module::DetectCallback& delegate, bool useProgress)
+    : Svc(svc)
+    , Resolver(std::move(resolver))
+    , Delegate(delegate)
+    , UseProgress(useProgress)
+  {}
+
+  void DetectionCallback::ProcessData(DataLocation::Ptr data)
+  {
+    DetectionCallback nested(Svc, Resolver, Delegate, false);
+    Svc.DetectModules(std::move(data), nested);
+  }
+
+  void DetectionCallback::ProcessModule(const DataLocation& location, Module::Holder::Ptr holder,
+                                        Parameters::Container& properties)
+  {
+    const auto data = location.GetData();
+    const auto* const source = dynamic_cast<const Formats::Chiptune::Container*>(data.get());
+    const auto chain = location.GetPluginsChain();
+    const auto parent = chain ? chain->GetParent() : Analysis::Path::Ptr{};
+    const auto elements = chain ? chain->Elements() : std::span<const String>{};
+    if (!source || !parent || elements.empty())
+    {
+      assert(!"Player published a location without source or player chain");
+      Delegate.ProcessUnknownData(location);
+      return;
+    }
+    Module::PropertiesHelper props(properties);
+    props.SetContainer(parent->AsString());
+    props.SetSource(*source);
+    props.SetType(elements.back());
+    try
+    {
+      Resolver->Resolve(location, *holder);
+    }
+    catch (const Error& e)
+    {
+      Dbg(e.ToString().c_str());
+      Delegate.ProcessUnknownData(location);
+      return;
+    }
+    Delegate.ProcessModule(location, std::move(holder));
+  }
 
   Service::Ptr Service::Create(Parameters::Accessor::Ptr parameters)
   {

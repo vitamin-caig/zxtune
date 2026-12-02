@@ -2,7 +2,7 @@
  *
  * @file
  *
- * @brief  Nested location implementation
+ * @brief  Nested location operations implementation
  *
  * @author vitamin.caig@gmail.com
  *
@@ -10,51 +10,37 @@
 
 #include "core/src/location.h"
 
-#include "make_ptr.h"
 #include "string_view.h"
 
 #include <utility>
 
 namespace ZXTune
 {
-  class NestedLocation : public DataLocation
-  {
-  public:
-    NestedLocation(DataLocation::Ptr parent, PluginId subPlugin, Binary::Container::Ptr subData, StringView subPath)
-      : Parent(std::move(parent))
-      , SubData(std::move(subData))
-      , SubPlugin(subPlugin)
-      , Subpath(subPath)
-    {}
-
-    Binary::Container::Ptr GetData() const override
-    {
-      return SubData;
-    }
-
-    Analysis::Path::Ptr GetPath() const override
-    {
-      return Parent->GetPath()->Append(Subpath);
-    }
-
-    Analysis::Path::Ptr GetPluginsChain() const override
-    {
-      return Parent->GetPluginsChain()->Append(SubPlugin);
-    }
-
-  private:
-    const DataLocation::Ptr Parent;
-    const Binary::Container::Ptr SubData;
-    const PluginId SubPlugin;
-    const String Subpath;
-  };
-}  // namespace ZXTune
-
-namespace ZXTune
-{
   DataLocation::Ptr CreateNestedLocation(DataLocation::Ptr parent, Binary::Container::Ptr subData, PluginId subPlugin,
                                          StringView subPath)
   {
-    return MakePtr<NestedLocation>(std::move(parent), subPlugin, std::move(subData), subPath);
+    return CreateLocation(std::move(subData), parent->GetPath()->Append(subPath),
+                          parent->GetPluginsChain()->Append(subPlugin));
+  }
+
+  DataLocation::Ptr CreateSubpathLocation(DataLocation::Ptr parent, Binary::Container::Ptr subData, StringView subPath)
+  {
+    return CreateLocation(std::move(subData), parent->GetPath()->Append(subPath), parent->GetPluginsChain());
+  }
+
+  DataLocation::Ptr ReplaceLocationData(DataLocation::Ptr location, Formats::Chiptune::Container::Ptr data)
+  {
+    return CreateLocation(std::move(data), location->GetPath(), location->GetPluginsChain());
+  }
+
+  DataLocation::Ptr CreateModuleLocation(DataLocation::Ptr location, Formats::Chiptune::Container::Ptr source,
+                                         PluginId type)
+  {
+    return CreateLocation(std::move(source), location->GetPath(), location->GetPluginsChain()->Append(type));
+  }
+
+  DataLocation::Ptr CreateModuleLocation(DataLocation::Ptr location, PluginId type)
+  {
+    return CreateLocation(location->GetData(), location->GetPath(), location->GetPluginsChain()->Append(type));
   }
 }  // namespace ZXTune

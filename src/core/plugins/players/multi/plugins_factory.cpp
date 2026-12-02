@@ -28,12 +28,18 @@ namespace ZXTune
     Module::FactoryResult CreateModule(Parameters::Accessor::Ptr params, const Binary::Container& data,
                                        Parameters::Container::Ptr properties) const override
     {
+      // Share the parent storage; only plain parse-derived containers reach this factory.
+      const auto input = data.GetSubcontainer(0, data.Size());
+      if (!input)
+      {
+        return {};
+      }
       for (const auto& plugin : PlayerPlugin::Enumerate())
       {
         // Supplied stream/track/tune values must shadow decoder-derived ones.
         auto targetProperties = Parameters::Container::Create();
         auto mergedProperties = Parameters::CreateMergedContainer(properties, targetProperties);
-        if (auto result = plugin->TryOpen(params, data, std::move(mergedProperties)); result.first)
+        if (auto result = plugin->TryOpen(params, input, std::move(mergedProperties)); result.first)
         {
           // Must be after TryOpen so nested streams resolve their own type first.
           Module::PropertiesHelper(*targetProperties).SetType(plugin->Id());

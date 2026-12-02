@@ -10,20 +10,23 @@
 
 #pragma once
 
+#include "core/plugins/player_plugin.h"
 #include "core/src/location.h"
 
 #include "analysis/result.h"
-#include "core/module_detect.h"
 #include "core/plugin.h"
 #include "parameters/accessor.h"
+#include "tools/progress_callback.h"
 
 namespace ZXTune
 {
-  class ArchiveCallback : public Module::DetectCallback
+  class ArchiveCallback : public PlayerDetectCallback
   {
   public:
     ~ArchiveCallback() override = default;
 
+    virtual void ProcessUnknownData(const DataLocation& location) = 0;
+    virtual Log::ProgressCallback* GetProgress() const = 0;
     virtual void ProcessData(DataLocation::Ptr data) = 0;
   };
 

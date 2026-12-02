@@ -37,6 +37,7 @@ namespace ZXTune
     //! @return Holder and its resolved location. Location data is bound to the player's parsed
     //!         source, so its size is the consumed source size and does not need trimming.
     //!         Path and plugins chain describe the resolved location, not the raw source.
+    //!         The plugins chain ends with the player plugin id.
     //! @throws Error if the subpath cannot be resolved, no player accepts the data, or required
     //!         additional files of a resolved non-root location cannot be resolved.
     virtual OpenResult OpenModule(Binary::Container::Ptr data, StringView subpath,
@@ -45,7 +46,8 @@ namespace ZXTune
     //! @brief Detect and report all modules reachable from source data
     //! @param data Source data
     //! @param callback Receives module locations/holders, unknown data and optional progress
-    //! @note Reported locations are bound to the detected modules' parsed sources.
+    //! @note Reported locations are bound to the detected modules' parsed sources and their
+    //!       plugins chains end with the player plugin id.
     //! @throws Error on fatal detection failures; additional-file resolution failures are
     //!         reported through callback.ProcessUnknownData.
     virtual void DetectModules(Binary::Container::Ptr data, Module::DetectCallback& callback) const = 0;

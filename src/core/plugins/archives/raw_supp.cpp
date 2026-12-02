@@ -359,8 +359,8 @@ namespace ZXTune::Raw
     }
 
   protected:
-    //! @brief ArchiveCallback is a Module::DetectCallback, so a single signature serves both
-    //!        delegate types
+    //! @brief Both detector kinds share the scan callback; players are reached through its
+    //!        internal player callback sink
     virtual Analysis::Result::Ptr DetectImpl(Parameters::Accessor::Ptr params, DataLocation::Ptr inputData,
                                              ArchiveCallback& callback) const = 0;
 

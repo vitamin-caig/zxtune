@@ -29,39 +29,13 @@ namespace ZXTune
     return instance;
   }
 
-  class UnresolvedLocation : public DataLocation
+  class Location : public DataLocation
   {
   public:
-    explicit UnresolvedLocation(Binary::Container::Ptr data)
+    Location(Binary::Container::Ptr data, Analysis::Path::Ptr path, Analysis::Path::Ptr pluginsChain)
       : Data(std::move(data))
-    {}
-
-    Binary::Container::Ptr GetData() const override
-    {
-      return Data;
-    }
-
-    Analysis::Path::Ptr GetPath() const override
-    {
-      return CreateEmptyPath();
-    }
-
-    Analysis::Path::Ptr GetPluginsChain() const override
-    {
-      return CreateEmptyPluginsChain();
-    }
-
-  private:
-    const Binary::Container::Ptr Data;
-  };
-
-  class GeneratedLocation : public DataLocation
-  {
-  public:
-    GeneratedLocation(Binary::Container::Ptr data, StringView plugin, StringView path)
-      : Data(std::move(data))
-      , Path(Analysis::ParsePath(path, Module::SUBPATH_DELIMITER))
-      , Plugins(Analysis::ParsePath(plugin, Module::CONTAINERS_DELIMITER))
+      , Path(std::move(path))
+      , PluginsChain(std::move(pluginsChain))
     {}
 
     Binary::Container::Ptr GetData() const override
@@ -76,41 +50,13 @@ namespace ZXTune
 
     Analysis::Path::Ptr GetPluginsChain() const override
     {
-      return Plugins;
+      return PluginsChain;
     }
 
   private:
     const Binary::Container::Ptr Data;
     const Analysis::Path::Ptr Path;
-    const Analysis::Path::Ptr Plugins;
-  };
-
-  class DataLocationWithData : public DataLocation
-  {
-  public:
-    DataLocationWithData(DataLocation::Ptr delegate, Binary::Container::Ptr data)
-      : Delegate(std::move(delegate))
-      , Data(std::move(data))
-    {}
-
-    Binary::Container::Ptr GetData() const override
-    {
-      return Data;
-    }
-
-    Analysis::Path::Ptr GetPath() const override
-    {
-      return Delegate->GetPath();
-    }
-
-    Analysis::Path::Ptr GetPluginsChain() const override
-    {
-      return Delegate->GetPluginsChain();
-    }
-
-  private:
-    const DataLocation::Ptr Delegate;
-    const Binary::Container::Ptr Data;
+    const Analysis::Path::Ptr PluginsChain;
   };
 }  // namespace ZXTune
 
@@ -118,16 +64,18 @@ namespace ZXTune
 {
   DataLocation::Ptr CreateLocation(Binary::Container::Ptr data)
   {
-    return MakePtr<UnresolvedLocation>(std::move(data));
+    return CreateLocation(std::move(data), CreateEmptyPath(), CreateEmptyPluginsChain());
+  }
+
+  DataLocation::Ptr CreateLocation(Binary::Container::Ptr data, Analysis::Path::Ptr path,
+                                   Analysis::Path::Ptr pluginsChain)
+  {
+    return MakePtr<Location>(std::move(data), std::move(path), std::move(pluginsChain));
   }
 
   DataLocation::Ptr CreateLocation(Binary::Container::Ptr data, StringView plugin, StringView path)
   {
-    return MakePtr<GeneratedLocation>(std::move(data), plugin, path);
-  }
-
-  DataLocation::Ptr CreateLocationWithData(DataLocation::Ptr location, Binary::Container::Ptr data)
-  {
-    return MakePtr<DataLocationWithData>(std::move(location), std::move(data));
+    return CreateLocation(std::move(data), Analysis::ParsePath(path, Module::SUBPATH_DELIMITER),
+                          Analysis::ParsePath(plugin, Module::CONTAINERS_DELIMITER));
   }
 }  // namespace ZXTune

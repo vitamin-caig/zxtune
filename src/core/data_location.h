@@ -15,7 +15,9 @@
 
 namespace ZXTune
 {
-  // Describes piece of data and defenitely location inside
+  //! @brief Description of a payload at a logical address
+  //! @details Path is a source-relative address, not a filesystem path. Plugins chain is the
+  //!          ordered sequence of container/player steps applied to reach the address.
   class DataLocation
   {
   public:

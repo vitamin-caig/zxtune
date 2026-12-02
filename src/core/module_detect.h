@@ -49,7 +49,8 @@ namespace Module
     }
 
     //! @brief Process module
-    //! @param location Location with data limited to detected module's container
+    //! @param location Location with data limited to detected module's container and the module
+    //!                 type as the last plugins chain element
     virtual void ProcessModule(const ZXTune::DataLocation& location, Module::Holder::Ptr holder) = 0;
     virtual void ProcessUnknownData(const ZXTune::DataLocation& /*location*/){};
     virtual Log::ProgressCallback* GetProgress() const = 0;
