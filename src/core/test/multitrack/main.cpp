@@ -198,12 +198,12 @@ namespace CoreMultitrackTest
   class CollectCallback : public Module::DetectCallback
   {
   public:
-    void ProcessModule(const DataLocation& location, Module::Holder::Ptr holder) override
+    void ProcessModule(const ModuleLocation& location, Module::Holder::Ptr holder) override
     {
-      const auto data = location.GetData();
+      const auto data = location.Data;
       const auto properties = holder->GetModuleProperties();
       const auto type = Parameters::GetString(*properties, Module::ATTR_TYPE);
-      const auto chain = location.GetPluginsChain();
+      const auto chain = location.Plugins;
       if (chain.Empty() || chain.Back() != type)
       {
         throw std::runtime_error("Module location does not end with the module type");
@@ -213,7 +213,7 @@ namespace CoreMultitrackTest
       {
         throw std::runtime_error("Module containers do not match the location chain parent");
       }
-      Modules.push_back({location.GetPath().AsString(), chain.AsString(), containers->AsString(), type,
+      Modules.push_back({location.Path.AsString(), chain.AsString(), containers->AsString(), type,
                          Parameters::GetString(*properties, Module::ATTR_TITLE),
                          holder->GetModuleInformation().Duration, data->Size(), data});
     }
@@ -238,7 +238,7 @@ namespace CoreMultitrackTest
   public:
     void ProcessUnknownData(const DataLocation& location) override
     {
-      Unknown.push_back({location.GetPath().AsString(), location.GetPluginsChain().AsString(), location.GetData()});
+      Unknown.push_back({location.Path.AsString(), location.Plugins.AsString(), location.Data});
     }
 
     std::vector<UnknownData> Unknown;
@@ -336,7 +336,7 @@ namespace CoreMultitrackTest
   {
     const auto opened = service.OpenModule(data, path);
     Check(!!opened.first, "Failed to open module");
-    CheckData(opened.second->GetData(), expected);
+    CheckData(opened.second.Data, expected);
   }
 
   void CheckAdditionalFiles(const Service& service, const Binary::Container::Ptr& data, StringView path, bool available,
@@ -403,10 +403,10 @@ namespace CoreMultitrackTest
       return {};
     }
 
-    void ProcessModule(const DataLocation& location, Module::Holder::Ptr /*holder*/,
+    void ProcessModule(const ModuleLocation& location, Module::Holder::Ptr /*holder*/,
                        Parameters::Container& /*properties*/) override
     {
-      Paths.push_back(location.GetPath().AsString());
+      Paths.push_back(location.Path.AsString());
     }
 
     std::vector<String> Paths;
@@ -492,10 +492,10 @@ namespace CoreMultitrackTest
       Check(!!opened.first, "Failed to open MTC");
       const auto properties = opened.first->GetModuleProperties();
       const auto size = Parameters::GetInteger<std::size_t>(*properties, Module::ATTR_SIZE);
-      Check(size == opened.second->GetData()->Size(), "MTC holder size does not match location");
+      Check(size == opened.second.Data->Size(), "MTC holder size does not match location");
       const auto type = Parameters::GetString(*properties, Module::ATTR_TYPE);
       Check(!type.empty(), "MTC holder type is empty");
-      const auto chain = opened.second->GetPluginsChain();
+      const auto chain = opened.second.Plugins;
       Check(chain.Back() == type, "MTC location does not end with the module type");
       Check(Parameters::GetString(*properties, Module::ATTR_CONTAINER) == chain.GetParent()->AsString(),
             "MTC module containers do not match the location chain parent");
@@ -566,7 +566,7 @@ namespace CoreMultitrackTest
           "Service did not publish source size");
     Check(!!serviceProperties->FindInteger(Module::ATTR_CRC), "Service did not publish source CRC");
     Check(!!serviceProperties->FindInteger(Module::ATTR_FIXEDCRC), "Service did not publish source fixed CRC");
-    const auto chain = viaService.second->GetPluginsChain();
+    const auto chain = viaService.second.Plugins;
     Check(chain.Back() == Parameters::GetString(*serviceProperties, Module::ATTR_TYPE),
           "Service location does not end with the module type");
     Check(Parameters::GetString(*serviceProperties, Module::ATTR_CONTAINER) == chain.GetParent()->AsString(),
@@ -575,15 +575,15 @@ namespace CoreMultitrackTest
     const auto original = CreateLocation(AddTail(pt3, PREFIX_SIZE), "track.pt3"sv, "ZIP"sv);
     const auto sourceLocation = ReplaceLocationData(original, opened.second);
     const auto moduleLocation = CreateModuleLocation(sourceLocation, "PT3"_id);
-    Check(moduleLocation->GetPluginsChain().GetParent()->AsString() == "ZIP"sv, "Unexpected original module chain");
-    Check(moduleLocation->GetPluginsChain().Back() == "PT3"sv, "Unexpected module type");
-    Check(moduleLocation->GetPath().AsString() == "track.pt3"sv, "Unexpected module path");
-    CheckData(moduleLocation->GetData(), pt3);
+    Check(moduleLocation.Plugins.GetParent()->AsString() == "ZIP"sv, "Unexpected original module chain");
+    Check(moduleLocation.Plugins.Back() == "PT3"sv, "Unexpected module type");
+    Check(moduleLocation.Path.AsString() == "track.pt3"sv, "Unexpected module path");
+    CheckData(moduleLocation.Data, pt3);
 
     const auto subtrack = CreateSubpathLocation(original, pt3, "#1"sv);
-    Check(subtrack->GetPluginsChain().AsString() == "ZIP"sv, "Unexpected subtrack module chain");
-    Check(subtrack->GetPath().AsString() == "track.pt3/#1"sv, "Unexpected subtrack path");
-    CheckData(subtrack->GetData(), pt3);
+    Check(subtrack.Plugins.AsString() == "ZIP"sv, "Unexpected subtrack module chain");
+    Check(subtrack.Path.AsString() == "track.pt3/#1"sv, "Unexpected subtrack path");
+    CheckData(subtrack.Data, pt3);
   }
 
   void TestPrefixedSingleTrack(const Service& service)
@@ -644,12 +644,12 @@ namespace CoreMultitrackTest
     {
       const auto opened = service.OpenModule(data, module.Path);
       Check(!!opened.first, "Failed to open module");
-      const auto path = opened.second->GetPath().AsString();
+      const auto path = opened.second.Path.AsString();
       Check(path == module.Path, String("Location is not bound to the opened track: ") + path);
       Check(opened.first->GetModuleInformation().Duration == module.Duration, "Opened wrong track");
       const auto properties = opened.first->GetModuleProperties();
       const auto type = Parameters::GetString(*properties, Module::ATTR_TYPE);
-      const auto chain = opened.second->GetPluginsChain();
+      const auto chain = opened.second.Plugins;
       const auto elements = chain.Elements();
       Check(elements.back() == type, "Archive module location does not end with the module type");
       Check(std::count(elements.begin(), elements.end(), type) == 1,
@@ -659,7 +659,7 @@ namespace CoreMultitrackTest
       Check(Parameters::GetString(*properties, Module::ATTR_CONTAINER) == module.Container,
             "Detection and open containers differ");
       Check(type == module.Type, "Detection and open module types differ");
-      const auto openedSource = opened.second->GetData();
+      const auto openedSource = opened.second.Data;
       CheckData(openedSource, module.Data);
       const auto* detectedTrack = dynamic_cast<const Formats::Multitrack::Container*>(module.Data.get());
       const auto* openedTrack = dynamic_cast<const Formats::Multitrack::Container*>(openedSource.get());

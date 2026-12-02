@@ -18,6 +18,8 @@
 #include "parameters/accessor.h"
 #include "tools/progress_callback.h"
 
+#include <optional>
+
 namespace ZXTune
 {
   class ArchiveCallback : public PlayerDetectCallback
@@ -27,7 +29,7 @@ namespace ZXTune
 
     virtual void ProcessUnknownData(const DataLocation& location) = 0;
     virtual Log::ProgressCallback* GetProgress() const = 0;
-    virtual void ProcessData(DataLocation::Ptr data) = 0;
+    virtual void ProcessData(DataLocation data) = 0;
   };
 
   class ArchivePlugin : public Plugin
@@ -40,10 +42,10 @@ namespace ZXTune
     virtual Binary::Format::Ptr GetFormat() const = 0;
 
     //! @brief Detect modules in data
-    virtual Analysis::Result::Ptr Detect(Parameters::Accessor::Ptr params, DataLocation::Ptr inputData,
+    virtual Analysis::Result::Ptr Detect(Parameters::Accessor::Ptr params, const DataLocation& input,
                                          ArchiveCallback& callback) const = 0;
 
-    virtual DataLocation::Ptr TryOpen(const Parameters::Accessor& params, DataLocation::Ptr inputData,
-                                      const Subpath& pathToOpen) const = 0;
+    virtual std::optional<DataLocation> TryOpen(const Parameters::Accessor& params, const DataLocation& input,
+                                                const Subpath& pathToOpen) const = 0;
   };
 }  // namespace ZXTune

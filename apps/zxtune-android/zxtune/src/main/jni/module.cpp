@@ -229,20 +229,19 @@ namespace
       , Log(log)
     {}
 
-    void ProcessModule(const ZXTune::DataLocation& location, Module::Holder::Ptr holder) override
+    void ProcessModule(const ZXTune::ModuleLocation& location, Module::Holder::Ptr holder) override
     {
       auto* const object = CreateJniObject(Env, std::move(holder));
-      CallbacksJni::CallOnModule(Env, Delegate, location.GetPath().AsString(), object);
+      CallbacksJni::CallOnModule(Env, Delegate, location.Path.AsString(), object);
     }
 
     void ProcessUnknownData(const ZXTune::DataLocation& location) override
     {
-      const auto rawData = location.GetData();
-      const auto data = Binary::View(*rawData);
+      const auto data = Binary::View(*location.Data);
       const std::size_t MAX_PICTURE_SIZE = 1048576 * 2;  // 2Mb
       if (data.Size() <= MAX_PICTURE_SIZE && IsPictureFormat(data))
       {
-        CallbacksJni::CallOnPicture(Env, Delegate, location.GetPath().AsString(), Jni::MakeByteArray(Env, data));
+        CallbacksJni::CallOnPicture(Env, Delegate, location.Path.AsString(), Jni::MakeByteArray(Env, data));
       }
     }
 
@@ -290,7 +289,7 @@ EXPORTED void JNICALL Java_app_zxtune_core_jni_JniApi_loadModuleData(JNIEnv* env
     {
       auto data = Binary::CreateByteBufferContainer(env, buffer);
       const auto result = GetService().OpenModule(std::move(data), Jni::JstringView(env, subpath));
-      return CallbacksJni::CallOnData(env, cb, *result.second->GetData());
+      return CallbacksJni::CallOnData(env, cb, *result.second.Data);
     }
     catch (const Error& e)
     {

@@ -25,7 +25,7 @@ namespace ZXTune
   {
   public:
     using Ptr = std::shared_ptr<const Service>;
-    using OpenResult = std::pair<Module::Holder::Ptr, DataLocation::Ptr>;
+    using OpenResult = std::pair<Module::Holder::Ptr, ModuleLocation>;
 
     virtual ~Service() = default;
 

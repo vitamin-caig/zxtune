@@ -55,12 +55,12 @@ namespace ZXTune
   class ContainerDetectCallback : public Formats::Archived::Container::Walker
   {
   public:
-    ContainerDetectCallback(std::size_t maxSize, PluginId plugin, DataLocation::Ptr location, uint_t count,
+    ContainerDetectCallback(std::size_t maxSize, PluginId plugin, const DataLocation& location, uint_t count,
                             ArchiveCallback& callback)
       : MaxSize(maxSize)
-      , BaseLocation(std::move(location))
+      , BaseLocation(location)
       , SubPlugin(plugin)
-      , Logger(count, callback.GetProgress(), SubPlugin, BaseLocation->GetPath().AsString())
+      , Logger(count, callback.GetProgress(), SubPlugin, location.Path.AsString())
       , Callback(callback)
     {}
 
@@ -92,7 +92,7 @@ namespace ZXTune
 
   private:
     const std::size_t MaxSize;
-    const DataLocation::Ptr BaseLocation;
+    const DataLocation& BaseLocation;
     const PluginId SubPlugin;
     mutable LoggerHelper Logger;
     ArchiveCallback& Callback;
@@ -127,11 +127,10 @@ namespace ZXTune
       return Decoder->GetFormat();
     }
 
-    Analysis::Result::Ptr Detect(Parameters::Accessor::Ptr params, DataLocation::Ptr input,
+    Analysis::Result::Ptr Detect(Parameters::Accessor::Ptr params, const DataLocation& input,
                                  ArchiveCallback& callback) const override
     {
-      auto rawData = input->GetData();
-      if (const auto archive = Decoder->Decode(*rawData))
+      if (const auto archive = Decoder->Decode(*input.Data))
       {
         if (const auto count = archive->CountFiles())
         {
@@ -140,24 +139,23 @@ namespace ZXTune
         }
         return Analysis::CreateMatchedResult(archive->Size());
       }
-      return ZXTune::CreateUnmatchedResult(*params, Decoder->GetFormat(), std::move(rawData));
+      return ZXTune::CreateUnmatchedResult(*params, Decoder->GetFormat(), input.Data);
     }
 
-    DataLocation::Ptr TryOpen(const Parameters::Accessor& /*params*/, DataLocation::Ptr location,
-                              const Subpath& inPath) const override
+    std::optional<DataLocation> TryOpen(const Parameters::Accessor& /*params*/, const DataLocation& location,
+                                        const Subpath& inPath) const override
     {
-      const auto rawData = location->GetData();
-      if (const auto archive = Decoder->Decode(*rawData))
+      if (const auto archive = Decoder->Decode(*location.Data))
       {
         if (const auto fileToOpen = FindFile(*archive, inPath))
         {
           if (auto subData = fileToOpen->GetData())
           {
-            return CreateNestedLocation(std::move(location), std::move(subData), Identifier, fileToOpen->GetName());
+            return CreateNestedLocation(location, std::move(subData), Identifier, fileToOpen->GetName());
           }
         }
       }
-      return {};
+      return std::nullopt;
     }
 
   private:

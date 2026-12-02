@@ -54,28 +54,27 @@ namespace ZXTune
       return Decoder->GetFormat();
     }
 
-    Analysis::Result::Ptr Detect(Parameters::Accessor::Ptr params, DataLocation::Ptr inputData,
+    Analysis::Result::Ptr Detect(Parameters::Accessor::Ptr params, const DataLocation& input,
                                  PlayerDetectCallback& callback) const override
     {
-      auto data = inputData->GetData();
-      if (Decoder->Check(*data))
+      if (Decoder->Check(*input.Data))
       {
         auto targetProperties = Parameters::Container::Create();
-        if (auto overrides = callback.GetModuleOverrides(inputData->GetPath().AsString()))
+        if (auto overrides = callback.GetModuleOverrides(input.Path.AsString()))
         {
           targetProperties = Parameters::CreateMergedContainer(std::move(overrides), std::move(targetProperties));
         }
         auto parameters = Parameters::CreateMergedAccessor(targetProperties, params);
-        auto result = Factory->CreateModule(std::move(parameters), *data, targetProperties);
+        auto result = Factory->CreateModule(std::move(parameters), *input.Data, targetProperties);
         if (const auto usedSize = result.second ? result.second->Size() : 0;
-            result.first && usedSize && usedSize <= data->Size())
+            result.first && usedSize && usedSize <= input.Data->Size())
         {
-          auto location = CreateModuleLocation(std::move(inputData), std::move(result.second), Identifier);
-          callback.ProcessModule(*location, std::move(result.first), *targetProperties);
+          const auto location = CreateModuleLocation(input, std::move(result.second), Identifier);
+          callback.ProcessModule(location, std::move(result.first), *targetProperties);
           return Analysis::CreateMatchedResult(usedSize);
         }
       }
-      return ZXTune::CreateUnmatchedResult(*params, Decoder->GetFormat(), std::move(data));
+      return ZXTune::CreateUnmatchedResult(*params, Decoder->GetFormat(), input.Data);
     }
 
     Module::FactoryResult TryOpen(Parameters::Accessor::Ptr params, Binary::Container::Ptr data,
@@ -134,14 +133,13 @@ namespace ZXTune
       return Decoder->GetFormat();
     }
 
-    Analysis::Result::Ptr Detect(Parameters::Accessor::Ptr params, DataLocation::Ptr inputData,
+    Analysis::Result::Ptr Detect(Parameters::Accessor::Ptr params, const DataLocation& input,
                                  PlayerDetectCallback& callback) const override
     {
-      auto data = inputData->GetData();
-      if (const auto container = Decoder->Decode(*data))
+      if (const auto container = Decoder->Decode(*input.Data))
       {
         auto targetProperties = Parameters::Container::Create();
-        if (auto overrides = callback.GetModuleOverrides(inputData->GetPath().AsString()))
+        if (auto overrides = callback.GetModuleOverrides(input.Path.AsString()))
         {
           targetProperties = Parameters::CreateMergedContainer(std::move(overrides), std::move(targetProperties));
         }
@@ -149,12 +147,12 @@ namespace ZXTune
         if (auto holder = Factory->CreateModule(std::move(parameters), *container, targetProperties))
         {
           const auto usedSize = container->Size();
-          auto location = CreateModuleLocation(std::move(inputData), std::move(container), Identifier);
-          callback.ProcessModule(*location, std::move(holder), *targetProperties);
+          const auto location = CreateModuleLocation(input, std::move(container), Identifier);
+          callback.ProcessModule(location, std::move(holder), *targetProperties);
           return Analysis::CreateMatchedResult(usedSize);
         }
       }
-      return ZXTune::CreateUnmatchedResult(*params, Decoder->GetFormat(), std::move(data));
+      return ZXTune::CreateUnmatchedResult(*params, Decoder->GetFormat(), input.Data);
     }
 
     Module::FactoryResult TryOpen(Parameters::Accessor::Ptr params, Binary::Container::Ptr data,

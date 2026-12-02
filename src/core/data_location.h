@@ -2,7 +2,7 @@
  *
  * @file
  *
- * @brief  Data location interace and factories
+ * @brief  Data location description
  *
  * @author vitamin.caig@gmail.com
  *
@@ -12,6 +12,11 @@
 
 #include "analysis/path.h"
 #include "binary/container.h"
+#include "formats/chiptune/container.h"
+
+#include "contract.h"
+
+#include <utility>
 
 namespace ZXTune
 {
@@ -19,17 +24,33 @@ namespace ZXTune
   using Subpath = Analysis::Path<'/'>;
   using PluginsChain = Analysis::Path<'>'>;
 
-  //! @brief Description of a payload at a logical address
+  //! @brief Payload at a logical address
   //! @details Path is a source-relative address, not a filesystem path. Plugins chain is the
   //!          ordered sequence of container/player steps applied to reach the address.
-  class DataLocation
+  //! @invariant Data is non-null.
+  template<class ContainerType>
+  struct BaseLocation
   {
-  public:
-    using Ptr = std::shared_ptr<const DataLocation>;
-    virtual ~DataLocation() = default;
+    using DataType = typename ContainerType::Ptr;
 
-    virtual Binary::Container::Ptr GetData() const = 0;
-    virtual Subpath GetPath() const = 0;
-    virtual PluginsChain GetPluginsChain() const = 0;
+    static BaseLocation Create(DataType data, Subpath path, PluginsChain plugins)
+    {
+      Require(data != nullptr);
+      return BaseLocation(std::move(data), std::move(path), std::move(plugins));
+    }
+
+    const DataType Data;
+    const Subpath Path;
+    const PluginsChain Plugins;
+
+  private:
+    BaseLocation(DataType data, Subpath path, PluginsChain plugins)
+      : Data(std::move(data))
+      , Path(std::move(path))
+      , Plugins(std::move(plugins))
+    {}
   };
+
+  using DataLocation = BaseLocation<Binary::Container>;
+  using ModuleLocation = BaseLocation<Formats::Chiptune::Container>;
 }  // namespace ZXTune

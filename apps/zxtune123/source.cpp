@@ -148,9 +148,9 @@ namespace
       return Parameters::CreateMergedAccessor(std::move(pathProperties), Params);
     }
 
-    void ProcessModule(const ZXTune::DataLocation& location, Module::Holder::Ptr holder) override
+    void ProcessModule(const ZXTune::ModuleLocation& location, Module::Holder::Ptr holder) override
     {
-      if (location.GetPath().Empty())
+      if (location.Path.Empty())
       {
         if (const auto* const files = dynamic_cast<const Module::AdditionalFiles*>(holder.get()))
         {
@@ -158,13 +158,13 @@ namespace
           Module::ResolveAdditionalFiles(source, *files);
         }
       }
-      Callback.ProcessItem(location.GetData(), std::move(holder));
+      Callback.ProcessItem(location.Data, std::move(holder));
     }
 
     void ProcessUnknownData(const ZXTune::DataLocation& location) override
     {
-      const auto subId = Id->WithSubpath(location.GetPath().AsString());
-      Callback.ProcessUnknownData(subId->Full(), location.GetPluginsChain().AsString(), location.GetData());
+      const auto subId = Id->WithSubpath(location.Path.AsString());
+      Callback.ProcessUnknownData(subId->Full(), location.Plugins.AsString(), location.Data);
     }
 
     Log::ProgressCallback* GetProgress() const override
@@ -262,7 +262,7 @@ namespace
         else
         {
           auto result = Service->OpenModule(std::move(data), subpath, &detectCallback);
-          detectCallback.ProcessModule(*result.second, std::move(result.first));
+          detectCallback.ProcessModule(result.second, std::move(result.first));
         }
       }
       catch (const Error& e)

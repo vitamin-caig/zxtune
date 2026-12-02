@@ -96,10 +96,10 @@ namespace ZXTune
     }
 
     // PlayerPlugin
-    Analysis::Result::Ptr Detect(Parameters::Accessor::Ptr params, DataLocation::Ptr inputData,
+    Analysis::Result::Ptr Detect(Parameters::Accessor::Ptr params, const DataLocation& input,
                                  PlayerDetectCallback& callback) const override
     {
-      return DetectModules(std::move(params), std::move(inputData), callback);
+      return DetectModules(std::move(params), input, callback);
     }
 
     Module::FactoryResult TryOpen(Parameters::Accessor::Ptr params, Binary::Container::Ptr data,
@@ -135,47 +135,46 @@ namespace ZXTune
     }
 
     // ArchivePlugin
-    Analysis::Result::Ptr Detect(Parameters::Accessor::Ptr params, DataLocation::Ptr inputData,
+    Analysis::Result::Ptr Detect(Parameters::Accessor::Ptr params, const DataLocation& input,
                                  ArchiveCallback& callback) const override
     {
-      return DetectModules(std::move(params), std::move(inputData), callback);
+      return DetectModules(std::move(params), input, callback);
     }
 
-    DataLocation::Ptr TryOpen(const Parameters::Accessor& /*params*/, DataLocation::Ptr inputData,
-                              const Subpath& pathToOpen) const override
+    std::optional<DataLocation> TryOpen(const Parameters::Accessor& /*params*/, const DataLocation& input,
+                                        const Subpath& pathToOpen) const override
     {
       if (const auto index = Filename::FindIndex(pathToOpen.AsString()))
       {
-        if (auto container = Decoder->Decode(*inputData->GetData()))
+        if (auto container = Decoder->Decode(*input.Data))
         {
           const auto tracksCount = container->TracksCount();
           if (tracksCount > 1 && *index < tracksCount)
           {
             auto subData = MakePtr<ChangedTrackIndexAdapter>(std::move(container), *index, Decoder.get());
-            return CreateSubpathLocation(std::move(inputData), std::move(subData), Filename::FromIndex(*index));
+            return CreateSubpathLocation(input, std::move(subData), Filename::FromIndex(*index));
           }
         }
       }
-      return {};
+      return std::nullopt;
     }
 
   private:
-    Analysis::Result::Ptr DetectModules(Parameters::Accessor::Ptr params, DataLocation::Ptr inputData,
+    Analysis::Result::Ptr DetectModules(Parameters::Accessor::Ptr params, const DataLocation& input,
                                         PlayerDetectCallback& callback) const
     {
-      auto data = inputData->GetData();
-      if (auto container = Decoder->Decode(*data))
+      if (auto container = Decoder->Decode(*input.Data))
       {
         const auto usedSize = container->Size();
-        if (DetectModules(params, std::move(inputData), container, callback))
+        if (DetectModules(params, input, container, callback))
         {
           return Analysis::CreateMatchedResult(usedSize);
         }
       }
-      return ZXTune::CreateUnmatchedResult(*params, Decoder->GetFormat(), std::move(data));
+      return ZXTune::CreateUnmatchedResult(*params, Decoder->GetFormat(), input.Data);
     }
 
-    bool DetectModules(Parameters::Accessor::Ptr params, DataLocation::Ptr inputData,
+    bool DetectModules(Parameters::Accessor::Ptr params, const DataLocation& input,
                        const Formats::Multitrack::Container::Ptr& container, PlayerDetectCallback& callback) const
     {
       const auto tracksCount = container->TracksCount();
@@ -186,39 +185,39 @@ namespace ZXTune
       if (tracksCount == 1)
       {
         MultistreamDbg("{}: detect in single track container", Identifier);
-        return ProcessSubtrack(std::move(params), std::move(inputData), container, callback);
+        return ProcessSubtrack(std::move(params), input, container, callback);
       }
       MultistreamDbg("{}: detect in all {} tracks", Identifier, tracksCount);
-      return ProcessAllSubtracks(std::move(params), inputData, container, callback);
+      return ProcessAllSubtracks(std::move(params), input, container, callback);
     }
 
-    bool ProcessSubtrack(Parameters::Accessor::Ptr params, DataLocation::Ptr inputData,
+    bool ProcessSubtrack(Parameters::Accessor::Ptr params, const DataLocation& input,
                          Formats::Multitrack::Container::Ptr container, PlayerDetectCallback& callback) const
     {
       auto targetProperties = Parameters::Container::Create();
-      if (auto overrides = callback.GetModuleOverrides(inputData->GetPath().AsString()))
+      if (auto overrides = callback.GetModuleOverrides(input.Path.AsString()))
       {
         targetProperties = Parameters::CreateMergedContainer(std::move(overrides), std::move(targetProperties));
       }
       auto parameters = Parameters::CreateMergedAccessor(targetProperties, std::move(params));
       if (auto holder = Factory->CreateModule(std::move(parameters), *container, targetProperties))
       {
-        auto location = CreateModuleLocation(std::move(inputData), std::move(container), Identifier);
-        callback.ProcessModule(*location, std::move(holder), *targetProperties);
+        const auto location = CreateModuleLocation(input, std::move(container), Identifier);
+        callback.ProcessModule(location, std::move(holder), *targetProperties);
         return true;
       }
       return false;
     }
 
-    bool ProcessAllSubtracks(Parameters::Accessor::Ptr params, const DataLocation::Ptr& inputData,
+    bool ProcessAllSubtracks(Parameters::Accessor::Ptr params, const DataLocation& input,
                              const Formats::Multitrack::Container::Ptr& container, PlayerDetectCallback& callback) const
     {
       bool result = false;
       for (auto index : xrange(container->TracksCount()))
       {
         const auto subData = MakePtr<ChangedTrackIndexAdapter>(container, index, Decoder.get());
-        auto trackData = CreateSubpathLocation(inputData, subData, Filename::FromIndex(index));
-        if (ProcessSubtrack(params, std::move(trackData), std::move(subData), callback))
+        const auto trackData = CreateSubpathLocation(input, subData, Filename::FromIndex(index));
+        if (ProcessSubtrack(params, trackData, subData, callback))
         {
           result = true;
         }

@@ -381,7 +381,7 @@ namespace
     {
       auto data = Source->GetData();
       auto result = Service->OpenModule(std::move(data), ModuleId->Subpath(), &Overrides);
-      if (result.second->GetPath().Empty())
+      if (result.second.Path.Empty())
       {
         if (const auto* const files = dynamic_cast<const Module::AdditionalFiles*>(result.first.get()))
         {
@@ -394,7 +394,7 @@ namespace
     Binary::Data::Ptr GetModuleData() const
     {
       auto data = Source->GetData();
-      return Service->OpenModule(std::move(data), ModuleId->Subpath(), &Overrides).second->GetData();
+      return Service->OpenModule(std::move(data), ModuleId->Subpath(), &Overrides).second.Data;
     }
 
     String GetFullPath() const
@@ -627,9 +627,9 @@ namespace
       return Module::CreatePathProperties(DataId->WithSubpath(subpath));
     }
 
-    void ProcessModule(const ZXTune::DataLocation& location, Module::Holder::Ptr holder) override
+    void ProcessModule(const ZXTune::ModuleLocation& location, Module::Holder::Ptr holder) override
     {
-      const String subPath = location.GetPath().AsString();
+      const String subPath = location.Path.AsString();
       if (subPath.empty())
       {
         if (const auto* const files = dynamic_cast<const Module::AdditionalFiles*>(holder.get()))
@@ -716,7 +716,7 @@ namespace
       auto data = Provider->GetData(id->Path());
       DetectCallback detectCallback(detectParams, Attributes, Provider, Service, std::move(id));
       auto result = Service->OpenModule(std::move(data), subpath, &detectCallback);
-      detectCallback.ProcessModule(*result.second, std::move(result.first));
+      detectCallback.ProcessModule(result.second, std::move(result.first));
     }
 
   private:

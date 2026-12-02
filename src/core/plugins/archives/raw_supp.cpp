@@ -339,10 +339,10 @@ namespace ZXTune::Raw
 
     //! @brief all of the delegates are measured and accounted here, while the postpone accounting
     //!        of each missed scan is carried out on its own result later
-    DetectResult Detect(Parameters::Accessor::Ptr params, DataLocation::Ptr inputData, ArchiveCallback& callback) const
+    DetectResult Detect(Parameters::Accessor::Ptr params, const DataLocation& input, ArchiveCallback& callback) const
     {
       const Time::Timer detectTimer;
-      auto result = DetectImpl(params, std::move(inputData), callback);
+      auto result = DetectImpl(params, input, callback);
       if (const auto matched = result->GetMatchedDataSize())
       {
         AddAimed(detectTimer);
@@ -361,7 +361,7 @@ namespace ZXTune::Raw
   protected:
     //! @brief Both detector kinds share the scan callback; players are reached through its
     //!        internal player callback sink
-    virtual Analysis::Result::Ptr DetectImpl(Parameters::Accessor::Ptr params, DataLocation::Ptr inputData,
+    virtual Analysis::Result::Ptr DetectImpl(Parameters::Accessor::Ptr params, const DataLocation& input,
                                              ArchiveCallback& callback) const = 0;
 
     //! @brief the matched data is accounted differently for the plugin kinds and the scaner sees
@@ -403,10 +403,10 @@ namespace ZXTune::Raw
     {}
 
   private:
-    Analysis::Result::Ptr DetectImpl(Parameters::Accessor::Ptr params, DataLocation::Ptr inputData,
+    Analysis::Result::Ptr DetectImpl(Parameters::Accessor::Ptr params, const DataLocation& input,
                                      ArchiveCallback& callback) const override
     {
-      return GetPlugin<PlayerPlugin>().Detect(std::move(params), std::move(inputData), callback);
+      return GetPlugin<PlayerPlugin>().Detect(std::move(params), input, callback);
     }
 
     void AddMatched(std::size_t size) const override
@@ -426,10 +426,10 @@ namespace ZXTune::Raw
     {}
 
   private:
-    Analysis::Result::Ptr DetectImpl(Parameters::Accessor::Ptr params, DataLocation::Ptr inputData,
+    Analysis::Result::Ptr DetectImpl(Parameters::Accessor::Ptr params, const DataLocation& input,
                                      ArchiveCallback& callback) const override
     {
-      return GetPlugin<ArchivePlugin>().Detect(std::move(params), std::move(inputData), callback);
+      return GetPlugin<ArchivePlugin>().Detect(std::move(params), input, callback);
     }
 
     void AddMatched(std::size_t size) const override
@@ -586,40 +586,28 @@ namespace ZXTune::Raw
     std::size_t Offset;
   };
 
-  class ScanDataLocation : public DataLocation
+  class ScanDataLocation
   {
   public:
     using Ptr = std::shared_ptr<ScanDataLocation>;
 
-    ScanDataLocation(DataLocation::Ptr parent, std::size_t offset)
-      : Parent(std::move(parent))
-      , Subdata(MakePtr<ScanDataContainer>(Parent->GetData(), offset))
+    ScanDataLocation(const DataLocation& parent, std::size_t offset)
+      : Parent(parent)
+      , Subdata(MakePtr<ScanDataContainer>(Parent.Data, offset))
     {}
 
-    Binary::Container::Ptr GetData() const override
+    const ScanDataContainer::Ptr& GetData() const
     {
       return Subdata;
     }
 
-    Subpath GetPath() const override
+    DataLocation GetLocation() const
     {
-      auto parentPath = Parent->GetPath();
       if (const auto offset = Subdata->GetOffset())
       {
-        const auto subPath = CreateFilename(offset);
-        return parentPath.Append(subPath);
+        return DataLocation::Create(Subdata, Parent.Path.Append(CreateFilename(offset)), Parent.Plugins.Append(ID));
       }
-      return parentPath;
-    }
-
-    PluginsChain GetPluginsChain() const override
-    {
-      auto parentPlugins = Parent->GetPluginsChain();
-      if (Subdata->GetOffset())
-      {
-        return parentPlugins.Append(ID);
-      }
-      return parentPlugins;
+      return DataLocation::Create(Subdata, Parent.Path, Parent.Plugins);
     }
 
     bool HasToScan(std::size_t minSize) const
@@ -637,7 +625,7 @@ namespace ZXTune::Raw
       if (!Subdata.unique())
       {
         Dbg("Subdata is captured. Duplicate.");
-        Subdata = MakePtr<ScanDataContainer>(Parent->GetData(), Subdata->GetOffset() + step);
+        Subdata = MakePtr<ScanDataContainer>(Parent.Data, Subdata->GetOffset() + step);
       }
       else
       {
@@ -646,52 +634,20 @@ namespace ZXTune::Raw
     }
 
   private:
-    const DataLocation::Ptr Parent;
+    const DataLocation Parent;
     ScanDataContainer::Ptr Subdata;
   };
 
-  class UnknownDataLocation : public DataLocation
+  DataLocation CreateUnknownLocation(const DataLocation& parent, std::size_t start, std::size_t end)
   {
-  public:
-    UnknownDataLocation(DataLocation::Ptr parent, std::size_t start, std::size_t end)
-      : Parent(std::move(parent))
-      , Start(start)
-      , End(end)
+    Dbg("Unknown data at {}..{}", start, end);
+    if (start)
     {
-      Dbg("Unknown data at {}..{}", Start, End);
+      return DataLocation::Create(parent.Data->GetSubcontainer(start, end - start),
+                                  parent.Path.Append(CreateFilename(start)), parent.Plugins.Append(ID));
     }
-
-    Binary::Container::Ptr GetData() const override
-    {
-      return Parent->GetData()->GetSubcontainer(Start, End - Start);
-    }
-
-    Subpath GetPath() const override
-    {
-      auto parentPath = Parent->GetPath();
-      if (Start)
-      {
-        const auto subPath = CreateFilename(Start);
-        return parentPath.Append(subPath);
-      }
-      return parentPath;
-    }
-
-    PluginsChain GetPluginsChain() const override
-    {
-      auto parentPlugins = Parent->GetPluginsChain();
-      if (Start)
-      {
-        return parentPlugins.Append(ID);
-      }
-      return parentPlugins;
-    }
-
-  private:
-    const DataLocation::Ptr Parent;
-    const std::size_t Start;
-    const std::size_t End;
-  };
+    return DataLocation::Create(parent.Data->GetSubcontainer(start, end - start), parent.Path, parent.Plugins);
+  }
 
   //! @brief the detectors outlive the scans, so they are only observed here. The entries know
   //!        their next due offset and stay sorted by it, so only the due prefix is probed while
@@ -783,11 +739,11 @@ namespace ZXTune::Raw
       , Plugins(detectors.Get())
     {}
 
-    std::pair<std::size_t, bool> Detect(ScanDataLocation::Ptr input, ArchiveCallback& callback)
+    std::pair<std::size_t, bool> Detect(const ScanDataLocation::Ptr& input, ArchiveCallback& callback)
     {
       if (Lookaheads.IsEmpty())
       {
-        return Match(std::move(input), callback);
+        return Match(input, callback);
       }
       const auto offset = input->GetOffset();
       const auto maxSize = input->GetData()->Size();
@@ -796,14 +752,15 @@ namespace ZXTune::Raw
       {
         return Unmatched(offset);
       }
+      const auto location = input->GetLocation();
       DetectResults pending;
       pending.reserve(due.size());
       for (auto& entry : due)
       {
-        auto scan = entry.Plugin->Detect(Params, input, callback);
+        auto scan = entry.Plugin->Detect(Params, location, callback);
         if (const auto usedSize = scan.GetMatchedDataSize())
         {
-          Dbg("Detected {} in {} bytes at {}", entry.Plugin->GetPlugin().Id(), usedSize, input->GetPath().AsString());
+          Dbg("Detected {} in {} bytes at {}", entry.Plugin->GetPlugin().Id(), usedSize, location.Path.AsString());
           return {usedSize, true};
         }
         pending.emplace_back(&entry, std::move(scan));
@@ -830,17 +787,18 @@ namespace ZXTune::Raw
     //! @brief the list stays empty at a match as nothing is postponed there, so the next position
     //!        walks the whole registration list again, like the scaner does with every entry due
     //!        at it
-    std::pair<std::size_t, bool> Match(ScanDataLocation::Ptr input, ArchiveCallback& callback)
+    std::pair<std::size_t, bool> Match(const ScanDataLocation::Ptr& input, ArchiveCallback& callback)
     {
       std::vector<std::pair<const Detector*, DetectResult>> pending;
       pending.reserve(Plugins.size());
       const auto maxSize = input->GetData()->Size();
+      const auto location = input->GetLocation();
       for (const auto& plug : Plugins)
       {
-        auto scan = plug->Detect(Params, input, callback);
+        auto scan = plug->Detect(Params, location, callback);
         if (const auto usedSize = scan.GetMatchedDataSize())
         {
-          Dbg("Detected {} in {} bytes at {}", plug->GetPlugin().Id(), usedSize, input->GetPath().AsString());
+          Dbg("Detected {} in {} bytes at {}", plug->GetPlugin().Id(), usedSize, location.Path.AsString());
           return {usedSize, true};
         }
         pending.emplace_back(plug.get(), std::move(scan));
@@ -899,11 +857,10 @@ namespace ZXTune::Raw
       return {};
     }
 
-    Analysis::Result::Ptr Detect(Parameters::Accessor::Ptr params, DataLocation::Ptr input,
+    Analysis::Result::Ptr Detect(Parameters::Accessor::Ptr params, const DataLocation& input,
                                  ArchiveCallback& callback) const override
     {
-      const auto rawData = input->GetData();
-      const auto size = rawData->Size();
+      const auto size = input.Data->Size();
       Statistic::Self().Enqueue(size);
       if (size < MIN_MINIMAL_RAW_SIZE)
       {
@@ -914,7 +871,7 @@ namespace ZXTune::Raw
       const PluginParameters scanParams(*params);
       const std::size_t minRawSize = scanParams.GetMinimalSize();
 
-      const String currentPath = input->GetPath().AsString();
+      const String currentPath = input.Path.AsString();
       Dbg("Detecting modules in raw data at '{}'", currentPath);
       ScanProgress progress(callback.GetProgress(), size, currentPath);
 
@@ -938,36 +895,35 @@ namespace ZXTune::Raw
         {
           if (lastUsedEnd != offset)
           {
-            callback.ProcessUnknownData(UnknownDataLocation(input, lastUsedEnd, offset));
+            callback.ProcessUnknownData(CreateUnknownLocation(input, lastUsedEnd, offset));
           }
           lastUsedEnd = subLocation->GetOffset();
         }
       }
       if (lastUsedEnd != size)
       {
-        callback.ProcessUnknownData(UnknownDataLocation(std::move(input), lastUsedEnd, size));
+        callback.ProcessUnknownData(CreateUnknownLocation(input, lastUsedEnd, size));
       }
       return Analysis::CreateMatchedResult(size);
     }
 
-    DataLocation::Ptr TryOpen(const Parameters::Accessor& /*params*/, DataLocation::Ptr location,
-                              const Subpath& inPath) const override
+    std::optional<DataLocation> TryOpen(const Parameters::Accessor& /*params*/, const DataLocation& location,
+                                        const Subpath& inPath) const override
     {
       const auto pathComp = inPath.Front();
       const auto pathIndex = Strings::PrefixedIndex::Parse(PLUGIN_PREFIX, pathComp);
       if (pathIndex.IsValid())
       {
         const auto offset = pathIndex.GetIndex();
-        const auto inData = location->GetData();
-        if (offset >= inData->Size())
+        if (offset >= location.Data->Size())
         {
           // Wrapping null data would crash additional-file resolution instead of reporting the miss
-          return {};
+          return std::nullopt;
         }
-        auto subData = inData->GetSubcontainer(offset, inData->Size() - offset);
-        return CreateNestedLocation(std::move(location), std::move(subData), ID, pathComp);
+        auto subData = location.Data->GetSubcontainer(offset, location.Data->Size() - offset);
+        return CreateNestedLocation(location, std::move(subData), ID, pathComp);
       }
-      return {};
+      return std::nullopt;
     }
 
   private:

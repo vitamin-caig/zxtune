@@ -15,5 +15,5 @@
 
 namespace ZXTune
 {
-  DataLocation::Ptr BuildZdataContainer(Binary::View content);
+  DataLocation BuildZdataContainer(Binary::View content);
 }

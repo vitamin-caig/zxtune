@@ -34,7 +34,7 @@ namespace ZXTune
     //! @param location Published location bound to the parsed source, with the player id as chain tail.
     //!        Borrowed for the duration of the call.
     //! @param properties Module properties to publish metadata into. Borrowed for the duration of the call.
-    virtual void ProcessModule(const DataLocation& location, Module::Holder::Ptr holder,
+    virtual void ProcessModule(const ModuleLocation& location, Module::Holder::Ptr holder,
                                Parameters::Container& properties) = 0;
   };
 
@@ -48,7 +48,7 @@ namespace ZXTune
     virtual Binary::Format::Ptr GetFormat() const = 0;
 
     //! @brief Detect modules in data
-    virtual Analysis::Result::Ptr Detect(Parameters::Accessor::Ptr params, DataLocation::Ptr inputData,
+    virtual Analysis::Result::Ptr Detect(Parameters::Accessor::Ptr params, const DataLocation& input,
                                          PlayerDetectCallback& callback) const = 0;
 
     //! @brief Open module directly

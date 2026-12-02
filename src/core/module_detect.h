@@ -11,6 +11,7 @@
 #pragma once
 
 #include "binary/container.h"
+#include "core/data_location.h"
 #include "module/holder.h"
 #include "parameters/accessor.h"
 
@@ -20,11 +21,6 @@ namespace Log
 {
   class ProgressCallback;
 }
-
-namespace ZXTune
-{
-  class DataLocation;
-}  // namespace ZXTune
 
 //! @brief Global library namespace
 namespace Module
@@ -51,7 +47,7 @@ namespace Module
     //! @brief Process module
     //! @param location Location with data limited to detected module's container and the module
     //!                 type as the last plugins chain element
-    virtual void ProcessModule(const ZXTune::DataLocation& location, Module::Holder::Ptr holder) = 0;
+    virtual void ProcessModule(const ZXTune::ModuleLocation& location, Module::Holder::Ptr holder) = 0;
     virtual void ProcessUnknownData(const ZXTune::DataLocation& /*location*/){};
     virtual Log::ProgressCallback* GetProgress() const = 0;
   };

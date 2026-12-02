@@ -16,31 +16,30 @@
 
 namespace ZXTune
 {
-  DataLocation::Ptr CreateNestedLocation(DataLocation::Ptr parent, Binary::Container::Ptr subData, PluginId subPlugin,
-                                         StringView subPath)
+  DataLocation CreateNestedLocation(const DataLocation& parent, Binary::Container::Ptr subData, PluginId subPlugin,
+                                    StringView subPath)
   {
-    return CreateLocation(std::move(subData), parent->GetPath().Append(subPath),
-                          parent->GetPluginsChain().Append(subPlugin));
+    return CreateLocation(std::move(subData), parent.Path.Append(subPath), parent.Plugins.Append(subPlugin));
   }
 
-  DataLocation::Ptr CreateSubpathLocation(DataLocation::Ptr parent, Binary::Container::Ptr subData, StringView subPath)
+  DataLocation CreateSubpathLocation(const DataLocation& parent, Binary::Container::Ptr subData, StringView subPath)
   {
-    return CreateLocation(std::move(subData), parent->GetPath().Append(subPath), parent->GetPluginsChain());
+    return CreateLocation(std::move(subData), parent.Path.Append(subPath), parent.Plugins);
   }
 
-  DataLocation::Ptr ReplaceLocationData(DataLocation::Ptr location, Formats::Chiptune::Container::Ptr data)
+  ModuleLocation ReplaceLocationData(const DataLocation& location, Formats::Chiptune::Container::Ptr data)
   {
-    return CreateLocation(std::move(data), location->GetPath(), location->GetPluginsChain());
+    return ModuleLocation::Create(std::move(data), location.Path, location.Plugins);
   }
 
-  DataLocation::Ptr CreateModuleLocation(DataLocation::Ptr location, Formats::Chiptune::Container::Ptr source,
-                                         PluginId type)
+  ModuleLocation CreateModuleLocation(const DataLocation& location, Formats::Chiptune::Container::Ptr source,
+                                      PluginId type)
   {
-    return CreateLocation(std::move(source), location->GetPath(), location->GetPluginsChain().Append(type));
+    return ModuleLocation::Create(std::move(source), location.Path, location.Plugins.Append(type));
   }
 
-  DataLocation::Ptr CreateModuleLocation(DataLocation::Ptr location, PluginId type)
+  ModuleLocation CreateModuleLocation(const ModuleLocation& location, PluginId type)
   {
-    return CreateLocation(location->GetData(), location->GetPath(), location->GetPluginsChain().Append(type));
+    return ModuleLocation::Create(location.Data, location.Path, location.Plugins.Append(type));
   }
 }  // namespace ZXTune
