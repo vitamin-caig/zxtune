@@ -20,7 +20,6 @@ import android.widget.Toast
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import app.zxtune.analytics.Analytics
-import app.zxtune.core.Module
 import app.zxtune.core.Properties
 import app.zxtune.device.ui.Notifications
 import app.zxtune.playback.FileIterator
@@ -53,9 +52,9 @@ class RingtoneService : LifecycleService() {
 
     private suspend fun createRingtone(source: Uri, seconds: Int) = runCatching {
         val item = load(source)
-        item.module.use {
+        item.use {
             val target = getTargetLocation(getModuleId(item), seconds)
-            convert(item.module, seconds, target)
+            convert(item, seconds, target)
             setAsRingtone(item, seconds, target)
         }
         Analytics.sendSocialEvent(source, "app.zxtune", Analytics.SocialAction.RINGTONE)
@@ -92,14 +91,14 @@ class RingtoneService : LifecycleService() {
         Toast.makeText(applicationContext, text, duration).show()
     }
 
-    private suspend fun convert(module: Module, limit: Int, location: File) =
+    private suspend fun convert(item: PlayableItem, limit: Int, location: File) =
         withContext(Dispatchers.Default) {
             makeToast(getString(R.string.ringtone_create_started), Toast.LENGTH_SHORT)
             val target = WaveWriteSamplesTarget(location.absolutePath)
 
             target.use {
                 val sampleRate = target.sampleRate
-                val player = module.createPlayer(sampleRate).apply {
+                val player = item.createPlayer(sampleRate).apply {
                     position = TimeStamp.EMPTY
                     setProperty(Properties.Sound.LOOPED, 1)
                 }
@@ -172,7 +171,7 @@ class RingtoneService : LifecycleService() {
             context.startService(intent)
         }
 
-        private fun getModuleId(item: PlayableItem) = item.module.getProperty(
+        private fun getModuleId(item: PlayableItem) = item.getProperty(
             "CRC" /*ZXTune.Module.Attributes.CRC*/,
             item.dataId.hashCode().toLong()
         )

@@ -42,7 +42,7 @@ internal class InternalSink(ctx: Context) : Sink {
                 addParam("from", id.scheme)
                 addParam("duration", duration.toSeconds())
             }
-            item.module.run {
+            item.run {
                 addParam(
                     "type",
                     getProperty(ModuleAttributes.TYPE, UrlsBuilder.DEFAULT_STRING_VALUE)

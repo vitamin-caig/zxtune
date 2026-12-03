@@ -12,7 +12,6 @@ import app.zxtune.Log;
 import app.zxtune.Releaseable;
 import app.zxtune.TimeStamp;
 import app.zxtune.analytics.Analytics;
-import app.zxtune.core.Module;
 import app.zxtune.core.Properties;
 import app.zxtune.core.PropertiesContainer;
 import app.zxtune.device.sound.SoundOutputSamplesTarget;
@@ -295,7 +294,6 @@ public class PlaybackServiceLocal implements PlaybackService, Releaseable {
     private static class Holder {
 
         final PlayableItem item;
-        final Module module;
         private final app.zxtune.core.Player player;
         final SamplesSource source;
 
@@ -308,8 +306,7 @@ public class PlaybackServiceLocal implements PlaybackService, Releaseable {
 
         Holder(PlayableItem item, int samplerate) {
             this.item = item;
-            this.module = item.getModule();
-            this.player = module.createPlayer(samplerate);
+            this.player = item.createPlayer(samplerate);
             this.source = new SeekableSamplesSource(player);
         }
 
@@ -317,7 +314,7 @@ public class PlaybackServiceLocal implements PlaybackService, Releaseable {
             if (this != instance()) {
                 Analytics.sendPlayEvent(item, player);
                 player.release();
-                module.release();
+                item.release();
             }
         }
 

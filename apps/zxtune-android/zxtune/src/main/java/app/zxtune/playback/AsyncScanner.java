@@ -9,6 +9,7 @@ import app.zxtune.TimeStamp;
 import app.zxtune.core.Identifier;
 import app.zxtune.core.Module;
 import app.zxtune.core.ModuleAttributes;
+import app.zxtune.core.Player;
 import app.zxtune.core.Scanner;
 import app.zxtune.fs.VfsFile;
 import java.lang.ref.WeakReference;
@@ -200,8 +201,28 @@ public final class AsyncScanner {
         }
 
         @Override
-        public Module getModule() {
-            return module;
+        public Player createPlayer(int samplerate) {
+            return module.createPlayer(samplerate);
+        }
+
+        @Override
+        public void release() {
+            module.release();
+        }
+
+        @Override
+        public long getProperty(String name, long defVal) {
+            return module.getProperty(name, defVal);
+        }
+
+        @Override
+        public String getProperty(String name, String defVal) {
+            return module.getProperty(name, defVal);
+        }
+
+        @Override
+        public byte[] getProperty(String name, byte[] defVal) {
+            return module.getProperty(name, defVal);
         }
     }
 

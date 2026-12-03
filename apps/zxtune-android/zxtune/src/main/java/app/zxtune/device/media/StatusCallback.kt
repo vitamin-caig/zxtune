@@ -84,7 +84,7 @@ internal class StatusCallback private constructor(
             if (item is PlayableItem) {
                 putNonEmptyString(
                     ModuleAttributes.CHANNELS_NAMES,
-                    item.module.getProperty(ModuleAttributes.CHANNELS_NAMES, "")
+                    item.getProperty(ModuleAttributes.CHANNELS_NAMES, "")
                 )
             }
             putLong(MediaMetadataCompat.METADATA_KEY_DURATION, item.duration.toMilliseconds())
