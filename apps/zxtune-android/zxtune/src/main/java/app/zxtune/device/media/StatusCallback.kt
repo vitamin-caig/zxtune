@@ -20,17 +20,17 @@ import app.zxtune.fs.VfsExtensions
 import app.zxtune.fs.shareUrl
 import app.zxtune.playback.Callback
 import app.zxtune.playback.Item
-import app.zxtune.playback.PlayableItem
 import app.zxtune.playback.PlaybackControl
 import app.zxtune.playback.PlaybackService
 import app.zxtune.utils.getParcelableCompat
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
-import java.util.concurrent.atomic.AtomicReference
 
-//! Events gate from local service to mediasession
+// ! Events gate from local service to mediasession
 internal class StatusCallback private constructor(
-    private val ctx: Context, private val session: MediaSessionCompat
+    private val ctx: Context,
+    private val session: MediaSessionCompat
 ) : Callback {
     private val builder = PlaybackStateCompat.Builder()
     private val scope = MainScope()
@@ -42,7 +42,12 @@ internal class StatusCallback private constructor(
 
     init {
         builder.setActions(
-            PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or PlaybackStateCompat.ACTION_PLAY_PAUSE or PlaybackStateCompat.ACTION_PLAY or PlaybackStateCompat.ACTION_PAUSE or PlaybackStateCompat.ACTION_STOP or PlaybackStateCompat.ACTION_SKIP_TO_NEXT
+            PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
+                PlaybackStateCompat.ACTION_PLAY_PAUSE or
+                PlaybackStateCompat.ACTION_PLAY or
+                PlaybackStateCompat.ACTION_PAUSE or
+                PlaybackStateCompat.ACTION_STOP or
+                PlaybackStateCompat.ACTION_SKIP_TO_NEXT
         )
     }
 
@@ -58,12 +63,14 @@ internal class StatusCallback private constructor(
     }
 
     override fun onItemChanged(item: Item) = try {
-        val dataId = item.dataId
+        val track = item.track
+        val properties = item.properties
+        val dataId = track.dataId
         val builder = MediaMetadataCompat.Builder().apply {
-            val title = Util.formatTrackTitle(item.title, dataId)
+            val title = Util.formatTrackTitle(track.title, dataId)
             putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE, title)
             putString(MediaMetadataCompat.METADATA_KEY_TITLE, title)
-            val author = item.author
+            val author = track.author
             if (author.isNotEmpty()) {
                 putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, author)
                 putString(MediaMetadataCompat.METADATA_KEY_ARTIST, author)
@@ -71,19 +78,11 @@ internal class StatusCallback private constructor(
                 // Do not localize
                 putString(MediaMetadataCompat.METADATA_KEY_ARTIST, "Unknown artist")
             }
-            putNonEmptyString(ModuleAttributes.TITLE, item.title)
-            putNonEmptyString(ModuleAttributes.AUTHOR, item.author)
-            putNonEmptyString(ModuleAttributes.COMMENT, item.comment)
-            putNonEmptyString(ModuleAttributes.PROGRAM, item.program)
-            putNonEmptyString(ModuleAttributes.STRINGS, item.strings)
-            if (item is PlayableItem) {
-                putNonEmptyString(
-                    ModuleAttributes.CHANNELS_NAMES,
-                    item.getProperty(ModuleAttributes.CHANNELS_NAMES, "")
-                )
+            for (name in STRING_PROPERTIES) {
+                putNonEmptyString(name, properties.getProperty(name, ""))
             }
-            putLong(MediaMetadataCompat.METADATA_KEY_DURATION, item.duration.toMilliseconds())
-            putLong(ModuleAttributes.SIZE, item.size)
+            putLong(MediaMetadataCompat.METADATA_KEY_DURATION, track.duration.toMilliseconds())
+            putLong(ModuleAttributes.SIZE, properties.getProperty(ModuleAttributes.SIZE, 0L))
             putString(MediaMetadataCompat.METADATA_KEY_MEDIA_URI, dataId.toString())
             putString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID, item.id.toString())
         }
@@ -96,31 +95,30 @@ internal class StatusCallback private constructor(
         LOG.w(e) { "onItemChanged()" }
     }
 
-    private fun fillObjectUrls(
-        dataId: Identifier, builder: MediaMetadataCompat.Builder
-    ): Uri? = with(builder) {
-        try {
-            val obj = Vfs.resolve(dataId.dataLocation)
-            putNonEmptyString(VfsExtensions.SHARE_URL, obj.shareUrl)
-            coverartClient.getMediaUris(dataId)?.let { uris ->
-                var preferableResult: Uri? = null
-                for (key in arrayOf(
-                    MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON_URI,
-                    MediaMetadataCompat.METADATA_KEY_ALBUM_ART_URI,
-                    MediaMetadataCompat.METADATA_KEY_ART_URI
-                )) {
-                    uris.getParcelableCompat<Uri>(key)?.let {
-                        preferableResult = it
-                        putString(key, it.toString())
+    private fun fillObjectUrls(dataId: Identifier, builder: MediaMetadataCompat.Builder): Uri? =
+        with(builder) {
+            try {
+                val obj = Vfs.resolve(dataId.dataLocation)
+                putNonEmptyString(VfsExtensions.SHARE_URL, obj.shareUrl)
+                coverartClient.getMediaUris(dataId)?.let { uris ->
+                    var preferableResult: Uri? = null
+                    for (key in arrayOf(
+                        MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON_URI,
+                        MediaMetadataCompat.METADATA_KEY_ALBUM_ART_URI,
+                        MediaMetadataCompat.METADATA_KEY_ART_URI
+                    )) {
+                        uris.getParcelableCompat<Uri>(key)?.let {
+                            preferableResult = it
+                            putString(key, it.toString())
+                        }
                     }
+                    return preferableResult
                 }
-                return preferableResult
+            } catch (e: Exception) {
+                LOG.w(e) { "Failed to get object urls" }
             }
-        } catch (e: Exception) {
-            LOG.w(e) { "Failed to get object urls" }
+            return null
         }
-        return null
-    }
 
     override fun onError(e: String) {
         scope.launch {
@@ -152,16 +150,24 @@ internal class StatusCallback private constructor(
         private val LOG = Logger(StatusCallback::class.java.name)
 
         @JvmStatic
-        fun subscribe(
-            ctx: Context, svc: PlaybackService, session: MediaSessionCompat
-        ) = svc.subscribe(StatusCallback(ctx, session).also {
-            svc.playbackControl.run {
-                session.setShuffleMode(sequenceMode.toShuffleMode())
-                session.setRepeatMode(trackMode.toRepeatMode())
-            }
-        })
+        fun subscribe(ctx: Context, svc: PlaybackService, session: MediaSessionCompat) =
+            svc.subscribe(StatusCallback(ctx, session).also {
+                svc.playbackControl.run {
+                    session.setShuffleMode(sequenceMode.toShuffleMode())
+                    session.setRepeatMode(trackMode.toRepeatMode())
+                }
+            })
     }
 }
+
+private val STRING_PROPERTIES = arrayOf(
+    ModuleAttributes.TITLE,
+    ModuleAttributes.AUTHOR,
+    ModuleAttributes.COMMENT,
+    ModuleAttributes.PROGRAM,
+    ModuleAttributes.STRINGS,
+    ModuleAttributes.CHANNELS_NAMES,
+)
 
 private fun MediaMetadataCompat.Builder.putNonEmptyString(key: String, value: String?) = apply {
     if (!TextUtils.isEmpty(value)) {

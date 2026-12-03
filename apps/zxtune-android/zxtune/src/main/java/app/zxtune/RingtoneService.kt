@@ -171,18 +171,18 @@ class RingtoneService : LifecycleService() {
             context.startService(intent)
         }
 
-        private fun getModuleId(item: PlayableItem) = item.getProperty(
+        private fun getModuleId(item: PlayableItem) = item.properties.getProperty(
             "CRC" /*ZXTune.Module.Attributes.CRC*/,
-            item.dataId.hashCode().toLong()
+            item.track.dataId.hashCode().toLong()
         )
 
         private fun createRingtoneData(item: PlayableItem, seconds: Int, path: File) =
             ContentValues().apply {
                 put(MediaStore.MediaColumns.DATA, path.absolutePath)
-                val filename = item.dataId.displayFilename
+                val filename = item.track.dataId.displayFilename
                 put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
                 put(MediaStore.Audio.Media.DURATION, seconds * 1000)
-                val title = Util.formatTrackTitle(item.author, item.title, filename)
+                val title = Util.formatTrackTitle(item.track.author, item.track.title, filename)
                 put(MediaStore.MediaColumns.TITLE, "$title ($seconds)")
                 put(MediaStore.Audio.Media.IS_RINGTONE, true)
                 put(MediaStore.Audio.Media.IS_NOTIFICATION, false)

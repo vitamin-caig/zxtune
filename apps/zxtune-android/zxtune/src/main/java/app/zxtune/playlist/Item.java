@@ -14,81 +14,65 @@ import app.zxtune.TimeStamp;
 import app.zxtune.core.Identifier;
 import app.zxtune.core.Module;
 import app.zxtune.core.ModuleAttributes;
+import app.zxtune.playback.Track;
 
 public class Item {
 
   private final long id;
-  private final Identifier location;
-  private final String title;
-  private final String author;
-  private final TimeStamp duration;
+  private final Track track;
 
   public Item(Cursor cursor) {
     this.id = cursor.getLong(Database.Tables.Playlist.Fields._id.ordinal());
-    this.location = Identifier.parse(cursor.getString(Database.Tables.Playlist.Fields.location.ordinal()));
-    this.title = cursor.getString(Database.Tables.Playlist.Fields.title.ordinal());
-    this.author = cursor.getString(Database.Tables.Playlist.Fields.author.ordinal());
-    this.duration = TimeStamp.fromMilliseconds(cursor.getInt(Database.Tables.Playlist.Fields.duration.ordinal()));
+    this.track = new Track(
+        Identifier.parse(cursor.getString(Database.Tables.Playlist.Fields.location.ordinal())),
+        getStringOrEmpty(cursor, Database.Tables.Playlist.Fields.title),
+        getStringOrEmpty(cursor, Database.Tables.Playlist.Fields.author),
+        TimeStamp.fromMilliseconds(cursor.getInt(Database.Tables.Playlist.Fields.duration.ordinal())));
   }
 
   public Item(Identifier location, Module module) {
     this.id = -1;
-    this.location = location;
-    this.title = module.getProperty(ModuleAttributes.TITLE, "");
-    this.author = module.getProperty(ModuleAttributes.AUTHOR, "");
-    this.duration = module.getDuration();
+    this.track = new Track(
+        location,
+        module.getProperty(ModuleAttributes.TITLE, ""),
+        module.getProperty(ModuleAttributes.AUTHOR, ""),
+        module.getDuration());
   }
 
   public Item(Identifier location, String title, String author, TimeStamp duration) {
     this.id = -1;
-    this.location = location;
-    this.title = title;
-    this.author = author;
-    this.duration = duration;
+    this.track = new Track(location, title, author, duration);
   }
 
-  public Item(app.zxtune.playback.Item item) {
+  public Item(Track track) {
     this.id = -1;
-    this.location = item.getDataId();
-    this.title = item.getTitle();
-    this.author = item.getAuthor();
-    this.duration = item.getDuration();
+    this.track = track;
   }
 
   public Item() {
     this.id = -1;
-    this.location = Identifier.EMPTY;
-    this.title = "";
-    this.author = "";
-    this.duration = TimeStamp.EMPTY;
+    this.track = new Track(Identifier.EMPTY, "", "", TimeStamp.EMPTY);
   }
 
   public final Uri getUri() {
     return PlaylistQuery.uriFor(id);
   }
 
-  public final Identifier getLocation() {
-    return location;
-  }
-
-  public final String getAuthor() {
-    return author;
-  }
-
-  public final String getTitle() {
-    return title;
-  }
-
-  public final TimeStamp getDuration() {
-    return duration;
+  public final Track getTrack() {
+    return track;
   }
 
   public ContentValues toContentValues() {
     final ContentValues values = new ContentValues();
-    values.put(Database.Tables.Playlist.Fields.location.name(), location.toString());
-    values.put(Database.Tables.Playlist.Fields.author.name(), author);
-    values.put(Database.Tables.Playlist.Fields.title.name(), title);
-    values.put(Database.Tables.Playlist.Fields.duration.name(), duration.toMilliseconds());
+    values.put(Database.Tables.Playlist.Fields.location.name(), track.getDataId().toString());
+    values.put(Database.Tables.Playlist.Fields.author.name(), track.getAuthor());
+    values.put(Database.Tables.Playlist.Fields.title.name(), track.getTitle());
+    values.put(Database.Tables.Playlist.Fields.duration.name(), track.getDuration().toMilliseconds());
     return values;
+  }
+
+  private static String getStringOrEmpty(Cursor cursor, Database.Tables.Playlist.Fields field) {
+    final String value = cursor.getString(field.ordinal());
+    return value != null ? value : "";
   }
 }

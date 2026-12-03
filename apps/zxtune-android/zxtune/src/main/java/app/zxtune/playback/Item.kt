@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief Interface for playback item (metadata only)
+ * @brief Playback item view
  * @author vitamin.caig@gmail.com
  */
 package app.zxtune.playback
@@ -8,6 +8,17 @@ package app.zxtune.playback
 import android.net.Uri
 import app.zxtune.TimeStamp
 import app.zxtune.core.Identifier
+import app.zxtune.core.PropertiesAccessor
+
+/**
+ * Metadata snapshot that lets callers identify and display a track without holding an Engine Module.
+ */
+data class Track(
+    val dataId: Identifier,
+    val title: String,
+    val author: String,
+    val duration: TimeStamp,
+)
 
 interface Item {
     /**
@@ -15,43 +26,10 @@ interface Item {
      */
     val id: Uri
 
-    /**
-     * @return Item's data identifier
-     */
-    val dataId: Identifier
+    val track: Track
 
     /**
-     * @return Item's title (possibly empty)
+     * @return Effective properties borrowed from the backing item; empty for stubs
      */
-    val title: String
-
-    /**
-     * @return Item's author (possibly empty)
-     */
-    val author: String
-
-    /**
-     * @return Item's program information (possibly empty)
-     */
-    val program: String
-
-    /**
-     * @return Item's comment (possibly empty)
-     */
-    val comment: String
-
-    /**
-     * @return Item's internal strings (possibly empty)
-     */
-    val strings: String
-
-    /**
-     * @return Item's duration
-     */
-    val duration: TimeStamp
-
-    /**
-     * @return Item's raw size in bytes
-     */
-    val size: Long
+    val properties: PropertiesAccessor
 }

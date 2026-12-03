@@ -64,8 +64,8 @@ class FileIteratorTest {
             } while (iter.next())
         }
         assertEquals(2, items.size.toLong())
-        assertEquals("AsSuRed ... Hi! My Frends ...", items[0].title)
-        assertEquals("sll3", items[1].title)
+        assertEquals("AsSuRed ... Hi! My Frends ...", items[0].track.title)
+        assertEquals("sll3", items[1].track.title)
     }
 
     @Test
@@ -80,8 +80,8 @@ class FileIteratorTest {
             } while (iter.next())
         }
         assertEquals(2, items.size.toLong())
-        assertEquals("sll3", items[0].title)
-        assertEquals("AsSuRed ... Hi! My Frends ...", items[1].title)
+        assertEquals("sll3", items[0].track.title)
+        assertEquals("AsSuRed ... Hi! My Frends ...", items[1].track.title)
     }
 
     @Test
@@ -97,7 +97,7 @@ class FileIteratorTest {
             } while (iter.next())
         }
         assertEquals(1, items.size.toLong())
-        assertEquals("bass sorrow", items[0].title)
+        assertEquals("bass sorrow", items[0].track.title)
     }
 
     @Test
@@ -112,7 +112,7 @@ class FileIteratorTest {
             } while (iter.next())
         }
         assertEquals(19, items.size.toLong())
-        assertEquals("RoboCop 3", items[0].title)
+        assertEquals("RoboCop 3", items[0].track.title)
     }
 }
 

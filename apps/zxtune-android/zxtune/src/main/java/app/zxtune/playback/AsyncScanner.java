@@ -12,11 +12,11 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import app.zxtune.Log;
-import app.zxtune.TimeStamp;
 import app.zxtune.core.Identifier;
 import app.zxtune.core.Module;
 import app.zxtune.core.ModuleAttributes;
 import app.zxtune.core.Player;
+import app.zxtune.core.PropertiesAccessor;
 import app.zxtune.core.Scanner;
 import app.zxtune.fs.VfsFile;
 
@@ -147,13 +147,17 @@ public final class AsyncScanner {
 
     private static final String EMPTY_STRING = "";
     private final Uri id;
-    private final Identifier dataId;
+    private final Track track;
     private final Module module;
 
     FileItem(Identifier id, Module module) {
       this.module = module;
       this.id = id.getFullLocation();
-      this.dataId = id;
+      this.track = new Track(
+          id,
+          module.getProperty(ModuleAttributes.TITLE, EMPTY_STRING),
+          module.getProperty(ModuleAttributes.AUTHOR, EMPTY_STRING),
+          module.getDuration());
     }
 
     @Override
@@ -162,43 +166,13 @@ public final class AsyncScanner {
     }
 
     @Override
-    public Identifier getDataId() {
-      return dataId;
+    public Track getTrack() {
+      return track;
     }
 
     @Override
-    public String getTitle() {
-      return module.getProperty(ModuleAttributes.TITLE, EMPTY_STRING);
-    }
-
-    @Override
-    public String getAuthor() {
-      return module.getProperty(ModuleAttributes.AUTHOR, EMPTY_STRING);
-    }
-
-    @Override
-    public String getProgram() {
-      return module.getProperty(ModuleAttributes.PROGRAM, EMPTY_STRING);
-    }
-
-    @Override
-    public String getComment() {
-      return module.getProperty(ModuleAttributes.COMMENT, EMPTY_STRING);
-    }
-
-    @Override
-    public String getStrings() {
-      return module.getProperty(ModuleAttributes.STRINGS, EMPTY_STRING);
-    }
-
-    @Override
-    public TimeStamp getDuration() {
-      return module.getDuration();
-    }
-
-    @Override
-    public long getSize() {
-      return module.getProperty(ModuleAttributes.SIZE, 0);
+    public PropertiesAccessor getProperties() {
+      return module;
     }
 
     @Override
@@ -209,21 +183,6 @@ public final class AsyncScanner {
     @Override
     public void release() {
       module.release();
-    }
-
-    @Override
-    public long getProperty(String name, long defVal) {
-      return module.getProperty(name, defVal);
-    }
-
-    @Override
-    public String getProperty(String name, String defVal) {
-      return module.getProperty(name, defVal);
-    }
-
-    @Override
-    public byte[] getProperty(String name, byte[] defVal) {
-      return module.getProperty(name, defVal);
     }
   }
 

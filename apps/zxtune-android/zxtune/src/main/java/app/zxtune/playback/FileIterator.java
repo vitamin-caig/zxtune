@@ -20,6 +20,7 @@ import app.zxtune.Log;
 import app.zxtune.R;
 import app.zxtune.core.Identifier;
 import app.zxtune.core.Module;
+import app.zxtune.core.ModuleAttributes;
 import app.zxtune.core.Scanner;
 import app.zxtune.fs.DefaultComparator;
 import app.zxtune.fs.VfsArchive;
@@ -45,9 +46,9 @@ public class FileIterator implements Iterator {
     private final long dataSize;
 
     OnDemandUpdateItem(PlayableItem delegate) {
-      this.location = delegate.getDataId();
+      this.location = delegate.getTrack().getDataId();
       this.cached = delegate;
-      this.dataSize = delegate.getSize();
+      this.dataSize = delegate.getProperties().getProperty(ModuleAttributes.SIZE, 0);
     }
 
     final long getUsedMemory() {
