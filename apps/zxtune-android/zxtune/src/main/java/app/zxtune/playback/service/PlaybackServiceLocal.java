@@ -443,7 +443,7 @@ public class PlaybackServiceLocal implements PlaybackService, Releaseable {
 
         @Override
         public TimeStamp getDuration() {
-            return holder.get().item.getDuration();
+            return holder.get().item.getTrack().getDuration();
         }
 
         @Override

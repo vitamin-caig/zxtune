@@ -48,10 +48,11 @@ internal class Builder(output: OutputStream) {
             hasTracklist = true
         }
         xml.startTag(null, Tags.TRACK)
-        writeTag(Tags.LOCATION, item.location.toString())
-        writeTag(Tags.CREATOR, item.author)
-        writeTag(Tags.TITLE, item.title)
-        writeTag(Tags.DURATION, item.duration.toMilliseconds().toString())
+        val track = item.track
+        writeTag(Tags.LOCATION, track.dataId.toString())
+        writeTag(Tags.CREATOR, track.author)
+        writeTag(Tags.TITLE, track.title)
+        writeTag(Tags.DURATION, track.duration.toMilliseconds().toString())
         // TODO: save extended properties
         xml.endTag(null, Tags.TRACK)
     }
