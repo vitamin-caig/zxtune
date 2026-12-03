@@ -17,12 +17,6 @@ object PlayableItemStub : ItemStub(), PlayableItem {
 
     override fun release() {}
 
-    override fun getProperty(name: String, defVal: Long) = defVal
-
-    override fun getProperty(name: String, defVal: String) = defVal
-
-    override fun getProperty(name: String, defVal: ByteArray?) = defVal
-
     // TODO: remove
     @JvmStatic
     fun instance() = PlayableItemStub

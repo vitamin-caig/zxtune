@@ -10,10 +10,10 @@ import android.net.Uri;
 import androidx.annotation.Nullable;
 import app.zxtune.Log;
 import app.zxtune.R;
-import app.zxtune.TimeStamp;
 import app.zxtune.core.Identifier;
 import app.zxtune.core.Module;
 import app.zxtune.core.Player;
+import app.zxtune.core.PropertiesAccessor;
 import app.zxtune.core.Scanner;
 import app.zxtune.playlist.DatabaseIterator;
 import java.io.IOException;
@@ -100,7 +100,7 @@ class PlaylistIterator implements Iterator {
             return;
         }
         Scanner.analyzeIdentifier(
-                meta.getLocation(),
+                meta.getTrack().getDataId(),
                 new Scanner.Callback() {
 
                     @Override
@@ -123,10 +123,18 @@ class PlaylistIterator implements Iterator {
 
         private final app.zxtune.playlist.Item meta;
         private final PlayableItem content;
+        private final Track track;
 
         PlaylistItem(app.zxtune.playlist.Item meta, PlayableItem content) {
             this.meta = meta;
             this.content = content;
+            final Track metaTrack = meta.getTrack();
+            this.track =
+                    new Track(
+                            content.getTrack().getDataId(),
+                            metaTrack.getTitle(),
+                            metaTrack.getAuthor(),
+                            metaTrack.getDuration());
         }
 
         @Override
@@ -135,43 +143,13 @@ class PlaylistIterator implements Iterator {
         }
 
         @Override
-        public Identifier getDataId() {
-            return content.getDataId();
+        public Track getTrack() {
+            return track;
         }
 
         @Override
-        public String getTitle() {
-            return meta.getTitle();
-        }
-
-        @Override
-        public String getAuthor() {
-            return meta.getAuthor();
-        }
-
-        @Override
-        public String getProgram() {
-            return content.getProgram();
-        }
-
-        @Override
-        public String getComment() {
-            return content.getComment();
-        }
-
-        @Override
-        public String getStrings() {
-            return content.getStrings();
-        }
-
-        @Override
-        public TimeStamp getDuration() {
-            return meta.getDuration();
-        }
-
-        @Override
-        public long getSize() {
-            return content.getSize();
+        public PropertiesAccessor getProperties() {
+            return content.getProperties();
         }
 
         @Override
@@ -182,21 +160,6 @@ class PlaylistIterator implements Iterator {
         @Override
         public void release() {
             content.release();
-        }
-
-        @Override
-        public long getProperty(String name, long defVal) {
-            return content.getProperty(name, defVal);
-        }
-
-        @Override
-        public String getProperty(String name, String defVal) {
-            return content.getProperty(name, defVal);
-        }
-
-        @Override
-        public byte[] getProperty(String name, byte[] defVal) {
-            return content.getProperty(name, defVal);
         }
     }
 }
