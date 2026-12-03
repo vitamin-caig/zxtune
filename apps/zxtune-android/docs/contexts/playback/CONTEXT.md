@@ -33,12 +33,36 @@ Not responsibilities: MediaSession, notifications, widgets, audio focus and OS p
 
 ### Playable Item
 
-- A Playable Item carries a public id, a data id (Engine Location), and metadata: title,
-  author, program, comment, strings, duration and size
-  (`playback/Item.kt`, `playback/PlayableItem.kt`).
-- For files, public and data ids are the same Location. For Playlists, the public id is
-  the Playlist Track URI and the data id the underlying Location
+- `Item` carries a public id, data id (Engine Location), title, author, program, comment,
+  strings, duration and size (`playback/Item.kt`).
+- `PlayableItem` adds playable capabilities and `Releaseable`
+  (`playback/PlayableItem.kt`); it owns exactly one Engine Module internally and hides
+  the Module type. Consumers use its properties and `createPlayer`; `Item` is metadata
+  only.
+- For files, `id` and `dataId` are the same Location; for Playlists, `id` is the Playlist
+  Track URI and `dataId` the underlying Location
   (`playback/PlaylistIterator.java`, `playback/AsyncScanner.java`).
+
+### Ownership and release
+
+- Callers release Playable Items, not Modules; releasing an item releases its Module.
+  `Module` stays a Native Engine Gateway concept, outside the Playback API.
+- `Iterator` owns prefetched Playable Items; `getItem()` transfers the current item to the
+  Playback Session, and the iterator releases discarded items (evicted history, a replaced
+  current item) (`playback/FileIterator.java`, `playback/PlaylistIterator.java`).
+- `Holder` owns the current Playable Item and its Engine Renderer
+  (`playback/service/PlaybackServiceLocal.java`). Module and Renderer have independent
+  lifetimes and release independently; `SeekableSamplesSource` and `PlaybackVisualizer`
+  are non-owning views over the Renderer, never releasing it.
+- `AsyncPlayer` owns the samples target and its threads but borrows the current
+  `SamplesSource`; it never releases the source or Renderer
+  (`sound/AsyncPlayer.java`).
+- `PlaybackServiceLocal` owns the Iterator, Holder, AsyncPlayer, callbacks and executor;
+  it stops the transport before releasing the holder
+  (`playback/service/PlaybackServiceLocal.java`).
+- Replacing the holder releases the old one immediately
+  (`playback/service/PlaybackServiceLocal.java`); the transport may still read the old
+  source, so deferred release is a known seam.
 
 ### Iterators and Navigation Mode
 
