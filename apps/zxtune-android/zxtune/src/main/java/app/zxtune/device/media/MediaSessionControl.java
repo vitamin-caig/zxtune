@@ -15,8 +15,8 @@ import android.support.v4.media.session.MediaSessionCompat;
 import androidx.media.session.MediaButtonReceiver;
 import app.zxtune.MainActivity;
 import app.zxtune.Releaseable;
+import app.zxtune.playback.PlaybackService;
 import app.zxtune.playback.Visualizer;
-import app.zxtune.playback.service.PlaybackServiceLocal;
 import app.zxtune.rpc.ParcelableBinder;
 import app.zxtune.rpc.VisualizerProxy;
 
@@ -27,7 +27,7 @@ public class MediaSessionControl implements Releaseable {
     private final MediaSessionCompat session;
     private final Releaseable callback;
 
-    private MediaSessionControl(Context ctx, PlaybackServiceLocal svc) {
+    private MediaSessionControl(Context ctx, PlaybackService svc) {
         final ComponentName mbrComponent = new ComponentName(ctx, MediaButtonReceiver.class);
         session = new MediaSessionCompat(ctx, TAG, mbrComponent, null);
         session.setFlags(
@@ -46,7 +46,7 @@ public class MediaSessionControl implements Releaseable {
         session.setExtras(createExtras(svc));
     }
 
-    private static Bundle createExtras(PlaybackServiceLocal svc) {
+    private static Bundle createExtras(PlaybackService svc) {
         final Bundle extras = new Bundle();
         if (Build.VERSION.SDK_INT >= 18) {
             extras.putBinder(
@@ -59,7 +59,7 @@ public class MediaSessionControl implements Releaseable {
         return extras;
     }
 
-    public static MediaSessionControl subscribe(Context context, PlaybackServiceLocal svc) {
+    public static MediaSessionControl subscribe(Context context, PlaybackService svc) {
         return new MediaSessionControl(context, svc);
     }
 

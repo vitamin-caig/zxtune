@@ -20,16 +20,16 @@ Not responsibilities: MediaSession, notifications, widgets, audio focus and OS p
 ### Playback Session
 
 - `PlaybackServiceLocal` implements the aggregate, owning an `Iterator`, a current `Holder`
-  and an `AsyncPlayer` Transport (`playback/service/PlaybackServiceLocal.java`).
+  and an `AsyncPlayer` Transport (`playback/service/PlaybackServiceLocal.kt`).
 - `Holder` owns the Playable Item, Engine Renderer, Samples Source and Visualizer
-  (`playback/service/PlaybackServiceLocal.java`); releasing it releases Renderer
+  (`playback/service/PlaybackServiceLocal.kt`); releasing it releases Renderer
   and Track and emits the play analytics event.
 - Playback state derives from the Transport: `PLAYING` when started, otherwise `STOPPED`
-  (`playback/service/PlaybackServiceLocal.java`). `SEEKING` is transient, emitted by
+  (`playback/service/PlaybackServiceLocal.kt`). `SEEKING` is transient, emitted by
   Transport events (`playback/service/PlaybackEvents.kt`).
 - Commands run on a cached, non-serialized thread pool. Activation coalesces the latest
   URI; navigation coalesces next/prev deltas
-  (`playback/service/PlaybackServiceLocal.java`).
+  (`playback/service/PlaybackServiceLocal.kt`).
 
 ### Playable Item
 
@@ -51,7 +51,7 @@ Not responsibilities: MediaSession, notifications, widgets, audio focus and OS p
   Playback Session, and the iterator releases discarded items (evicted history, a replaced
   current item) (`playback/FileIterator.java`, `playback/PlaylistIterator.java`).
 - `Holder` owns the current Playable Item and its Engine Renderer
-  (`playback/service/PlaybackServiceLocal.java`). Module and Renderer have independent
+  (`playback/service/PlaybackServiceLocal.kt`). Module and Renderer have independent
   lifetimes and release independently; `SeekableSamplesSource` and `PlaybackVisualizer`
   are non-owning views over the Renderer, never releasing it.
 - `AsyncPlayer` owns the samples target and its threads but borrows the current
@@ -59,9 +59,9 @@ Not responsibilities: MediaSession, notifications, widgets, audio focus and OS p
   (`sound/AsyncPlayer.java`).
 - `PlaybackServiceLocal` owns the Iterator, Holder, AsyncPlayer, callbacks and executor;
   it stops the transport before releasing the holder
-  (`playback/service/PlaybackServiceLocal.java`).
+  (`playback/service/PlaybackServiceLocal.kt`).
 - Replacing the holder releases the old one immediately
-  (`playback/service/PlaybackServiceLocal.java`); the transport may still read the old
+  (`playback/service/PlaybackServiceLocal.kt`); the transport may still read the old
   source, so deferred release is a known seam.
 
 ### Iterators and Navigation Mode
@@ -81,7 +81,7 @@ Not responsibilities: MediaSession, notifications, widgets, audio focus and OS p
   `playback/IteratorFactory.java`); it affects playlist iteration only.
 - **Track Loop** is the per-Track repeat setting (code: `TrackMode.LOOPED`), persisted as
   `zxtune.sound.looped` and passed to the Engine (`playback/PlaybackControl.kt`,
-  `playback/service/PlaybackServiceLocal.java`).
+  `playback/service/PlaybackServiceLocal.kt`).
 
 ### Transport and audio output
 
@@ -106,7 +106,7 @@ Not responsibilities: MediaSession, notifications, widgets, audio focus and OS p
 ### Seek and visualization
 
 - `SeekControl` exposes Track duration and Playback Position (`playback/SeekControl.kt`);
-  Position is the Transport position (`playback/service/PlaybackServiceLocal.java`).
+  Position is the Transport position (`playback/service/PlaybackServiceLocal.kt`).
 - `Visualizer` returns up to 96 spectrum levels (`playback/Visualizer.kt`);
   `PlaybackVisualizer` delegates to Engine analysis
   (`playback/service/PlaybackVisualizer.kt`).
@@ -114,7 +114,7 @@ Not responsibilities: MediaSession, notifications, widgets, audio focus and OS p
 ### Session restore
 
 - The Playback Session persists `last_played_path` and `last_played_position`
-  (`playback/service/PlaybackServiceLocal.java`).
+  (`playback/service/PlaybackServiceLocal.kt`).
 - Restore runs on a separate thread and installs the restored holder only if the iterator
   is still the stub.
 

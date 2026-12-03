@@ -95,7 +95,7 @@ identity (Telemetry), persistent-storage policy (Media & OS Integration).
 | Engine Options catalogue | `zxtune.core.*`, `zxtune.sound.*` |
 
 Sources: `ui/utils/ThemeUtils.kt`, `ui/VisualizerFragment.kt`, `ui/browser/State.kt`,
-`playback/service/PlaybackServiceLocal.java`, `playback/IteratorFactory.java`,
+`playback/service/PlaybackServiceLocal.kt`, `playback/IteratorFactory.java`,
 `device/PersistentStorage.kt`, `res/xml/preferences.xml`.
 
 ## Entities

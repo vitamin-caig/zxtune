@@ -26,6 +26,7 @@
   <string name="scanning_started">Started de escaneo</string>
   <string name="scanning_stopped">Detenida de escaneo</string>
   <string name="scanning_failed">Error al escanear: %s</string>
+  <string name="playback_failed">Error de reproducción</string>
   <string name="scanning_title">Escaneo.</string>
   <string name="scanning_text">Haga clic para cancelar</string>
   <!--other-->

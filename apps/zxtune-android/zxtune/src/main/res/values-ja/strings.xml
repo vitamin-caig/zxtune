@@ -26,6 +26,7 @@
     <string name="scanning_started">スキャン開始</string>
     <string name="scanning_stopped">スキャン停止</string>
     <string name="scanning_failed">スキャン失敗: %s</string>
+    <string name="playback_failed">再生に失敗しました</string>
     <string name="scanning_title">スキャン</string>
     <string name="scanning_text">キャンセルする場合はクリックして下さい</string>
     <!-- other -->

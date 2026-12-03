@@ -13,8 +13,7 @@ import app.zxtune.ScanService
 import app.zxtune.TimeStamp.Companion.fromMilliseconds
 import app.zxtune.core.PropertiesAccessor
 import app.zxtune.core.PropertiesModifier
-import app.zxtune.playback.service.PlaybackServiceLocal
-import app.zxtune.playback.stubs.PlayableItemStub
+import app.zxtune.playback.PlaybackService
 import app.zxtune.preferences.RawPropertiesAdapter
 import app.zxtune.utils.getParcelableArrayCompat
 import app.zxtune.utils.getUntyped
@@ -22,7 +21,7 @@ import app.zxtune.utils.ifNotNulls
 
 internal class ControlCallback(
     private val ctx: Context,
-    private val svc: PlaybackServiceLocal,
+    private val svc: PlaybackService,
     private val session: MediaSessionCompat,
 ) : MediaSessionCompat.Callback() {
     private val ctrl
@@ -80,9 +79,7 @@ internal class ControlCallback(
             else -> Unit
         }
 
-    private fun addCurrent() = svc.nowPlaying.takeIf { it !== PlayableItemStub.instance() }?.let {
-        ScanService.add(ctx, it)
-    } ?: Unit
+    private fun addCurrent() = svc.nowPlaying?.let { ScanService.add(ctx, it) } ?: Unit
 
     override fun onSetShuffleMode(@ShuffleMode mode: Int) = fromShuffleMode(mode)?.let {
         ctrl.sequenceMode = it
