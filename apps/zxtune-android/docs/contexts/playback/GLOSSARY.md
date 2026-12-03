@@ -10,8 +10,18 @@ Transport.
 _Avoid_: player, playback service (when meaning the aggregate)
 
 **Playable Item**:
-A Track plus its Engine Module and playback metadata, ready to be rendered.
-_Avoid_: item, track (bare), song
+A Track plus its internally owned Engine Module and playback metadata, ready to render.
+`Releaseable`; releasing it releases the Module, whose type is not exposed.
+_Avoid_: item, track (bare), song, module
+
+**Renderer**:
+The Engine per-track renderer created from a Playable Item; the current Holder owns it,
+while Samples Source and Visualizer only borrow it.
+_Avoid_: player, engine player, core player
+
+**Samples Source**:
+A non-owning adapter pulling PCM from the current Renderer.
+_Avoid_: source (bare), sample provider
 
 **Iterator**:
 A sequence of Playable Items supporting current, next and previous.

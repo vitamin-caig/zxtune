@@ -42,7 +42,7 @@ public class FileIterator implements Iterator {
         OnDemandUpdateItem(PlayableItem delegate) {
             this.location = delegate.getDataId();
             this.cached = delegate;
-            this.dataSize = delegate.getModule().getProperty("Size", 0);
+            this.dataSize = delegate.getSize();
         }
 
         final long getUsedMemory() {
@@ -217,7 +217,7 @@ public class FileIterator implements Iterator {
             final long used = toCleanup.getUsedMemory();
             if (used != 0) {
                 totalUsedMemory -= used;
-                toCleanup.capture().getModule().release();
+                toCleanup.capture().release();
             }
         }
     }

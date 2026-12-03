@@ -13,6 +13,7 @@ import app.zxtune.R;
 import app.zxtune.TimeStamp;
 import app.zxtune.core.Identifier;
 import app.zxtune.core.Module;
+import app.zxtune.core.Player;
 import app.zxtune.core.Scanner;
 import app.zxtune.playlist.DatabaseIterator;
 import java.io.IOException;
@@ -106,7 +107,7 @@ class PlaylistIterator implements Iterator {
                     public void onModule(Identifier id, Module module) {
                         final PlayableItem fileItem = new AsyncScanner.FileItem(id, module);
                         if (item != null) {
-                            item.getModule().release();
+                            item.release();
                         }
                         item = new PlaylistItem(meta, fileItem);
                     }
@@ -174,8 +175,28 @@ class PlaylistIterator implements Iterator {
         }
 
         @Override
-        public Module getModule() {
-            return content.getModule();
+        public Player createPlayer(int samplerate) {
+            return content.createPlayer(samplerate);
+        }
+
+        @Override
+        public void release() {
+            content.release();
+        }
+
+        @Override
+        public long getProperty(String name, long defVal) {
+            return content.getProperty(name, defVal);
+        }
+
+        @Override
+        public String getProperty(String name, String defVal) {
+            return content.getProperty(name, defVal);
+        }
+
+        @Override
+        public byte[] getProperty(String name, byte[] defVal) {
+            return content.getProperty(name, defVal);
         }
     }
 }

@@ -284,7 +284,7 @@ public class PlaybackServiceLocal implements PlaybackService, Releaseable {
 
         Holder(PlayableItem item, int samplerate) {
             this.item = item;
-            this.player = item.getModule().createPlayer(samplerate);
+            this.player = item.createPlayer(samplerate);
             this.source = new SeekableSamplesSource(player);
             this.visualizer = new PlaybackVisualizer(player);
         }
@@ -293,7 +293,7 @@ public class PlaybackServiceLocal implements PlaybackService, Releaseable {
             if (this != instance()) {
                 Analytics.sendPlayEvent(item, player);
                 player.release();
-                item.getModule().release();
+                item.release();
             }
         }
 

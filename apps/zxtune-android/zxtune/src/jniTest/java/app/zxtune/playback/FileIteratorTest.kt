@@ -51,8 +51,7 @@ class FileIteratorTest {
     private fun titlesFrom(uri: Uri): List<String> = buildList {
         val iterator = FileIterator.create(context, uri)
         do {
-            val item = iterator.item
-            add(item.module.use { item.title })
+            add(iterator.item.use { title })
         } while (iterator.next())
     }
 
