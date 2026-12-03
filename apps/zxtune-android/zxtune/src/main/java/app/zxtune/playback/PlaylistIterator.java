@@ -158,6 +158,11 @@ class PlaylistIterator implements Iterator {
         }
 
         @Override
+        public String getPatternPresentation(int pattern) {
+            return content.getPatternPresentation(pattern);
+        }
+
+        @Override
         public void release() {
             content.release();
         }

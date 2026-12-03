@@ -1,14 +1,14 @@
 package app.zxtune.playback.service
 
-import app.zxtune.core.Module
 import app.zxtune.core.Player
+import app.zxtune.playback.PlayableItem
 import app.zxtune.playback.TrackingState
 import app.zxtune.playback.Visualizer
 
 internal class PlaybackVisualizer : Visualizer {
     private class Source(
         val generation: TrackingState.Generation,
-        val module: Module,
+        val item: PlayableItem,
         val player: Player
     )
 
@@ -17,8 +17,8 @@ internal class PlaybackVisualizer : Visualizer {
     private var generation = 0
 
     // PlaybackServiceLocal serializes source changes with holder installation and release.
-    fun setSource(module: Module, player: Player) {
-        current = Source(TrackingState.Generation(++generation), module, player)
+    fun setSource(item: PlayableItem, player: Player) {
+        current = Source(TrackingState.Generation(++generation), item, player)
     }
 
     fun clearSource() {
@@ -43,7 +43,7 @@ internal class PlaybackVisualizer : Visualizer {
     ): String? {
         val source = current?.takeIf { it.generation == generation } ?: return null
         if (source.player.trackPosition == null) return null
-        val text = source.module.getPatternPresentation(pattern) ?: return null
+        val text = source.item.getPatternPresentation(pattern) ?: return null
         if (current !== source) return null
         // Leave room in Binder's shared transaction buffer for concurrent requests.
         return if (text.length <= MAX_PATTERN_LENGTH) text else ""

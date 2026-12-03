@@ -181,6 +181,11 @@ public final class AsyncScanner {
         }
 
         @Override
+        public String getPatternPresentation(int pattern) {
+            return module.getPatternPresentation(pattern);
+        }
+
+        @Override
         public void release() {
             module.release();
         }

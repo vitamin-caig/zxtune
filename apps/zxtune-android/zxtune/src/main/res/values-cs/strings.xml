@@ -26,6 +26,7 @@
     <string name="scanning_started">Zahájeno prohledávání</string>
     <string name="scanning_stopped">Zastaveno prohledávání</string>
     <string name="scanning_failed">Nepodařilo se prohledat: %s</string>
+    <string name="playback_failed">Přehrávání selhalo</string>
     <string name="scanning_title">Prohledává se</string>
     <string name="scanning_text">Klepněte pro zrušení</string>
     <!-- other -->

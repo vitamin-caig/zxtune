@@ -26,6 +26,7 @@
     <string name="scanning_started">Started scanning</string>
     <string name="scanning_stopped">Stopped scanning</string>
     <string name="scanning_failed">Failed to scan: %s</string>
+    <string name="playback_failed">Playback failed</string>
     <string name="scanning_title">Scanning.</string>
     <string name="scanning_text">Click to cancel</string>
     <!-- other -->

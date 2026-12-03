@@ -20,4 +20,6 @@ interface PlayableItem :
      * @throws RuntimeException in case of error
      */
     fun createPlayer(samplerate: Int): Player
+
+    fun getPatternPresentation(pattern: Int): String? = null
 }

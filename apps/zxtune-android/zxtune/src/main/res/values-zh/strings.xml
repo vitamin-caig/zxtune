@@ -26,6 +26,7 @@
     <string name="scanning_started">开始扫描</string>
     <string name="scanning_stopped">扫描停止</string>
     <string name="scanning_failed">扫描失败: %s</string>
+    <string name="playback_failed">播放失败</string>
     <string name="scanning_title">扫描</string>
     <string name="scanning_text">点击取消</string>
     <!-- other -->
