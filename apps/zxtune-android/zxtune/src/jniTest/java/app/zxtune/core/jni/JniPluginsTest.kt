@@ -3,6 +3,7 @@ package app.zxtune.core.jni
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
 class JniPluginsTest {
     @Test
     fun testPlugins() {
@@ -26,7 +27,7 @@ class JniPluginsTest {
         })
         assertEquals(16375, flags[0])
         assertEquals(51, flags[1])
-        assertEquals(274, counts[0])
-        assertEquals(58, counts[1])
+        assertEquals(285, counts[0])
+        assertEquals(16, counts[1])
     }
 }

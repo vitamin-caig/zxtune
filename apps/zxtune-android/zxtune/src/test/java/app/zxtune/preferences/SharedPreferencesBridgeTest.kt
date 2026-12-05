@@ -1,24 +1,21 @@
 package app.zxtune.preferences
 
-import android.content.Context
 import android.content.SharedPreferences
-import android.os.Handler
 import android.os.Looper
 import androidx.core.content.edit
-import androidx.test.core.app.ApplicationProvider
-import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.zxtune.core.PropertiesModifier
 import app.zxtune.preferences.SharedPreferencesBridge.subscribe
 import app.zxtune.use
-import java.util.concurrent.locks.ReentrantLock
-import kotlin.concurrent.withLock
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.*
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 
-@RunWith(AndroidJUnit4::class)
+@RunWith(RobolectricTestRunner::class)
 class SharedPreferencesBridgeTest {
 
     private lateinit var prefs: SharedPreferences
@@ -26,7 +23,7 @@ class SharedPreferencesBridgeTest {
 
     @Before
     fun setup() {
-        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val ctx = RuntimeEnvironment.getApplication()
         prefs = Preferences.getDefaultSharedPreferences(ctx)
         prefs.edit(true) {
             clear()
@@ -77,12 +74,12 @@ class SharedPreferencesBridgeTest {
                 putLong("zxtune.long2", 678)
                 remove("zxtune.long")
             }
-            waitForIdle()
+            shadowOf(Looper.getMainLooper()).idle()
         }
         prefs.edit(true) {
             putString("zxtune.string", "skipped")
         }
-        waitForIdle()
+        shadowOf(Looper.getMainLooper()).idle()
         verify(target).setProperty(eq("zxtune.boolean"), eq(0L))
         verify(target).setProperty(eq("zxtune.boolean2"), eq(1L))
         verify(target).setProperty(eq("zxtune.int"), eq(234L))
@@ -91,18 +88,5 @@ class SharedPreferencesBridgeTest {
         verify(target).setProperty(eq("zxtune.long2"), eq(678L))
         verify(target).setProperty(eq("zxtune.string"), eq("update"))
         verify(target).setProperty(eq("zxtune.string2"), eq("new"))
-    }
-}
-
-private fun waitForIdle() {
-    val handler = Handler(Looper.getMainLooper())
-    ReentrantLock().run {
-        val condition = newCondition()
-        withLock {
-            handler.post {
-                withLock { condition.signalAll() }
-            }
-            condition.await()
-        }
     }
 }

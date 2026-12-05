@@ -37,12 +37,16 @@ rustore). `develop` build type is only enabled for `fat`. Full variant name, e.g
 
 ## Commands
 
-- Unit tests (fast, no device, no native build, no signing):
+- Unit tests (no device, native build, or signing):
   `./gradlew zxtune:testFatMinsdk16DevelopUnitTest --tests <FqTestClass>` (or `.method`).
   - Fragment tests (`ui/browser/BrowserFragmentTest`, `ui/playlist/PlaylistFragmentTest`)
     MUST run under `Develop` - the `fragment-testing-manifest` dependency is
     `developImplementation` only and the merged manifest breaks under Debug.
   - Robolectric `sdk=28` is pinned via `zxtune/src/test/resources/robolectric.properties`.
+- Host JNI tests (Linux): `./gradlew zxtune:testFatMinsdk16DevelopJniTests`.
+  The per-variant aliases exist when `zxtune/src/jniTest/` exists. They run the `jniTest`
+  suite in a separate JVM and build host libraries via `zxtune:hostJni`. To filter by
+  class, use `./gradlew zxtune:testJniTestHostFatMinsdk16DevelopTestSuite --tests <FqTestClass>`.
 - All unit tests for a variant: `...testFatMinsdk16DevelopUnitTest`; no build-type
   aggregate task.
 - On-device tests require an emulator/device:

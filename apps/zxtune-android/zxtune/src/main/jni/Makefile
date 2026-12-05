@@ -1,7 +1,13 @@
 dynamic_name := zxtune
 dirs.root := ../../../../../..
 
+ifneq ($(platform),android)
+# Host JNI build for Robolectric: use the JDK headers and drop the Android stub
+source_files := $(filter-out ./stubs.cpp,$(wildcard ./*.cpp))
+include $(dirs.root)/make/jni.mak
+else
 source_dirs := .
+endif
 
 libraries.common = analysis \
                    binary binary_compression binary_format_lite \
@@ -12,6 +18,10 @@ libraries.common = analysis \
                    parameters \
                    sound strings \
                    tools
+ifneq ($(platform),android)
+# Host static libraries reference the debug and l10n implementations
+libraries.common += debug l10n_stub
+endif
 
 libraries.3rdparty = asap atrac9 ffmpeg FLAC gme he ht hvl lazyusf2 lhasa lzma mpg123 ogg openmpt opus mgba sidplayfp snesspc sseqplayer unrar v2m vgm vgmstream vio2sf vorbis xmp z80ex zlib
 
