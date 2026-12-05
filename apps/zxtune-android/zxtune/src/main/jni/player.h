@@ -34,9 +34,10 @@ namespace Player
 
     virtual uint_t GetPosition() const = 0;
     virtual std::optional<Module::TrackState> GetTrackPosition() const = 0;
+    virtual uint_t GetRenderedLoop() const = 0;
     virtual void Analyze(std::span<uint8_t> levels) const = 0;
 
-    virtual bool Render(uint_t samples, int16_t* buffer) = 0;
+    virtual uint_t Render(int16_t* buffer, uint_t offset, uint_t size) = 0;
     virtual void Seek(uint_t frame) = 0;
 
     virtual uint_t GetPlaybackPerformance() const = 0;

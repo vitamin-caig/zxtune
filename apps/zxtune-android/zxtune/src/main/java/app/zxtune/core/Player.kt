@@ -10,10 +10,9 @@ interface Player :
     PropertiesContainer,
     Releaseable {
     /**
-     * @return Position
-     */
-    /**
-     * @param pos Position
+     * Position of the first sample of the current chunk/frame. Setting it seeks; the value
+     * read back after a seek is the actual landing. Intra-frame offsets are not included:
+     * callers add returned sample counts to this value.
      */
     var position: TimeStamp
 
@@ -31,12 +30,22 @@ interface Player :
     val trackPosition: TrackPosition?
 
     /**
-     * Render next result.length bytes of sound data
+     * Render at most the current native chunk into result[offset, offset + size)
      *
-     * @param result Buffer to put data
-     * @return Is there more data to render
+     * A call never advances to the next native chunk. A positive short return means the
+     * chunk boundary was reached; zero on a positive request means end of stream.
+     *
+     * @param result Buffer to put interleaved stereo samples to
+     * @param offset First sample index to write
+     * @param size Count of samples to write; must be stereo-aligned
+     * @return Count of rendered interleaved stereo samples; zero on end for positive request
      */
-    fun render(result: ShortArray): Boolean
+    fun render(result: ShortArray, offset: Int, size: Int): Int
+
+    /**
+     * Native loop iteration marker of the current chunk/frame
+     */
+    val renderedLoop: Long
 
     /**
      * @return Rendering performance in percents
@@ -57,4 +66,18 @@ interface Player :
         val quirk: Int,
         val channels: Int,
     )
+}
+
+/**
+ * Legacy full-buffer adapter over the frame-limited [Player.render].
+ * Returns the count written; short only at end of stream.
+ */
+fun Player.render(result: ShortArray): Int {
+    var done = 0
+    while (done < result.size) {
+        val got = render(result, done, result.size - done)
+        if (got <= 0) break
+        done += got
+    }
+    return done
 }

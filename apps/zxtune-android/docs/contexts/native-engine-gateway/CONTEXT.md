@@ -51,13 +51,20 @@ app-facing models; the gaps below are what consumers must account for.
 - `core.Module` exposes duration but not loop duration or track layout. Its `PatternPresentation`
   interface returns text on demand: null if unsupported or released, empty if the pattern is
   unavailable. The lookup retains the native holder for the duration of a request.
-- `core.Player` exposes position, render, analyze, performance and progress. Loop count
-  is unavailable; progress derives from rendered sample count and may exceed 100%.
 - `core.Player.trackPosition` returns a Tracking State snapshot or null. Only the JNI bridge
   uses an array to copy its six fields. JNI writes as many of those fields as fit and leaves
   any remaining slots untouched. The Kotlin caller requires all six fields. JNI queries the
   renderer directly for the state at
   the start of its next block, regardless of buffered PCM or audible playback.
+- `core.Player` exposes position, a frame-limited render (`offset`, `size`), analyze,
+  performance and progress. `position` is the first sample of the current chunk/frame and
+  the seek target; mid-frame position is interpolated by the caller from returned sample
+  counts. `render` writes at most the current native chunk and never advances to the next
+  chunk; zero for a positive request means end of stream, and a short positive return is a
+  chunk boundary. `renderedLoop` is the chunk's native loop marker. The legacy full-buffer
+  adapter loops renders until the buffer is full or the stream ends. Rewind is a position
+  seek to zero. Progress derives from rendered sample count and
+  may exceed 100%.
 - Track metadata is read-only; a Renderer is single-owner.
 - Refs: `core/Module.kt`, `core/Player.kt`, `core/jni/JniPlayer.kt`; upstream
   `src/module/information.h`, `src/module/renderer.h`, `src/module/state.h`.

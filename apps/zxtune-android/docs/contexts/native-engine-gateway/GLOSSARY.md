@@ -29,7 +29,9 @@ The engine handle for a Track; it exposes read-only properties and creates Rende
 _Avoid_: module object, holder
 
 **Renderer**:
-A stateful engine object that renders one Track at a requested sample rate.
+A stateful engine object that renders one Track at a requested sample rate. Renders are
+counted, staged and frame-limited: one call returns at most the current chunk. Rewind is a
+position seek to zero.
 _Avoid_: Player, module player
 
 **Pattern Presentation**:
@@ -38,6 +40,10 @@ Optional Engine Module capability: ready-to-display text with one line per patte
 **Tracking State**:
 Optional Renderer snapshot: order position, pattern, line, tempo, quirk and active channels.
 It describes rendering, not the audio currently heard.
+
+**Rendered Loop**:
+The engine loop iteration marker of the current chunk/frame.
+_Avoid_: loop count, repeat index
 
 **Location**:
 The address of engine data: a data source plus an optional Subpath.

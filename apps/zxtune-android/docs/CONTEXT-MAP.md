@@ -8,7 +8,8 @@ open questions; target architecture is out of scope.
 - Contexts are logical domains defined by language and ownership, not Gradle modules,
   packages or processes.
 - The external C++ engine is modelled by the Native Engine Gateway's consumer-side Engine
-  Boundary Contract.
+  Boundary Contract, including PCM counts and the position and loop marker of the first
+  sample delivered by each nonempty render.
 - Cross-process contracts are Ports, documented in the publishing context.
 
 ## Contexts
