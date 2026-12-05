@@ -44,7 +44,8 @@ Integration), event transport (Telemetry).
 - A Ringtone Job takes a Track URI and a duration in seconds
   (`RingtoneService.kt`).
 - It loads the first Playable Item through Playback's `FileIterator`, then renders it at
-  the WAV target rate, looped, for the requested duration (`RingtoneService.kt`).
+  the WAV target rate, looped, for the requested duration; a short fill is zero-filled
+  before writing, never padded with stale samples (`RingtoneService.kt`).
 - Output is `<moduleId>_<seconds>.wav` under the public Ringtones directory; module id is
   the CRC property or a URI hash (`RingtoneService.kt`).
 - MediaStore is queried and updated or inserted by data path; the row is set as the actual

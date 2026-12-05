@@ -87,16 +87,18 @@ Not responsibilities: MediaSession, notifications, widgets, audio focus and OS p
 
 - `AsyncPlayer` owns a Player Thread and a Consume Sound Thread, with explicit states from
   uninitialized through started, stopping and released (`sound/AsyncPlayer.java`).
-- The Transport pulls PCM from a `SamplesSource`, exchanges buffers with the consumer
-  through a one-second exchanger timer and writes to the `SamplesTarget`
-  (`sound/AsyncPlayer.java`, `sound/AsyncSamplesTarget.java`).
+- The Transport pulls PCM buffers from a `SamplesSource`, exchanges buffers with
+  the consumer through a one-second exchanger timer and writes to the `SamplesTarget`
+  (`sound/AsyncPlayer.java`, `sound/AsyncSamplesTarget.java`). The source fills each buffer
+  through the legacy full-buffer adapter; a short fill is end of stream for the source.
 - Seek requests are applied between buffers and produce the transient seeking state
   (`sound/AsyncPlayer.java`).
 - End of stream triggers `onFinish`, requesting the next Playable Item; the Transport waits
   up to five seconds for a replacement source (`playback/service/PlaybackEvents.kt`,
   `sound/AsyncPlayer.java`).
-- `SeekableSamplesSource` resets the Engine Renderer position to zero at end of stream and
-  returns `false` (`playback/service/SeekableSamplesSource.kt`).
+- `SeekableSamplesSource` requires a full buffer fill; a short fill rewinds the Engine
+  Renderer to zero through `position = TimeStamp.EMPTY` and returns `false`
+  (`playback/service/SeekableSamplesSource.kt`).
 - Audio output is S16 stereo through `AudioTrack`, with the native rate capped at 48 kHz
   and 160 ms preferred latency (`sound/SamplesSource.kt`,
   `device/sound/SoundOutputSamplesTarget.kt`).
@@ -145,6 +147,7 @@ DDD-lite: only lifecycle-bearing objects are aggregates.
 - Track Loop and Navigation Mode are independent.
 - The current Track and Order Index are not stored in the Playlist.
 - The Transport state machine owns start/stop; seek is applied between buffers.
+- Renderer rewind is a position seek to zero, not a separate restart operation.
 
 ## Ports
 

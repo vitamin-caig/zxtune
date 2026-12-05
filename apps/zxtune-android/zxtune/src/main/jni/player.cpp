@@ -30,7 +30,7 @@
 #include "pointers.h"
 
 #include <atomic>
-#include <deque>
+#include <cstring>
 
 namespace
 {
@@ -83,26 +83,58 @@ namespace
   class BufferTarget
   {
   public:
-    void Add(Sound::Chunk data)
+    void Reset(const Module::State& state)
     {
-      TotalSamples.fetch_add(data.size());
-      Buffers.emplace_back(std::move(data));
+      Chunk.clear();
+      Consumed = 0;
+      State = state;
+      PublishState();
     }
 
-    std::size_t GetSamples(std::size_t count, int16_t* target)
+    void Add(Module::State state, Sound::Chunk chunk)
     {
-      if (Buffers.empty())
+      TotalSamples.fetch_add(chunk.size());
+      State = std::move(state);
+      Chunk = std::move(chunk);
+      Consumed = 0;
+    }
+
+    bool Empty() const
+    {
+      return Consumed == Chunk.size();
+    }
+
+    uint_t GetLoop() const
+    {
+      return State.LoopCount;
+    }
+
+    std::size_t Consume(std::size_t count, int16_t* target)
+    {
+      if (!count || Empty())
       {
         return 0;
       }
-      Buff& cur = Buffers.front();
-      const std::size_t samples = count / Sound::Sample::CHANNELS;
-      const std::size_t copied = cur.Get(samples, target);
-      if (0 == cur.Avail)
-      {
-        Buffers.pop_front();
-      }
-      return copied * Sound::Sample::CHANNELS;
+      const auto toCopy = std::min(count, Chunk.size() - Consumed);
+      std::memcpy(target, Chunk.data() + Consumed, toCopy * sizeof(Sound::Sample));
+      Consumed += toCopy;
+      return toCopy;
+    }
+
+    uint_t GetPositionMs() const
+    {
+      return CurrentPositionMs.load(std::memory_order_relaxed);
+    }
+
+    uint_t GetRenderedLoop() const
+    {
+      return RenderedLoop.load(std::memory_order_relaxed);
+    }
+
+    void PublishState()
+    {
+      CurrentPositionMs.store(State.At.Get(), std::memory_order_relaxed);
+      RenderedLoop.store(GetLoop(), std::memory_order_relaxed);
     }
 
     uint64_t GetTotalSamplesDone() const
@@ -111,25 +143,11 @@ namespace
     }
 
   private:
-    struct Buff
-    {
-      explicit Buff(Sound::Chunk data)
-        : Data(std::move(data))
-        , Avail(Data.size())
-      {}
-
-      std::size_t Get(std::size_t count, void* target)
-      {
-        const std::size_t toCopy = std::min(count, Avail);
-        std::memcpy(target, &Data.back() + 1 - Avail, toCopy * sizeof(Data.front()));
-        Avail -= toCopy;
-        return toCopy;
-      }
-
-      Sound::Chunk Data;
-      std::size_t Avail;
-    };
-    std::deque<Buff> Buffers;
+    Module::State State;
+    Sound::Chunk Chunk;
+    std::size_t Consumed = 0;
+    std::atomic<uint32_t> CurrentPositionMs{0};
+    std::atomic<uint32_t> RenderedLoop{0};
     std::atomic<uint64_t> TotalSamples = 0;
   };
 
@@ -236,8 +254,10 @@ namespace
       , LocalParameters(Parameters::Container::Create())
       , Renderer(Module::CreatePipelinedRenderer(
             holder, samplerate, Parameters::CreateMergedAccessor(LocalParameters, std::move(globalParams))))
+      , Buffer()
     {
       Require(Duration.Get() != 0);
+      Buffer.Reset(Renderer->GetState());
     }
 
     Parameters::Container& GetParameters() const override
@@ -247,7 +267,12 @@ namespace
 
     uint_t GetPosition() const override
     {
-      return Renderer->GetState().At.CastTo<Player::TimeBase>().Get();
+      return Buffer.GetPositionMs();
+    }
+
+    uint_t GetRenderedLoop() const override
+    {
+      return Buffer.GetRenderedLoop();
     }
 
     uint_t Analyze(uint_t maxEntries, uint8_t* levels) const override
@@ -255,37 +280,25 @@ namespace
       return Analyzer.Analyze(maxEntries, levels);
     }
 
-    bool Render(uint_t samples, int16_t* buffer) override
+    uint_t Render(int16_t* buffer, uint_t offset, uint_t size) override
     {
-      Analyzer.FrameStarted();
-      auto rest = samples;
-      auto* target = buffer;
-      for (;;)
+      const auto frames = size / Sound::Sample::CHANNELS;
+      if (!frames || (Buffer.Empty() && !FillBuffer()))
       {
-        if (const auto got = Buffer.GetSamples(rest, target))
-        {
-          target += got;
-          rest -= got;
-          if (!rest)
-          {
-            break;
-          }
-        }
-        auto chunk = RenderNextFrame();
-        if (chunk.empty())
-        {
-          break;
-        }
-        Buffer.Add(std::move(chunk));
+        return 0;
       }
-      std::fill_n(target, rest, 0);
-      Analyzer.FrameReady(samples, buffer);
-      return rest == 0;
+      Analyzer.FrameStarted();
+      Buffer.PublishState();
+      const auto doneFrames = Buffer.Consume(frames, buffer + offset);
+      const auto doneSamples = static_cast<uint_t>(doneFrames * Sound::Sample::CHANNELS);
+      Analyzer.FrameReady(doneSamples, buffer + offset);
+      return doneSamples;
     }
 
     void Seek(uint_t pos) override
     {
       Renderer->SetPosition(Time::Instant<Player::TimeBase>(pos));
+      Buffer.Reset(Renderer->GetState());
     }
 
     uint_t GetPlaybackPerformance() const override
@@ -301,12 +314,18 @@ namespace
     }
 
   private:
-    Sound::Chunk RenderNextFrame()
+    bool FillBuffer()
     {
+      const auto preState = Renderer->GetState();
       const Time::Timer timer;
       auto chunk = Renderer->Render();
       RenderingPerformance.Accumulate(timer.Elapsed());
-      return chunk;
+      if (chunk.empty())
+      {
+        return false;
+      }
+      Buffer.Add(preState, std::move(chunk));
+      return true;
     }
 
   private:
@@ -354,16 +373,25 @@ EXPORTED void JNICALL Java_app_zxtune_core_jni_JniPlayer_close(JNIEnv* /*env*/, 
   }
 }
 
-EXPORTED jboolean JNICALL Java_app_zxtune_core_jni_JniPlayer_render(JNIEnv* env, jobject self, jshortArray buffer)
+EXPORTED jint JNICALL Java_app_zxtune_core_jni_JniPlayer_render(JNIEnv* env, jobject self, jshortArray buffer,
+                                                                jint offset, jint size)
 {
   return Jni::Call(env, [=]() {
     const auto playerHandle = NativePlayerJni::GetHandle(env, self);
     const auto player = Player::Storage::Instance().Get(playerHandle);
-    if (const auto buf = Jni::AutoShortArray(env, buffer))
+    Jni::CheckArgument(buffer != nullptr, "Null render buffer");
+    const jint length = env->GetArrayLength(buffer);
+    constexpr jint CHANNELS = Sound::Sample::CHANNELS;
+    Jni::CheckArgument(offset >= 0 && size >= 0, "Invalid render range");
+    Jni::CheckArgument(0 == (offset % CHANNELS) && 0 == (size % CHANNELS), "Misaligned render range");
+    Jni::CheckArgument(offset <= length && size <= length - offset, "Invalid render range");
+    if (0 == size)
     {
-      return player->Render(buf.Size(), buf.Data());
+      return jint(0);
     }
-    throw Jni::IllegalArgumentException("Empty render buffer");
+    const Jni::AutoShortArray buf(env, buffer);
+    Jni::CheckArgument(!!buf, "Empty render buffer");
+    return jint(player->Render(buf.Data(), static_cast<uint_t>(offset), static_cast<uint_t>(size)));
   });
 }
 
@@ -396,6 +424,21 @@ EXPORTED jint JNICALL Java_app_zxtune_core_jni_JniPlayer_getPositionMs(JNIEnv* e
     else
     {
       return uint_t(0);
+    }
+  });
+}
+
+EXPORTED jlong JNICALL Java_app_zxtune_core_jni_JniPlayer_getRenderedLoop(JNIEnv* env, jobject self)
+{
+  return Jni::Call(env, [=]() {
+    const auto playerHandle = NativePlayerJni::GetHandle(env, self);
+    if (const auto player = Player::Storage::Instance().Find(playerHandle))
+    {
+      return static_cast<jlong>(player->GetRenderedLoop());
+    }
+    else
+    {
+      return jlong(0);
     }
   });
 }

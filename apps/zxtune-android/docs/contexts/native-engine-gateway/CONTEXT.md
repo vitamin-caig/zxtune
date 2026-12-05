@@ -50,9 +50,15 @@ app-facing models; the gaps below are what consumers must account for.
 
 - `core.Module` exposes duration only; loop duration and track layout are unavailable to
   Playlist, Playback and UI.
-- `core.Player` exposes position, render, analyze, performance and progress. Loop count
-  and track state are unavailable; progress derives from rendered sample count and may
-  exceed 100%.
+- `core.Player` exposes position, a frame-limited render (`offset`, `size`), analyze,
+  performance and progress. `position` is the first sample of the current chunk/frame and
+  the seek target; mid-frame position is interpolated by the caller from returned sample
+  counts. `render` writes at most the current native chunk and never advances to the next
+  chunk; zero for a positive request means end of stream, and a short positive return is a
+  chunk boundary. `renderedLoop` is the chunk's native loop marker. The legacy full-buffer
+  adapter loops renders until the buffer is full or the stream ends. Rewind is a position
+  seek to zero. Track state is unavailable; progress derives from rendered sample count and
+  may exceed 100%.
 - Track metadata is read-only; a Renderer is single-owner.
 - Refs: `core/Module.kt`, `core/Player.kt`, `core/jni/JniPlayer.kt`; upstream
   `src/module/information.h`, `src/module/renderer.h`, `src/module/state.h`.

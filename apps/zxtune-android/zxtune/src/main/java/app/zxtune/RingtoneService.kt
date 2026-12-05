@@ -21,16 +21,33 @@ import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import app.zxtune.analytics.Analytics
 import app.zxtune.core.Properties
+import app.zxtune.core.render
 import app.zxtune.device.ui.Notifications
 import app.zxtune.playback.FileIterator
 import app.zxtune.playback.PlayableItem
 import app.zxtune.sound.SamplesSource
+import app.zxtune.sound.SamplesTarget
 import app.zxtune.sound.WaveWriteSamplesTarget
 import app.zxtune.utils.getParcelableExtraCompat
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+internal fun renderFullDuration(
+    player: app.zxtune.core.Player,
+    target: SamplesTarget,
+    seconds: Int
+) {
+    val buffer = ShortArray(target.sampleRate * SamplesSource.Channels.COUNT)
+    repeat(seconds) {
+        val rendered = player.render(buffer)
+        if (rendered < buffer.size) {
+            buffer.fill(0, rendered)
+        }
+        target.writeSamples(buffer)
+    }
+}
 
 class RingtoneService : LifecycleService() {
 
@@ -103,12 +120,8 @@ class RingtoneService : LifecycleService() {
                     setProperty(Properties.Sound.LOOPED, 1)
                 }
                 player.use {
-                    val buffer = ShortArray(sampleRate * SamplesSource.Channels.COUNT)
                     target.start()
-                    repeat(limit) {
-                        player.render(buffer)
-                        target.writeSamples(buffer)
-                    }
+                    renderFullDuration(player, target, limit)
                     target.stop()
                 }
             }
