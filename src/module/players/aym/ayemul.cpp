@@ -614,9 +614,10 @@ namespace Module::AYEMUL
     void SetPosition(Time::AtMillisecond request) override
     {
       const auto frameDuration = FrameDuration.Get();
-      const auto current = State.Get(frameDuration).At;
-      if (request < current)
+      const auto current = State.Get(frameDuration);
+      if (request < current.At || current.LoopCount != 0)
       {
+        State.Reset();
         Comp->Reset();
         Device->Reset();
         DeviceTime = {};

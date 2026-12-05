@@ -64,7 +64,7 @@ namespace Module
       const auto targetFrame = Time::Milliseconds(request.Get()).Divide<uint_t>(FrameDuration.Get());
 
       auto current = Iterator->GetState();
-      if (targetFrame < current.At)
+      if (targetFrame < current.At || current.LoopCount != 0)
       {
         Reset();
         current = Iterator->GetState();

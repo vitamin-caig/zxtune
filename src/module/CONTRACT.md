@@ -14,7 +14,9 @@ implementations plug in here.
 - `Information`: `Duration` and `LoopDuration` as `Time::Milliseconds`, plus an optional
   `Track` layout (`ChannelsCount`, `PositionsCount`, `LoopPosition`).
 - `Renderer`: `GetState`, `Render` (empty chunk = end), `Reset`, and `SetPosition`;
-  out-of-range seeks are safe and only flush.
+  out-of-range seeks are safe and only flush. `GetState` reports the state at which the
+  next non-empty `Render` block starts. `SetPosition` must not depend on prior looping:
+  seeking to the beginning restores the initial state.
 - `State`: `At`, `LoopCount`, and optional track state (position, pattern, line, tempo,
   quirk, active channels).
 - `Renderer::Ptr` is mutable and must not be shared between concurrent render loops.
