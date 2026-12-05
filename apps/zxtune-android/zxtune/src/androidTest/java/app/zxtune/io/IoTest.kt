@@ -1,33 +1,42 @@
 package app.zxtune.io
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.MappedByteBuffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
-import java.io.File
-import java.io.FileInputStream
-import java.io.FileOutputStream
-import java.io.IOException
-import java.nio.ByteBuffer
-import java.nio.MappedByteBuffer
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
 
+@RunWith(AndroidJUnit4::class)
 class IoTest {
+    @get:Rule
+    val temporaryFolder = TemporaryFolder()
+
     @Test
-    fun testNonexisting() = File("nonexisting_name").let { file ->
+    fun testNonexisting() = File(temporaryFolder.root, "nonexisting_name").let { file ->
         assertFalse(file.exists())
         expectThrowsIOException { Io.readFrom(file) }
         expectThrowsIOException {
-            //really FileInputStream ctor throws
-            Io.readFrom(FileInputStream(file))
+            // really FileInputStream ctor throws
+            FileInputStream(file).use { stream -> Io.readFrom(stream) }
         }
     }
 
     @Test
     fun testEmpty() = createFile(0, 0).let { file ->
         expectThrowsIOException { Io.readFrom(file) }
-        FileInputStream(file).let { stream ->
+        FileInputStream(file).use { stream ->
             expectThrowsIOException { Io.readFrom(stream) }
         }
     }
@@ -41,16 +50,20 @@ class IoTest {
         Io.readFrom(file).let { buf ->
             assertTrue(buf.isDirect)
             // Seems like for some versions DirectBuffer is mapped really
-            //assertFalse(buf is MappedByteBuffer)
+            // assertFalse(buf is MappedByteBuffer)
             checkBuffer(buf, 1, size)
         }
-        Io.readFrom(FileInputStream(file)).let { buf ->
-            assertFalse(buf.isDirect)
-            checkBuffer(buf, 1, size)
+        FileInputStream(file).use { stream ->
+            Io.readFrom(stream as InputStream).let { buf ->
+                assertFalse(buf.isDirect)
+                checkBuffer(buf, 1, size)
+            }
         }
-        Io.readFrom(FileInputStream(file), size.toLong()).let { buf ->
-            assertTrue(buf.isDirect)
-            checkBuffer(buf, 1, size)
+        FileInputStream(file).use { stream ->
+            Io.readFrom(stream, size.toLong()).let { buf ->
+                assertTrue(buf.isDirect)
+                checkBuffer(buf, 1, size)
+            }
         }
     }
 
@@ -65,21 +78,39 @@ class IoTest {
             assertTrue(buf is MappedByteBuffer)
             checkBuffer(buf, 2, size)
         }
-        Io.readFrom(FileInputStream(file)).let { buf ->
-            assertFalse(buf.isDirect)
-            checkBuffer(buf, 2, size)
+        FileInputStream(file).use { stream ->
+            Io.readFrom(stream as InputStream).let { buf ->
+                assertFalse(buf.isDirect)
+                checkBuffer(buf, 2, size)
+            }
         }
-        Io.readFrom(FileInputStream(file), size.toLong()).let { buf ->
-            assertTrue(buf.isDirect)
-            checkBuffer(buf, 2, size)
+        FileInputStream(file).use { stream ->
+            Io.readFrom(stream, size.toLong()).let { buf ->
+                assertTrue(buf.isDirect)
+                checkBuffer(buf, 2, size)
+            }
         }
     }
 
     @Test
     fun testWrongSizeHint() = createFile(3, 2 * 1024).let { file ->
-        checkBuffer(Io.readFrom(FileInputStream(file)), 3, 2 * 1024)
-        expectThrowsIOException { Io.readFrom(FileInputStream(file), 1024) }
-        expectThrowsIOException { Io.readFrom(FileInputStream(file), (3 * 1024).toLong()) }
+        FileInputStream(file).use { stream ->
+            checkBuffer(Io.readFrom(stream), 3, 2 * 1024)
+        }
+        FileInputStream(file).use { stream ->
+            expectThrowsIOException { Io.readFrom(stream, 1024) }
+        }
+        FileInputStream(file).use { stream ->
+            expectThrowsIOException { Io.readFrom(stream, (3 * 1024).toLong()) }
+        }
+    }
+
+    private fun createFile(fill: Int, size: Int) = temporaryFolder.newFile().apply {
+        if (size != 0) {
+            generate(fill, size, this)
+        }
+        assertTrue(canRead())
+        assertEquals(size.toLong(), length())
     }
 }
 
@@ -96,14 +127,6 @@ private fun generate(fill: Int, size: Int, obj: File) = FileOutputStream(obj).us
     repeat(size) {
         out.write(fill)
     }
-}
-
-private fun createFile(fill: Int, size: Int) = File.createTempFile("test", "io").apply {
-    if (size != 0) {
-        generate(fill, size, this)
-    }
-    assertTrue(canRead())
-    assertEquals(size.toLong(), length())
 }
 
 private fun checkBuffer(buf: ByteBuffer, fill: Int, size: Int) {

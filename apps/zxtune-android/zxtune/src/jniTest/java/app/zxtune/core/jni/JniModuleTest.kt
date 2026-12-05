@@ -1,8 +1,9 @@
 package app.zxtune.core.jni
 
-import org.junit.Test
 import java.nio.ByteBuffer
+import org.junit.Test
 
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
 class JniModuleWrongHandleTest {
 
     private val underTest = JniModule(-1)

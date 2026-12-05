@@ -1,15 +1,16 @@
 package app.zxtune.fs
 
-import android.content.res.Resources
 import android.net.Uri
-import androidx.annotation.RawRes
-import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
+import app.zxtune.MainApplication
 import app.zxtune.assertThrows
 import app.zxtune.io.Io.copy
 import app.zxtune.io.TransactionalOutputStream
-import app.zxtune.test.R
+import app.zxtune.openFixture
 import app.zxtune.utils.StubProgressCallback
+import java.io.BufferedInputStream
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -19,40 +20,34 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.BufferedInputStream
-import java.io.File
-import java.io.IOException
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 
-@RunWith(AndroidJUnit4::class)
+@RunWith(RobolectricTestRunner::class)
 class VfsArchiveTest {
 
-    private lateinit var resources: Resources
     private lateinit var tmpDir: File
 
-    private fun getFile(@RawRes res: Int, filename: String) = with(File(tmpDir, filename)) {
-        BufferedInputStream(resources.openRawResource(res)).use { input ->
+    private fun getFile(fixture: String, filename: String) = with(File(tmpDir, filename)) {
+        BufferedInputStream(openFixture(fixture)).use { input ->
             TransactionalOutputStream(this).use {
                 val size = copy(input, it)
                 assertTrue(size > 0)
                 it.flush()
             }
         }
-        Uri.Builder().scheme("file").path(path).build()
+        toFileUri()
     }
 
     @Before
     fun setUp() {
-        resources = InstrumentationRegistry.getInstrumentation().context.resources
-        tmpDir = File(
-            System.getProperty("java.io.tmpdir", "."),
-            "VfsArchiveTest/${System.currentTimeMillis()}"
-        )
+        MainApplication.initialize(RuntimeEnvironment.getApplication())
+        tmpDir = Files.createTempDirectory("VfsArchiveTest").toFile()
     }
 
     @After
     fun tearDown() {
-        tmpDir.listFiles()?.map(File::delete)
-        tmpDir.delete()
+        tmpDir.deleteRecursively()
     }
 
     @Test
@@ -69,7 +64,11 @@ class VfsArchiveTest {
     }
 
     @Test
-    fun testDir() = Uri.parse("file:/proc").let { id ->
+    fun testDir() {
+        val dir = File(tmpDir, "proc").apply {
+            assertTrue(mkdir())
+        }
+        val id = dir.toFileUri()
         (VfsArchive.resolve(id) as VfsDir).run {
             assertFalse(VfsArchive.checkIfArchive(this))
             assertEquals("proc", name)
@@ -80,11 +79,14 @@ class VfsArchiveTest {
 
     @Test
     fun testFile() {
-        assertResolvedAsFile(Uri.parse("file:/proc/meminfo"), expectedSize = "0")
+        val file = File(tmpDir, "meminfo").apply {
+            assertTrue(createNewFile())
+        }
+        assertResolvedAsFile(file.toFileUri(), expectedSize = "0")
     }
 
     @Test
-    fun testFileTrack() = getFile(R.raw.track, "track").let { id ->
+    fun testFileTrack() = getFile("track", "track").let { id ->
         val file = assertResolvedAsFile(id, expectedSize = "2.8K")
         assertSame(file, VfsArchive.browse(file))
         assertSame(file, VfsArchive.browseCached(file))
@@ -92,7 +94,7 @@ class VfsArchiveTest {
     }
 
     @Test
-    fun testGzippedTrack() = getFile(R.raw.gzipped, "gzipped").let { id ->
+    fun testGzippedTrack() = getFile("gzipped", "gzipped").let { id ->
         val file = assertResolvedAsFile(id, expectedSize = "54.1K")
         val subUri = file.uri.withFragment("+unGZIP")
         assertThrows<IOException> {
@@ -104,7 +106,10 @@ class VfsArchiveTest {
         assertEquals(file, VfsArchive.browseCached(file))
         assertEquals(file.uri, VfsArchive.resolve(id)?.uri)
         assertResolvedAsFile(
-            subUri, expectedName = "gzipped", expectedDescription = "sll3", expectedSize = "2:33"
+            subUri,
+            expectedName = "gzipped",
+            expectedDescription = "sll3",
+            expectedSize = "2:33"
         ).run {
             // no parent dir really, so just file itself
             assertEquals(file.uri, (parent as VfsFile).uri)
@@ -112,7 +117,7 @@ class VfsArchiveTest {
     }
 
     @Test
-    fun testArchivedTrack() = getFile(R.raw.archived_track, "archived_track").let { id ->
+    fun testArchivedTrack() = getFile("archived_track", "archived_track").let { id ->
         val file = assertResolvedAsFile(id, expectedSize = "1.7K")
         val subUri = file.uri.withFragment("chiptunes/AY-3-8910/pt2/PITON.pt2")
         assertThrows<IOException> {
@@ -136,7 +141,7 @@ class VfsArchiveTest {
     }
 
     @Test
-    fun testMultitrack() = getFile(R.raw.multitrack, "multitrack").let { id ->
+    fun testMultitrack() = getFile("multitrack", "multitrack").let { id ->
         val file = assertResolvedAsFile(id, expectedSize = "16.2K")
         val subUri = file.uri.withFragment("#2")
         assertThrows<IOException> {
@@ -162,7 +167,8 @@ class VfsArchiveTest {
                     File(0, "#3", "#3", "Like Cats And Mice - Tim and/or Geoff Follin", "3:16"),
                     File(0, "#4", "#4", "Victory is Mine! - Tim and/or Geoff Follin", "0:10"),
                     File(0, "#5", "#5", "Game Over - Tim and/or Geoff Follin", "0:10"),
-                ), listContent(this)
+                ),
+                listContent(this)
             )
         }
         assertResolvedAsFile(
@@ -181,7 +187,7 @@ class VfsArchiveTest {
     }
 
     @Test
-    fun testArchive() = getFile(R.raw.archive, "archive").let { id ->
+    fun testArchive() = getFile("archive", "archive").let { id ->
         val file = assertResolvedAsFile(id, expectedSize = "2.4K")
         val subFileUri = file.uri.withFragment("auricom.pt3")
         assertThrows<IOException> {
@@ -223,7 +229,8 @@ class VfsArchiveTest {
                         "bass sorrow - scalesmann^mc & jeffie/bw, 2004",
                         "2:10"
                     ),
-                ), listContent(this)
+                ),
+                listContent(this)
             )
         }
         (VfsArchive.resolve(subDirUri) as VfsDir).run {
@@ -244,7 +251,8 @@ class VfsArchiveTest {
                         "bass sorrow - scalesmann^mc & jeffie/bw, 2004",
                         "2:10"
                     ),
-                ), listContent(this)
+                ),
+                listContent(this)
             )
         }
         assertResolvedAsFile(
@@ -263,7 +271,7 @@ class VfsArchiveTest {
     }
 
     @Test
-    fun testArchiveWithGzips() = getFile(R.raw.archive_with_gzips, "archive_with_gzips").let { id ->
+    fun testArchiveWithGzips() = getFile("archive_with_gzips", "archive_with_gzips").let { id ->
         val file = assertResolvedAsFile(id, expectedSize = "67.2K")
         (VfsArchive.browse(file) as VfsDir).run {
             assertTrue(VfsArchive.checkIfArchive(this))
@@ -338,7 +346,8 @@ class VfsArchiveTest {
                         "AsSuRed ... Hi! My Frends ... - Mm<M of Sage 14.Apr.XX twr 00:37",
                         "3:41"
                     ),
-                ), listContent(this)
+                ),
+                listContent(this)
             )
             assertFalse(VfsArchive.checkIfArchive(parent as VfsDir))
         }
@@ -370,7 +379,7 @@ class VfsArchiveTest {
 
     @Test
     fun testForceResolve() {
-        getFile(R.raw.gzipped, "gzipped").let { id ->
+        getFile("gzipped", "gzipped").let { id ->
             val file = assertResolvedAsFile(id, expectedSize = "54.1K")
             val subUri = file.uri.withFragment("+unGZIP")
             (VfsArchive.resolveForced(subUri, StubProgressCallback.instance()) as VfsFile).run {
@@ -383,7 +392,7 @@ class VfsArchiveTest {
                 assertEquals(file.uri, (parent as VfsFile).uri)
             }
         }
-        getFile(R.raw.multitrack, "multitrack").let { id ->
+        getFile("multitrack", "multitrack").let { id ->
             val file = assertResolvedAsFile(id, expectedSize = "16.2K")
             val subUri = file.uri.withFragment("#2")
             (VfsArchive.resolveForced(subUri, StubProgressCallback.instance()) as VfsFile).run {
@@ -403,12 +412,13 @@ class VfsArchiveTest {
             }
         }
 
-        getFile(R.raw.archive, "archive").let { id ->
+        getFile("archive", "archive").let { id ->
             val file = assertResolvedAsFile(id, expectedSize = "2.4K")
             val subFileUri = file.uri.withFragment("auricom.pt3")
 
             (VfsArchive.resolveForced(
-                subFileUri, StubProgressCallback.instance()
+                subFileUri,
+                StubProgressCallback.instance()
             ) as VfsFile).run {
                 assertEquals(subFileUri, uri)
                 assertEquals("auricom.pt3", name)
@@ -425,11 +435,12 @@ class VfsArchiveTest {
                 }
             }
         }
-        getFile(R.raw.archive, "archive2").let { id ->
+        getFile("archive", "archive2").let { id ->
             val file = assertResolvedAsFile(id, expectedSize = "2.4K")
             val subDirUri = file.uri.withFragment("coop-Jeffie")
             (VfsArchive.resolveForced(
-                subDirUri, StubProgressCallback.instance()
+                subDirUri,
+                StubProgressCallback.instance()
             ) as VfsDir).run {
                 assertEquals(subDirUri, uri)
                 assertEquals("coop-Jeffie", name)
@@ -451,12 +462,18 @@ private fun assertResolvedAsFile(
     assertEquals(expectedSize, size)
 }
 
+private fun File.toFileUri(): Uri = Uri.Builder().scheme("file").path(path).build()
+
 fun Uri.withFragment(fragment: String): Uri = buildUpon().fragment(fragment).build()
 
 sealed class Entry
 
 data class File(
-    val depth: Int, val subpath: String, val name: String, val description: String, val size: String
+    val depth: Int,
+    val subpath: String,
+    val name: String,
+    val description: String,
+    val size: String
 ) : Entry()
 
 data class Dir(val depth: Int, val subpath: String, val name: String) : Entry()

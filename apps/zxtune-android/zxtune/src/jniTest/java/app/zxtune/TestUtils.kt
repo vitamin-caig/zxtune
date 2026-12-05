@@ -1,5 +1,9 @@
 package app.zxtune
 
+internal fun openFixture(name: String) = requireNotNull(
+    object {}.javaClass.getResourceAsStream("/fixtures/$name")
+) { "Missing fixture: $name" }
+
 // TODO: migrate to JUnit after upgrade
 internal inline fun <reified T> assertThrows(cmd: () -> Unit): T = try {
     cmd()

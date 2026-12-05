@@ -34,6 +34,8 @@ ext {
     room_version = '2.6.1'  // minsdk=21 since 2.7.0
 
     junit_version = '4.13.2'
+    junit_bom_version = '5.13.4'
+    robolectric_version = '4.15.1'
     fragment_version = '1.6.2'  // minsdk=19 since 1.7.0
     mockito_version = '6.3.0'
     coroutines_version = '1.11.0'

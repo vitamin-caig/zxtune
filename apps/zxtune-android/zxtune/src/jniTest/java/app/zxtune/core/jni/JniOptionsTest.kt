@@ -3,6 +3,7 @@ package app.zxtune.core.jni
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
 class JniOptionsTest {
 
     init {

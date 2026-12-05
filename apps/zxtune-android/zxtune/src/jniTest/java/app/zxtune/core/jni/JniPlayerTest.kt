@@ -2,11 +2,12 @@ package app.zxtune.core.jni
 
 import app.zxtune.TimeStamp
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 private val BEGINNING = TimeStamp.fromMilliseconds(0)
 
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
 class JniPlayerWrongHandleTest {
 
     private val underTest = JniPlayer(-1)
@@ -15,11 +16,17 @@ class JniPlayerWrongHandleTest {
         JniApi.loadLibraryForTest()
     }
 
-    @Test(expected = IllegalArgumentException::class)
-    fun testSetStringProperty() = underTest.setProperty("", "")
+    @Test
+    fun testSetStringProperty() {
+        underTest.setProperty("property", "value")
+        assertEquals("default", underTest.getProperty("property", "default"))
+    }
 
-    @Test(expected = IllegalArgumentException::class)
-    fun testSetLongProperty() = underTest.setProperty("", 0L)
+    @Test
+    fun testSetLongProperty() {
+        underTest.setProperty("property", 1L)
+        assertEquals(-1L, underTest.getProperty("property", -1L))
+    }
 
     @Test
     fun testSetPosition() {
@@ -48,7 +55,9 @@ class JniPlayerWrongHandleTest {
 
     @Test
     fun testRender() {
-        assertFalse(underTest.render(ShortArray(1)))
+        assertThrows(IllegalArgumentException::class.java) {
+            underTest.render(ShortArray(1))
+        }
     }
 
     @Test

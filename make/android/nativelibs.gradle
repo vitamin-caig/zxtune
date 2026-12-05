@@ -5,6 +5,7 @@
 
 ext {
   jniDir = "${project.buildDir}/jni"
+  hostJniDir = "${project.buildDir}/hostJni"
 }
 
 def getListProperty(name, defvalue) {
@@ -169,6 +170,17 @@ android {
   }
 }
 
+class NativeMake {
+    static void call(String platform, String cmdline, String outputMode) {
+        def fullCmd = "make platform=${platform} ${cmdline}"
+        def proc = fullCmd.execute()
+        def stdout = outputMode == 'all' ? System.out : OutputStream.nullOutputStream()
+        def stderr = outputMode == 'none' ? OutputStream.nullOutputStream() : System.out
+        proc.consumeProcessOutput(stdout, stderr)
+        assert 0 == proc.waitFor()
+    }
+}
+
 abstract class NativeLibsTask extends DefaultTask {
     private int cpuCount = Runtime.runtime.availableProcessors()
 
@@ -195,17 +207,8 @@ abstract class NativeLibsTask extends DefaultTask {
       def binDir = outputs.files.first()
       def flags = "arch=${abis.join(':')} android.minsdk=${minsdks.join(':')}"
       inputs.files.each { jniDir ->
-        callMake("${flags} bins_dir=${binDir}/minsdk\$(android.minsdk)/\$(arch) -C ${jniDir} -j ${jobs}", outputMode)
+        NativeMake.call('android', "${flags} bins_dir=${binDir}/minsdk\$(android.minsdk)/\$(arch) -C ${jniDir} -j ${jobs}", outputMode)
       }
-    }
-
-    void callMake(cmdline, outputMode) {
-      def fullCmd = "make platform=android ${cmdline}"
-      def proc = fullCmd.execute()
-      def stdout = outputMode == 'all' ? System.out : OutputStream.nullOutputStream()
-      def stderr = outputMode == 'none' ? OutputStream.nullOutputStream() : System.out
-      proc.consumeProcessOutput(stdout, stderr)
-      assert 0 == proc.waitFor()
     }
 }
 
@@ -235,6 +238,77 @@ android {
         def suffix = variant.name.capitalize()
         tasks.named("merge${suffix}JniLibFolders").configure {
             dependsOn nativeLibs
+        }
+    }
+}
+
+// Host JNI for Robolectric tests.
+def hostJni = tasks.register('hostJni') {
+    group = 'Native'
+    description = 'Builds native libraries against the host JDK for JNI tests'
+    def javaHome = providers.systemProperty('java.home').get()
+    def jniSourceDirs = android.sourceSets.main.jni.srcDirs
+    def jobs = Runtime.runtime.availableProcessors()
+    doLast {
+        jniSourceDirs.each { jniSourceDir ->
+            NativeMake.call('linux',
+                    "jdk.include=${javaHome}/include bins_dir=${hostJniDir} -C ${jniSourceDir} -j ${jobs}",
+                    'all')
+        }
+    }
+}
+
+if (file('src/jniTest').isDirectory()) {
+    def suite = android.testOptions.suites.create('jniTest')
+    suite.hostJar {
+        dependencies {
+            implementation.add("junit:junit:$junit_version")
+            implementation.add("org.robolectric:robolectric:$robolectric_version")
+            implementation.add("org.mockito.kotlin:mockito-kotlin:$mockito_version")
+        }
+    }
+    suite.useJunitEngine {
+        includeEngines.add('junit-vintage')
+        enginesDependencies.add(project.dependencies.platform("org.junit:junit-bom:$junit_bom_version"))
+        enginesDependencies.add('org.junit.vintage:junit-vintage-engine')
+        enginesDependencies.add('org.junit.platform:junit-platform-launcher')
+    }
+    suite.targets.create('host')
+
+    def androidSdk = androidComponents.sdkComponents.bootClasspath
+    suite.configureTestTasks { test, context ->
+        // Robolectric needs Android types during test discovery, before its sandbox starts.
+        def suffix = context.targetedVariant.capitalize()
+        test.classpath += files(androidSdk,
+                tasks.named("processJniTestHostJar${suffix}JavaRes").flatMap { it.outDirectory },
+                tasks.named("process${suffix}Resources").flatMap { it.getRClassOutputJar() },
+                tasks.named("generate${suffix}UnitTestConfig").flatMap { it.outputDirectory })
+        test.dependsOn(hostJni)
+        test.inputs.dir(hostJniDir)
+        // Match device instrumentation: test code runs off the Android main looper.
+        test.systemProperty('robolectric.looperMode', 'INSTRUMENTATION_TEST')
+        test.systemProperty('java.library.path',
+                [hostJniDir, System.getProperty('java.library.path')].findAll().join(File.pathSeparator))
+        return kotlin.Unit.INSTANCE
+    }
+
+    def existingFilter = android.getVariantFilter()
+    android.variantFilter { variant ->
+        existingFilter.execute(variant)
+        if (!variant.ignore) {
+            suite.targetVariants.add(variant.name)
+        }
+    }
+    android.applicationVariants.configureEach { variant ->
+        def suffix = variant.name.capitalize()
+        tasks.named("compileJniTestHostJar${suffix}Kotlin").configure {
+            // AGP does not give host-jar suites access to the tested variant's Kotlin internals.
+            friendPaths.from(tasks.named("compile${suffix}Kotlin").flatMap { it.destinationDirectory })
+        }
+        tasks.register("test${suffix}JniTests") {
+            group = 'Verification'
+            description = "Runs host JNI tests for the ${variant.name} build."
+            dependsOn "testJniTestHost${suffix}TestSuite"
         }
     }
 }

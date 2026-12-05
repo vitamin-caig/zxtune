@@ -7,6 +7,7 @@
   - `zxtune/src/main/jni/` - C++ JNI layer; uses repo-wide `make`, not CMake
   - `zxtune/src/main/aidl/`, `res/`, `AndroidManifest.xml`
   - `zxtune/src/test/` - Robolectric JVM unit tests
+  - `zxtune/src/jniTest/` - host JNI test suite, run via `test<Variant>JniTests` aliases
   - `zxtune/src/androidTest/` - on-device instrumented tests (device + real native libs)
   - `zxtune/src/fdroid/` - flavor-specific resources
 - Shared Gradle logic: `make/android/{project,android,nativelibs,r8report}.gradle` - read
