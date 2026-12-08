@@ -70,9 +70,10 @@ app-facing models; the gaps below are what consumers must account for.
   modelled; settings duplicate the catalogue in XML and code.
 - The channels mask is `int` in the UI but `uint64_t` upstream; binary reads for player
   and options return defaults.
-- Engine Options are process-global and mutable. `MainService` seeds them asynchronously,
-  one key at a time, after library load; other entry points may see defaults, partial or
-  stale values. The container is unsynchronized, so concurrent access is a data race.
+- Engine Options are process-global and mutable. Android's accessor wrapper serializes
+  `Version`, lookups, `Process` and mutations; `Process` visits a cloned snapshot outside
+  the lock. `MainService` seeds them asynchronously, one key at a time, after library load;
+  other entry points may see defaults, partial or stale values, but not a data race.
 - Renderer parameter precedence: module/holder properties, then player-local parameters,
   then process-global Options.
 - Refs: `core/Properties.kt`, `preferences/RawPropertiesAdapter.kt`,

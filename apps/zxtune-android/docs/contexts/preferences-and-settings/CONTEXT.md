@@ -123,9 +123,9 @@ DDD-lite: only lifecycle-bearing objects are aggregates.
 - There is one default app preference file; the Port is the cross-process access path.
 - Port writes are asynchronous (`apply`), not synchronously committed.
 - Seeding is per-key and not atomic, so native code can observe partially seeded values.
-  Seeding and later writes mutate the same native Options container that detection and
-  rendering read; its maps and version counter are unsynchronized, so concurrent access is
-  a data race, not just a mixed snapshot.
+  Seeding and later writes mutate the same synchronized native Options wrapper that
+  detection and rendering read; access is serialized, so this is a mixed snapshot rather
+  than a data race.
 - The process-global Options container survives service recreation, so deleted keys can
   remain until process death.
 

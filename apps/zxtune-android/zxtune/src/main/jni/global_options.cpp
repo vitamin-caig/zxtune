@@ -13,12 +13,86 @@
 #include "apps/zxtune-android/zxtune/src/main/jni/defines.h"
 #include "apps/zxtune-android/zxtune/src/main/jni/properties.h"
 
+#include <mutex>
+#include <utility>
+
 namespace Parameters
 {
+  class SynchronizedContainer : public Container
+  {
+  public:
+    explicit SynchronizedContainer(Container::Ptr delegate)
+      : Delegate(std::move(delegate))
+    {}
+
+    uint_t Version() const override
+    {
+      const std::scoped_lock guard(Lock);
+      return Delegate->Version();
+    }
+
+    std::optional<IntType> FindInteger(Identifier name) const override
+    {
+      const std::scoped_lock guard(Lock);
+      return Delegate->FindInteger(name);
+    }
+
+    std::optional<StringType> FindString(Identifier name) const override
+    {
+      const std::scoped_lock guard(Lock);
+      return Delegate->FindString(name);
+    }
+
+    Binary::Data::Ptr FindData(Identifier name) const override
+    {
+      const std::scoped_lock guard(Lock);
+      return Delegate->FindData(name);
+    }
+
+    void Process(Visitor& visitor) const override
+    {
+      Snapshot()->Process(visitor);
+    }
+
+    void SetValue(Identifier name, IntType val) override
+    {
+      const std::scoped_lock guard(Lock);
+      Delegate->SetValue(name, val);
+    }
+
+    void SetValue(Identifier name, StringView val) override
+    {
+      const std::scoped_lock guard(Lock);
+      Delegate->SetValue(name, val);
+    }
+
+    void SetValue(Identifier name, Binary::View val) override
+    {
+      const std::scoped_lock guard(Lock);
+      Delegate->SetValue(name, val);
+    }
+
+    void RemoveValue(Identifier name) override
+    {
+      const std::scoped_lock guard(Lock);
+      Delegate->RemoveValue(name);
+    }
+
+  private:
+    Container::Ptr Snapshot() const
+    {
+      const std::scoped_lock guard(Lock);
+      return Container::Clone(*Delegate);
+    }
+
+    const Container::Ptr Delegate;
+    mutable std::mutex Lock;
+  };
+
   Container& GlobalOptions()
   {
-    static const Parameters::Container::Ptr instance = Parameters::Container::Create();
-    return *instance;
+    static SynchronizedContainer instance(Container::Create());
+    return instance;
   }
 }  // namespace Parameters
 
@@ -56,4 +130,11 @@ EXPORTED void JNICALL Java_app_zxtune_core_jni_JniOptions_setProperty__Ljava_lan
   auto& params = Parameters::GlobalOptions();
   Jni::PropertiesWriteHelper props(env, params);
   props.Set(propName, value);
+}
+
+EXPORTED void JNICALL Java_app_zxtune_core_jni_JniOptions_removeProperty(JNIEnv* env, jobject /*self*/,
+                                                                         jstring propName)
+{
+  const Jni::JstringView name(env, propName);
+  Parameters::GlobalOptions().RemoveValue(name);
 }

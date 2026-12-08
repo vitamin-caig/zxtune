@@ -59,9 +59,9 @@ The read-only typed key/value view of a Track or Renderer.
 _Avoid_: parameters, settings
 
 **Engine Options**:
-Process-global mutable typed settings that affect Detection and rendering. `MainService`
-seeds them asynchronously and non-atomically; other entry points may use defaults, partial
-values or stale values.
+Process-global mutable typed settings that affect Detection and rendering. Android's
+accessor wrapper serializes access; `MainService` still seeds them asynchronously and
+non-atomically, so other entry points may use defaults, partial values or stale values.
 _Avoid_: global parameters, global options
 
 **Plugin**:
