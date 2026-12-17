@@ -11,7 +11,10 @@ import app.zxtune.utils.ProgressCallback;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
+import java.net.SocketTimeoutException;
 import java.nio.ByteBuffer;
+import java.nio.channels.ClosedByInterruptException;
 
 public class CommandExecutor {
 
@@ -44,6 +47,9 @@ public class CommandExecutor {
             cmd.queryFromCache();
             return Analytics.VfsAction.REMOTE_FETCH;
         } catch (IOException e) {
+            if (isInterrupted(e)) {
+                throw e;
+            }
             if (cmd.queryFromCache()) {
                 return Analytics.VfsAction.CACHED_FALLBACK;
             } else {
@@ -85,6 +91,9 @@ public class CommandExecutor {
                     }
                     return Io.readFrom(cache);
                 } catch (IOException e) {
+                    if (isInterrupted(e)) {
+                        throw e;
+                    }
                     Log.w(TAG, e, "Failed to update cache");
                     if (!isEmpty) {
                         Io.touch(cache);
@@ -98,6 +107,9 @@ public class CommandExecutor {
                 return result;
             }
         } catch (IOException e) {
+            if (isInterrupted(e)) {
+                throw e;
+            }
             Log.w(TAG, e, "Failed to load from cache");
         }
         if (remote == null) {
@@ -152,15 +164,12 @@ public class CommandExecutor {
     private void download(HttpObject remote, File cache, @Nullable ProgressCallback progress)
             throws IOException {
         checkAvailableSpace(remote, cache);
-        final TransactionalOutputStream output = new TransactionalOutputStream(cache);
-        try {
+        try (final TransactionalOutputStream output = new TransactionalOutputStream(cache)) {
             final InputStream input = remote.getInput();
             final Long remoteSize = remote.getContentLength();
             final InputStream in = ProgressTrackingInput.wrap(input, remoteSize, progress);
             Io.copy(in, output);
             output.flush();
-        } finally {
-            output.close();
         }
     }
 
@@ -185,6 +194,12 @@ public class CommandExecutor {
         } else {
             return Io.readFrom(input);
         }
+    }
+
+    private static boolean isInterrupted(IOException e) {
+        return Thread.currentThread().isInterrupted()
+                || e instanceof ClosedByInterruptException
+                || (e instanceof InterruptedIOException && !(e instanceof SocketTimeoutException));
     }
 
     private static class ProgressTrackingInput extends InputStream {
