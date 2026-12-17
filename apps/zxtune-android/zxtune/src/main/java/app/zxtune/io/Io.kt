@@ -35,9 +35,12 @@ object Io {
                 try {
                     return readMemoryMapped(channel)
                 } catch (e: IOException) {
+                    if (e is java.nio.channels.ClosedByInterruptException || Thread.interrupted()) {
+                        throw e
+                    }
                     if (retry == 1) {
                         LOG.w(e) { "Failed to read using MMAP. Cleanup memory" }
-                        //http://stackoverflow.com/questions/8553158/prevent-outofmemory-when-using-java-nio-mappedbytebuffer
+                        // http://stackoverflow.com/questions/8553158/prevent-outofmemory-when-using-java-nio-mappedbytebuffer
                         System.gc()
                         System.runFinalization()
                     } else {
@@ -188,8 +191,8 @@ object Io {
     fun rename(oldName: File, newName: File) = if (Build.VERSION.SDK_INT >= 26) {
         renameViaFiles(oldName, newName)
     } else {
-        (oldName.renameTo(newName)
-                || newName.exists() && newName.delete() && oldName.renameTo(newName))
+        (oldName.renameTo(newName) ||
+            newName.exists() && newName.delete() && oldName.renameTo(newName))
     }
 
     @RequiresApi(26)
