@@ -35,6 +35,9 @@ object Io {
                 try {
                     return readMemoryMapped(channel)
                 } catch (e: IOException) {
+                    if (e is java.nio.channels.ClosedByInterruptException || Thread.interrupted()) {
+                        throw e
+                    }
                     if (retry == 1) {
                         LOG.w(e) { "Failed to read using MMAP. Cleanup memory" }
                         // http://stackoverflow.com/questions/8553158/prevent-outofmemory-when-using-java-nio-mappedbytebuffer
