@@ -348,12 +348,13 @@ class ManifestRefsTest(unittest.TestCase):
 <manifest xmlns:xyz="http://schemas.android.com/apk/res/android">
     <!-- <activity android:name="app.zxtune.Commented" /> -->
     <application xyz:name="app.zxtune.Alt" xyz:appComponentFactory="app.zxtune.Factory">
+        <activity-alias xyz:name="app.zxtune.Alias" xyz:targetActivity="app.zxtune.Target" />
         <meta-data xyz:name="androidx.startup.Alt" xyz:value="androidx.startup" />
     </application>
 </manifest>
 """)
         self.assertEqual(
-            {"app.zxtune.Alt", "app.zxtune.Factory", "androidx.startup.Alt"},
+            {"app.zxtune.Alt", "app.zxtune.Factory", "app.zxtune.Target", "androidx.startup.Alt"},
             r8report.parse_manifest(path),
         )
 
@@ -367,6 +368,8 @@ class ManifestRefsTest(unittest.TestCase):
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.zxtune">
     <application android:name="app.zxtune.core.jni.JniGC">
         <activity android:name="app.zxtune.core.jni.JniGC$HandleReference" />
+        <activity-alias android:name="app.zxtune.HandleAlias"
+            android:targetActivity="app.zxtune.core.jni.JniGC$HandleReference" />
         <activity android:name="app.zxtune.GoneActivity" />
     </application>
 </manifest>

@@ -264,7 +264,7 @@ def parse_seeds(path, prefix):
 _MANIFEST_CLASS_ATTRS = {
     "application": ("name", "appComponentFactory"),
     "activity": ("name",),
-    "activity-alias": ("name", "targetActivity"),
+    "activity-alias": ("targetActivity",),
     "service": ("name",),
     "provider": ("name",),
     "receiver": ("name",),
