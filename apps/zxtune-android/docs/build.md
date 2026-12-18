@@ -75,14 +75,14 @@ removal read the same.
   `@Keep` guarantees that did not hold. Only bare class entries count: `Class: <member>`
   (e.g. AGP's default `-keepclassmembers enum *`) protects one member, not the class, so
   R8 may legitimately shrink or unbox the class.
-- Classes the merged `AndroidManifest.xml` names by string (`application`/`activity`/
-  `activity-alias`/`service`/`provider`/`receiver` `android:name`, and layout
-  `<fragment android:name>`) that the output left out - the manifest is a runtime lookup
-  R8 cannot see, so a miss only shows up as a `ClassNotFoundException` on device. The
+- Classes named in the merged `AndroidManifest.xml` but absent from the output: component
+  classes, the application component factory, and AndroidX Startup initializers. For an
+  `activity-alias`, only `android:targetActivity` is a class; `android:name` is the alias ID.
+  A missing class can cause a `ClassNotFoundException` on device. The
   manifest is auto-discovered from
   `pkg/zxtune/intermediates/merged_manifests/<variant>/.../AndroidManifest.xml`; pass
-  `--manifest PATH` to override. An empty result (section absent) means every referenced
-  class survived.
+  `--manifest PATH` to override. If the manifest was found, an absent section means all
+  checked classes survived.
 - Room database implementations (`*_Impl`) that survived but lost their no-arg
   constructor. Room resolves `<DatabaseClass>_Impl` by string and instantiates it via
   `Class.forName(...).getDeclaredConstructor().newInstance()`, so R8 cannot see the
