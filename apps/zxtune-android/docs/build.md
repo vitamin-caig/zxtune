@@ -51,6 +51,19 @@ rustore). `develop` build type is only enabled for `fat`. Full variant name, e.g
   aggregate task.
 - On-device tests require an emulator/device:
   `./gradlew zxtune:connectedFatMinsdk16DebugAndroidTest` - requires a full native build.
+  To run the JNI smoke test against minified `develop`, use a device without a conflicting
+  ZXTune install:
+
+  ```sh
+  ./gradlew -PdevelopInstrumentation=true zxtune:connectedFatMinsdk16DevelopAndroidTest \
+    -Pandroid.testInstrumentationRunnerArguments.class=app.zxtune.core.jni.NativeLibrarySmokeTest
+  ```
+
+  Check that the device report shows one passed test. Keep the class filter: the audio drain
+  tests call app methods that R8 removes in Develop. The opt-in keeps minSdk 16. Without it,
+  Debug remains the instrumented build type. Both modes write the Develop APK to the same
+  path. Run `./gradlew zxtune:assembleFatMinsdk16Develop` without the property to rebuild it
+  with the normal R8 rules before distributing it.
 - Lint: `./gradlew lintFatMinsdk16Develop`; failures do not abort
   (`lintOptions { abortOnError = false }`).
 
