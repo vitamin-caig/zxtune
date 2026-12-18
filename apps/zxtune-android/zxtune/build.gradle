@@ -133,6 +133,13 @@ android {
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
     testOptions.unitTests.includeAndroidResources = true
+    if (providers.gradleProperty('developInstrumentation').orNull == 'true') {
+        testBuildType = 'develop'
+        buildTypes.named('develop') {
+            proguardFiles 'proguard-rules-instrumented-app.pro'
+            testProguardFiles 'proguard-rules-android-test.pro'
+        }
+    }
 }
 
 dependencies {
@@ -141,8 +148,6 @@ dependencies {
     androidTestImplementation 'androidx.test:runner:1.5.2'
     //noinspection GradleDependency minsdk=19 since 1.2.0
     androidTestImplementation 'androidx.test.ext:junit:1.1.5'
-    androidTestImplementation 'org.mockito:mockito-android:2.24.0'
-    androidTestImplementation "org.mockito.kotlin:mockito-kotlin:$mockito_version"
     testImplementation "junit:junit:$junit_version"
     //noinspection GradleDependency
     // Robolectric 4.16 no longer provides the low API runtime
