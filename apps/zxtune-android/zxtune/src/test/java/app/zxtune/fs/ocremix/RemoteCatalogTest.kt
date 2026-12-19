@@ -70,7 +70,10 @@ class RemoteCatalogTest {
             sys("axlxe", "Atari 400/800/XL/XE"),
             FilePath("images/systems/axlxe-44.png")
         )
-        verify(systemsVisitor).accept(sys("bbcm", "BBC Micro"), null)
+        verify(systemsVisitor).accept(
+            sys("bbcm", "BBC Micro"),
+            FilePath("images/systems/bbcm-273.png")
+        )
         verify(systemsVisitor).accept(
             sys("spec", "ZX Spectrum"),
             FilePath("images/systems/spec-242.png")
