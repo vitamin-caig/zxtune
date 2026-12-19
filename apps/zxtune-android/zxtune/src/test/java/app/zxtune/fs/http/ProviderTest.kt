@@ -3,8 +3,10 @@ package app.zxtune.fs.http
 import android.net.Uri
 import android.os.Build
 import app.zxtune.BuildConfig
+import com.sun.net.httpserver.HttpServer
 import java.io.IOException
 import java.io.InputStream
+import java.net.InetSocketAddress
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -16,11 +18,32 @@ class ProviderTest {
     private var provider = HttpProviderFactory.createTestProvider()
 
     @Test
-    fun `test static object`() {
-        val uri =
-            Uri.parse("https://nsf.joshw.info/n/North%20%26%20South%20(1990-09-21)(Kemco)[NES].7z")
+    fun `test static object`() = checkStaticObject(staticUri)
+
+    @Test
+    fun `test redirected object`() {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/redirect") { exchange ->
+            exchange.responseHeaders.set("Location", staticUri.toString())
+            exchange.sendResponseHeaders(302, -1)
+            exchange.close()
+        }
+        server.start()
+        try {
+            checkStaticObject(Uri.parse("http://127.0.0.1:${server.address.port}/redirect"))
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    private val staticUri
+        get() = Uri.parse(
+            "https://nsf.joshw.info/n/North%20%26%20South%20(1990-09-21)(Kemco)[NES].7z"
+        )
+
+    private fun checkStaticObject(uri: Uri) {
         with(provider.getObject(uri)) {
-            assertEquals(uri, this.uri)
+            assertEquals(staticUri, this.uri)
             assertEquals(10855, contentLength!!)
             // $ date -u -d 'Sun, 14 Jul 2013 17:32:52 GMT' +%s
             // 1373823172
@@ -33,28 +56,6 @@ class ProviderTest {
             )
         }
     }
-
-    @Test
-    fun `test redirected object`() = /*
-         http://...?index=... => https://...?index=... => http://...gz => https://...gz
-         No automatic redirect with scheme change
-     */
-        with(provider.getObject(Uri.parse("http://amp.dascene.net/downmod.php?index=150946"))) {
-            assertEquals(
-                "https://amp.dascene.net/modules/E/Estrayk/MOD.%28Starquake%29broken%20heart.gz",
-                uri.toString()
-            )
-            assertEquals(182985, contentLength!!)
-            // $ date -u -d 'Sat, 17 Nov 2018 23:04:27 GMT' +%s
-            // 1542495867
-            assertEquals(1542495867, lastModified!!.toSeconds())
-            testStream(
-                input,
-                182985,
-                byteArrayOf(0x1f, 0x8b, 0x08, 0x08, 0x7b, 0x9e, 0xf0, 0x5b),
-                byteArrayOf(0x03, 0xa7, 0x9f, 0x12, 0x99, 0x24, 0xb3, 0x04, 0x00)
-            )
-        }
 
     @Test
     fun `test dynamic object`() {
