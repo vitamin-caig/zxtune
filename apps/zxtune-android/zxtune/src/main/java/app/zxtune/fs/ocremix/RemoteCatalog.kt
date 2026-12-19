@@ -27,14 +27,15 @@ class RemoteCatalog(private val http: MultisourceHttpProvider) : Catalog {
     }
 
     override fun queryOrganizations(
-        visitor: Catalog.Visitor<Organization>, progress: ProgressCallback
+        visitor: Catalog.Visitor<Organization>,
+        progress: ProgressCallback
     ) {
         var total = 300 // only with games or remixes
         val uri = baseUri.scoped(null, EntityTypes.ORGANIZATIONS)
             .appendQueryParameter("sort", "gamecountdesc").build()
         var offset = 0
         do {
-            LOG.d { "queryOrganizations(offset=${offset})" }
+            LOG.d { "queryOrganizations(offset=$offset)" }
             if (offset > 0) {
                 progress.onProgressUpdate(offset, total)
             }
@@ -59,13 +60,15 @@ class RemoteCatalog(private val http: MultisourceHttpProvider) : Catalog {
     }
 
     override fun queryGames(
-        scope: Catalog.Scope?, visitor: Catalog.GamesVisitor, progress: ProgressCallback
+        scope: Catalog.Scope?,
+        visitor: Catalog.GamesVisitor,
+        progress: ProgressCallback
     ) {
         val uri = baseUri.scoped(scope, EntityTypes.GAMES).build()
         var offset = 0
         var total: Int? = null
         do {
-            LOG.d { "queryGames(scope=${scope}, offset=${offset})" }
+            LOG.d { "queryGames(scope=$scope, offset=$offset)" }
             val doc = readPage(uri.withOffset(offset))
             val rows = doc.select("table>tbody>tr.row1")
             if (total == null) {
@@ -75,7 +78,8 @@ class RemoteCatalog(private val http: MultisourceHttpProvider) : Catalog {
             }
             rows.forEach { row ->
                 ifNotNulls(
-                    row.findIdNode("/game/"), row.findIdNode("/system/"),
+                    row.findIdNode("/game/"),
+                    row.findIdNode("/system/"),
                 ) { game, system ->
                     // May be optional, see game 714
                     val org = row.findIdNode("/org/")?.run {
@@ -96,13 +100,15 @@ class RemoteCatalog(private val http: MultisourceHttpProvider) : Catalog {
     }
 
     override fun queryRemixes(
-        scope: Catalog.Scope?, visitor: Catalog.RemixesVisitor, progress: ProgressCallback
+        scope: Catalog.Scope?,
+        visitor: Catalog.RemixesVisitor,
+        progress: ProgressCallback
     ) {
         val uri = baseUri.scoped(scope, EntityTypes.REMIXES).build()
         var offset = 0
         var total: Int? = null
         do {
-            LOG.d { "queryRemixes(scope=${scope}, offset=${offset})" }
+            LOG.d { "queryRemixes(scope=$scope, offset=$offset)" }
             val doc = readPage(uri.withOffset(offset))
             val rows = doc.select("table>tbody>tr")
             if (offset == 0) {
@@ -124,13 +130,15 @@ class RemoteCatalog(private val http: MultisourceHttpProvider) : Catalog {
     }
 
     override fun queryAlbums(
-        scope: Catalog.Scope?, visitor: Catalog.AlbumsVisitor, progress: ProgressCallback
+        scope: Catalog.Scope?,
+        visitor: Catalog.AlbumsVisitor,
+        progress: ProgressCallback
     ) {
         val uri = baseUri.scoped(scope, EntityTypes.ALBUMS).build()
         var offset = 0
         var total: Int? = null
         do {
-            LOG.d { "queryAlbums(scope=${scope}, offset=${offset})" }
+            LOG.d { "queryAlbums(scope=$scope, offset=$offset)" }
             val doc = readPage(uri.withOffset(offset))
             val rows = doc.select("table>tbody>tr.area-link")
             if (total == null) {
@@ -151,8 +159,10 @@ class RemoteCatalog(private val http: MultisourceHttpProvider) : Catalog {
         } while (offset < (total ?: 0))
     }
 
-    override fun findRemixPath(id: Remix.Id) =
-        readPage(baseUri + id).findPath("https://ocrmirror.org/files/")?.takeIf { it.isMusic }
+    override fun findRemixPath(id: Remix.Id) = readPage(baseUri + id).let { page ->
+        page.findMusicPath("https://ocrmirror.org/files/")
+            ?: page.findMusicPath("https://ocremix.org/files/")
+    }
 
     override fun queryAlbumTracks(id: Album.Id, visitor: Catalog.AlbumTracksVisitor) {
         val torrentPath =
@@ -191,13 +201,20 @@ class RemoteCatalog(private val http: MultisourceHttpProvider) : Catalog {
 
         fun getRemoteUris(path: FilePath) = path.value.let {
             val withPrefix = "files/$it"
-            if (it.startsWith(ALBUMS_PATH)) arrayOf(Cdn.ocremix(withPrefix)) // only at cdn
-            else arrayOf(
-                Cdn.ocremix(withPrefix), Uri.Builder().scheme("https").apply {
-                    if (path.isTorrent) authority("bt.ocremix.org").path(it)
-                    else authority("ocrmirror.org").path(withPrefix)
-                }.build()
-            )
+            if (it.startsWith(ALBUMS_PATH)) {
+                arrayOf(Cdn.ocremix(withPrefix)) // only at cdn
+            } else {
+                arrayOf(
+                    Cdn.ocremix(withPrefix),
+                    Uri.Builder().scheme("https").apply {
+                        if (path.isTorrent) {
+                            authority("bt.ocremix.org").path(it)
+                        } else {
+                            authority("ocrmirror.org").path(withPrefix)
+                        }
+                    }.build()
+                )
+            }
         }
 
         fun getThumbUris(path: FilePath) = path.value.let {
@@ -224,7 +241,7 @@ private fun Document.findTotal() = selectFirst("ul.pagination>li>a.page-link")?.
 }
 
 private fun Element.findIdNode(prefix: String, needText: Boolean = true) =
-    selectFirst("a[href^=${prefix}]" + (if (needText) ":matchesOwn(\\S+)" else ""))?.let {
+    selectFirst("a[href^=$prefix]" + (if (needText) ":matchesOwn(\\S+)" else ""))?.let {
         val idStr = it.attr("href").run { substring(prefix.length) }
         IdNode(it, idStr)
     }
@@ -233,8 +250,15 @@ private fun Element.findPath(url: String) = findIdNode(prefix = url, needText = 
     FilePath(it.id)
 }
 
+private fun Element.findMusicPath(prefix: String) =
+    select("a[href^=$prefix]").firstNotNullOfOrNull { link ->
+        val path = link.attr("href").substring(prefix.length)
+        path.takeIf { it.isNotEmpty() && !it.startsWith('/') }
+            ?.let(::FilePath)?.takeIf { it.isMusic }
+    }
+
 private fun Element.findImagePath(prefix: String) =
-    selectFirst("img[src^=${prefix}]")?.attr("src")?.substring(prefix.length)?.let {
+    selectFirst("img[src^=$prefix]")?.attr("src")?.substring(prefix.length)?.let {
         FilePath(it)
     }
 
@@ -256,7 +280,11 @@ private fun Uri.Builder.append(scope: Catalog.Scope) = when (scope) {
 }
 
 enum class EntityTypes {
-    SYSTEMS, ORGANIZATIONS, GAMES, REMIXES, ALBUMS
+    SYSTEMS,
+    ORGANIZATIONS,
+    GAMES,
+    REMIXES,
+    ALBUMS
 }
 
 // ../${suffix}/ but ../${scope}/${suffix}
