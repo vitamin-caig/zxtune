@@ -1,7 +1,12 @@
 package app.zxtune.fs.aminet
 
 import android.net.Uri
+import app.zxtune.fs.http.HttpInputStream
+import app.zxtune.fs.http.HttpProvider
+import app.zxtune.fs.http.HttpProviderFactory
+import app.zxtune.fs.http.MultisourceHttpProvider
 import app.zxtune.fs.httpdir.RemoteCatalogTestBase
+import app.zxtune.net.Http
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -17,16 +22,25 @@ class RemoteCatalogTest(remoteUrlIdx: Int) : RemoteCatalogTestBase(remoteUrlIdx)
     }
 
     @Before
-    fun setUp() = setUpTest(::RemoteCatalog)
+    fun setUp() {
+        val provider = object : HttpProvider by HttpProviderFactory.createTestProvider() {
+            override fun getInputStream(uri: Uri) = HttpInputStream(
+                Http.createConnection(uri.toString()).apply {
+                    // Match Android's gzip request behavior on the host JVM.
+                    setRequestProperty("Accept-Encoding", "gzip")
+                }
+            )
+        }
+        catalog = RemoteCatalog(MultisourceHttpProvider(provider))
+    }
 
     @Test
     fun `test root`() = with(Path.create()) {
-        // hardcoded entries, filtered in Root
         val entries = arrayOf(
             "32bit",
-            "@MP3s by 32bit choonz (10 packages)",
+            "@MP3s by 32bit choonz (12 packages)",
             "xm",
-            "@Multichannel xm mods (414 packages)"
+            "@Multichannel xm mods (415 packages)"
         )
         test(this, entries, Mode.CHECK_MISSED)
     }
@@ -35,7 +49,7 @@ class RemoteCatalogTest(remoteUrlIdx: Int) : RemoteCatalogTestBase(remoteUrlIdx)
     fun `test listing`() = with(Path.parse(Uri.parse("aminet:/piano"))!!) {
         val entries = arrayOf(
             "/piano/BananaRag.lha",
-            "33K@Banana Rag. Cool rag tune by HeLMeR", // last one
+            "33K@Banana Rag. Cool rag tune by HeLMeR",
             "/piano/wzl_laudamus.lzh",
             "99K@Protracker module by The Weasel ****+"
         )
@@ -44,9 +58,9 @@ class RemoteCatalogTest(remoteUrlIdx: Int) : RemoteCatalogTestBase(remoteUrlIdx)
 
     @Test
     fun `test search`() {
-        val entries = arrayOf( // filename
+        val entries = arrayOf(
             "/misc/BeginLife.lha",
-            "116K@Rymix/[Death] mod: \\'Beginning of Life\\'", // description
+            "116K@Rymix/[Death] mod: \\'Beginning of Life\\'",
             "/wmr/newbegin.lha",
             "155K@IMM-Mon: \\\"A New Beginning\\\" by Deeno"
         )
