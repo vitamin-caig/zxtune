@@ -159,8 +159,10 @@ class RemoteCatalog(private val http: MultisourceHttpProvider) : Catalog {
         } while (offset < (total ?: 0))
     }
 
-    override fun findRemixPath(id: Remix.Id) =
-        readPage(baseUri + id).findPath("https://ocrmirror.org/files/")?.takeIf { it.isMusic }
+    override fun findRemixPath(id: Remix.Id) = readPage(baseUri + id).let { page ->
+        page.findMusicPath("https://ocrmirror.org/files/")
+            ?: page.findMusicPath("https://ocremix.org/files/")
+    }
 
     override fun queryAlbumTracks(id: Album.Id, visitor: Catalog.AlbumTracksVisitor) {
         val torrentPath =
@@ -247,6 +249,13 @@ private fun Element.findIdNode(prefix: String, needText: Boolean = true) =
 private fun Element.findPath(url: String) = findIdNode(prefix = url, needText = false)?.let {
     FilePath(it.id)
 }
+
+private fun Element.findMusicPath(prefix: String) =
+    select("a[href^=$prefix]").firstNotNullOfOrNull { link ->
+        val path = link.attr("href").substring(prefix.length)
+        path.takeIf { it.isNotEmpty() && !it.startsWith('/') }
+            ?.let(::FilePath)?.takeIf { it.isMusic }
+    }
 
 private fun Element.findImagePath(prefix: String) =
     selectFirst("img[src^=$prefix]")?.attr("src")?.substring(prefix.length)?.let {

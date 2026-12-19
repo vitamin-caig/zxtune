@@ -53,6 +53,8 @@ TTL declarations live in `fs/*/CachingCatalog.kt` and `fs/httpdir/CachingCatalog
   (`net/NetworkManager.kt`).
 - CDN builds content mirror URLs for all sources (`fs/api/Cdn.kt`). Proxy wraps only
   HTTPS origins as the first fallback for some catalogs (`fs/api/Proxy.kt`).
+- OC ReMix accepts MP3 links from the mirror or the main site on remix pages. It stores
+  only the relative file path; download routing remains CDN then mirror.
 - `fs.api.Api` is the analytics event endpoint, not a catalog API (`fs/api/Api.kt`).
 
 ## Caching and search
