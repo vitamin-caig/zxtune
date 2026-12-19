@@ -3,12 +3,14 @@ package app.zxtune.fs.http
 import android.net.Uri
 import android.os.Build
 import app.zxtune.BuildConfig
+import com.sun.net.httpserver.HttpServer
+import java.io.IOException
+import java.io.InputStream
+import java.net.InetSocketAddress
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.io.IOException
-import java.io.InputStream
 
 @RunWith(RobolectricTestRunner::class)
 class ProviderTest {
@@ -16,43 +18,44 @@ class ProviderTest {
     private var provider = HttpProviderFactory.createTestProvider()
 
     @Test
-    fun `test static object`() {
-        val uri =
-            Uri.parse("https://nsf.joshw.info/n/North%20%26%20South%20(1990-09-21)(Kemco)[NES].7z")
+    fun `test static object`() = checkStaticObject(staticUri)
+
+    @Test
+    fun `test redirected object`() {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/redirect") { exchange ->
+            exchange.responseHeaders.set("Location", staticUri.toString())
+            exchange.sendResponseHeaders(302, -1)
+            exchange.close()
+        }
+        server.start()
+        try {
+            checkStaticObject(Uri.parse("http://127.0.0.1:${server.address.port}/redirect"))
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    private val staticUri
+        get() = Uri.parse(
+            "https://nsf.joshw.info/n/North%20%26%20South%20(1990-09-21)(Kemco)[NES].7z"
+        )
+
+    private fun checkStaticObject(uri: Uri) {
         with(provider.getObject(uri)) {
-            assertEquals(uri, this.uri)
+            assertEquals(staticUri, this.uri)
             assertEquals(10855, contentLength!!)
-            //$ date -u -d 'Sun, 14 Jul 2013 17:32:52 GMT' +%s
-            //1373823172
+            // $ date -u -d 'Sun, 14 Jul 2013 17:32:52 GMT' +%s
+            // 1373823172
             assertEquals(1373823172, lastModified!!.toSeconds())
             testStream(
-                input, 10855, byteArrayOf(0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c, 0x00, 0x03),
+                input,
+                10855,
+                byteArrayOf(0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c, 0x00, 0x03),
                 byteArrayOf(0x30, 0x2e, 0x39, 0x62, 0x65, 0x74, 0x61)
             )
         }
     }
-
-    @Test
-    fun `test redirected object`() =
-        /*
-         http://...?index=... => https://...?index=... => http://...gz => https://...gz
-         No automatic redirect with scheme change
-         */
-        with(provider.getObject(Uri.parse("http://amp.dascene.net/downmod.php?index=150946"))) {
-            assertEquals(
-                "https://amp.dascene.net/modules/E/Estrayk/MOD.%28Starquake%29broken%20heart.gz",
-                uri.toString()
-            )
-            assertEquals(182985, contentLength!!)
-            //$ date -u -d 'Sat, 17 Nov 2018 23:04:27 GMT' +%s
-            //1542495867
-            assertEquals(1542495867, lastModified!!.toSeconds())
-            testStream(
-                input, 182985,
-                byteArrayOf(0x1f, 0x8b, 0x08, 0x08, 0x7b, 0x9e, 0xf0, 0x5b),
-                byteArrayOf(0x03, 0xa7, 0x9f, 0x12, 0x99, 0x24, 0xb3, 0x04, 0x00)
-            )
-        }
 
     @Test
     fun `test dynamic object`() {
@@ -62,7 +65,9 @@ class ProviderTest {
             assertNull(contentLength)
             assertNull(lastModified)
             testStream(
-                input, contentLength, byteArrayOf(0x7b, 0x22, 0x69, 0x70, 0x22, 0x3a, 0x22),
+                input,
+                contentLength,
+                byteArrayOf(0x7b, 0x22, 0x69, 0x70, 0x22, 0x3a, 0x22),
                 byteArrayOf(0x22, 0x7d, 0x0a)
             )
         }
@@ -90,7 +95,9 @@ class ProviderTest {
     @Test
     fun `test big file`() {
         val uri =
-            Uri.parse("${BuildConfig.CDN_ROOT}/browse/joshw/pc/t/Tekken 7 (2017-06-02)(-)(Bandai Namco)[PC].7z")
+            Uri.parse(
+                "${BuildConfig.CDN_ROOT}/browse/joshw/pc/t/Tekken 7 (2017-06-02)(-)(Bandai Namco)[PC].7z"
+            )
         with(provider.getObject(uri)) {
             assertEquals(uri, this.uri)
             if (Build.VERSION.SDK_INT >= 24) {
