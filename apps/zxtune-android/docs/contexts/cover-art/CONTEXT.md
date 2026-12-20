@@ -52,7 +52,9 @@ Integration).
 - The Provider serves raw blobs, drawable icons, cached images and VFS images through
   file and typed-asset opening and a pipe (`coverart/Provider.kt`).
 - `get_media_uris` returns MediaMetadata art, album-art and display-icon URIs
-  (`coverart/Provider.kt`).
+  (`coverart/Provider.kt`). It checks the requested Location for a Direct Picture first,
+  then falls back to the resolved VFS URI with the same Subpath for a Direct Picture
+  or Album Art.
 - A client facade wraps the media-URI call (`coverart/CoverartProviderClient.kt`).
 
 ### Caches and integration

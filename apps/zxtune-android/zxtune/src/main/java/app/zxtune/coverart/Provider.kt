@@ -132,12 +132,15 @@ class Provider @VisibleForTesting internal constructor(private val resolve: (Uri
 
     private fun getMediaUris(id: Identifier) = resolve(id.dataLocation)?.let { obj ->
         Bundle().apply {
-            svc.coverArtUriOf(id)?.let {
+            val resolvedId = Identifier(obj.uri, id.subPath)
+            val embedded = svc.coverArtUriOf(id)
+                ?: resolvedId.takeIf { it != id }?.let(svc::coverArtUriOf)
+            embedded?.let {
                 putParcelable(
                     MediaMetadataCompat.METADATA_KEY_ART_URI,
                     it
                 )
-            } ?: svc.albumArtUriOf(id, obj)?.let {
+            } ?: svc.albumArtUriOf(resolvedId, obj)?.let {
                 putParcelable(
                     MediaMetadataCompat.METADATA_KEY_ALBUM_ART_URI,
                     it
