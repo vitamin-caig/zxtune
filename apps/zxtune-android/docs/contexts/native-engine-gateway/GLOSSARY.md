@@ -32,6 +32,13 @@ _Avoid_: module object, holder
 A stateful engine object that renders one Track at a requested sample rate.
 _Avoid_: Player, module player
 
+**Pattern Presentation**:
+Optional Engine Module capability: ready-to-display text with one line per pattern row.
+
+**Tracking State**:
+Optional Renderer snapshot: order position, pattern, line, tempo, quirk and active channels.
+It describes rendering, not the audio currently heard.
+
 **Location**:
 The address of engine data: a data source plus an optional Subpath.
 _Avoid_: Identifier, path, URI

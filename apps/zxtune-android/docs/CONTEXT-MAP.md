@@ -15,7 +15,7 @@ open questions; target architecture is out of scope.
 
 | Context | Responsibility |
 | --- | --- |
-| [Native Engine Gateway](./contexts/native-engine-gateway/CONTEXT.md) | Loads the C++ engine and adapts Track, Renderer, Properties, Detection, Plugin and Picture contracts. |
+| [Native Engine Gateway](./contexts/native-engine-gateway/CONTEXT.md) | Loads the C++ engine and adapts Track, Renderer, Pattern Presentation, Tracking State, Properties, Detection, Plugin and Picture contracts. |
 | [VFS & Browsing](./contexts/vfs-and-browsing/CONTEXT.md) | Owns the virtual file tree: roots, archive overlay and index, content cache, VFS Port and browsing. |
 | [Remote Catalogs](./contexts/remote-catalogs/CONTEXT.md) | Owns per-source remote metadata models, cached catalogs, fetch/refresh and TTL. |
 | [Playlist](./contexts/playlist/CONTEXT.md) | Owns the durable ordered Playlist, Playlist Port, Saved Playlist export/parsing and statistics. |

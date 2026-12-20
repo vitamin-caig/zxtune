@@ -9,6 +9,7 @@ import app.zxtune.TimeStamp
 interface Module :
     PropertiesAccessor,
     AdditionalFiles,
+    PatternPresentation,
     Releaseable {
     /**
      * @return Module's duration in milliseconds

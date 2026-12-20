@@ -24,6 +24,13 @@ interface Player :
     fun analyze(levels: ByteArray)
 
     /**
+     * Tracker position for the renderer's next block, or null if unavailable.
+     * Ignores buffered PCM and is not aligned to audible output.
+     * This read may overlap rendering or seeking; the owner must serialize render and seek.
+     */
+    val trackPosition: TrackPosition?
+
+    /**
      * Render next result.length bytes of sound data
      *
      * @param result Buffer to put data
@@ -40,4 +47,14 @@ interface Player :
      * @return Playback progress in percents (may be >100!!!)
      */
     val progress: Int
+
+    /** [position] is the order index; [channels] is the active channel count. */
+    data class TrackPosition(
+        val position: Int,
+        val pattern: Int,
+        val line: Int,
+        val tempo: Int,
+        val quirk: Int,
+        val channels: Int,
+    )
 }
