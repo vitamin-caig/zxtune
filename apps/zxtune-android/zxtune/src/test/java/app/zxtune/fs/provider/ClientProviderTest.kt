@@ -3,6 +3,7 @@ package app.zxtune.fs.provider
 import android.content.ContentProvider
 import android.content.Context
 import android.content.Intent
+import android.database.ContentObserver
 import android.net.Uri
 import android.os.CancellationSignal
 import android.os.OperationCanceledException
@@ -194,17 +195,140 @@ class ClientProviderTest {
     @Test
     fun `resolve unknown`() = runTest {
         underTest.resolve(unknownUri, listingCallback)
+        underTest.resolveForBrowse(unknownUri, listingCallback)
+        assertTrue(underTest.resolveResult(unknownUri).isEmpty())
     }
 
     @Test
-    fun `idle resolve and listing status requests return an empty status cursor`() {
-        for (uri in listOf(Query.browseUriFor(fastUri), Query.listingUriFor(fastUri))) {
-            val projection = Schema.Status.COLUMNS.copyOf()
-            checkNotNull(provider.query(uri, projection, null, null, null)).use {
-                assertEquals(Schema.Status.COLUMNS.toList(), it.columnNames.toList())
-                assertEquals(0, it.count)
+    fun `result-only resolve returns the full chain and no progress notifications`() = runTest {
+        val uri = Query.resultOnly(Query.resolveUriFor(track.uri))
+        val observer = mock<ContentObserver>()
+        val client = requireNotNull(provider.context).contentResolver
+        resolver.stub {
+            on { resolve(eq(track.uri), any()) } doAnswer {
+                it.getArgument<ProgressCallback>(1).onProgressUpdate(1, 2)
+                assertEmptyStatus(uri)
+                Result.success(track)
             }
         }
+        client.registerContentObserver(uri, false, observer)
+        try {
+            assertEquals(
+                listOf(
+                    convert(track).copy(type = Schema.Content.File.Type.TRACK),
+                    convert(feedParent).copy(hasFeed = true)
+                ),
+                underTest.resolveResult(track.uri)
+            )
+            verifyNoInteractions(observer)
+        } finally {
+            client.unregisterContentObserver(observer)
+        }
+    }
+
+    @Test
+    fun `result-only listing distinguishes missing directories from failures`() = runTest {
+        assertEquals(fastDirContent.map(::convert), underTest.listResult(fastUri))
+        assertEquals(emptyList<Schema.Object>(), underTest.listResult(deepUri))
+        assertEquals(null, underTest.listResult(unknownUri))
+        val ex = assertThrows<IOException> { underTest.listResult(failedUri) }
+        assertEquals("Failed to enumerate", ex.message)
+        resolver.stub { on { resolve(unknownUri) } doReturn Result.failure(IOException("Offline")) }
+        assertEquals("Offline", assertThrows<IOException> {
+            underTest.listResult(unknownUri)
+        }.message)
+    }
+
+    @Test
+    fun `listing cancellation interrupts only progress queries and leaves no stale interrupt`() {
+        for (resultOnly in listOf(true, false)) {
+            val signal = CancellationSignal()
+            var interrupted: Boolean? = null
+            var continued = false
+            val dir = object : TestDir(103) {
+                override fun enumerate(visitor: VfsDir.Visitor) {
+                    visitor.onDir(fastDir)
+                    signal.cancel()
+                    interrupted = Thread.currentThread().isInterrupted
+                    visitor.onFile(track)
+                    continued = true
+                }
+            }
+            resolver.stub { on { resolve(dir.uri) } doReturn Result.success(dir) }
+            val listing = Query.listingUriFor(dir.uri)
+            val uri = if (resultOnly) Query.resultOnly(listing) else listing
+            assertThrows<OperationCanceledException> {
+                provider.query(uri, null, null, null, null, signal)
+            }
+            assertEquals(!resultOnly, interrupted)
+            assertEquals(false, continued)
+            assertEquals(false, Thread.currentThread().isInterrupted)
+        }
+    }
+
+    @Test
+    fun `resolve and listing status after completion do not start new work`() {
+        for (uri in listOf(Query.browseUriFor(fastUri), Query.listingUriFor(fastUri))) {
+            assertEmptyStatus(uri)
+        }
+        verifyNoInteractions(resolver)
+    }
+
+    private fun assertEmptyStatus(uri: Uri) {
+        val projection = Schema.Status.COLUMNS.copyOf()
+        checkNotNull(provider.query(uri, projection, null, null, null)).use {
+            assertEquals(Schema.Status.COLUMNS.toList(), it.columnNames.toList())
+            assertEquals(0, it.count)
+        }
+    }
+
+    @Test
+    fun `overlapping resolves return content without restoring displaced progress`() {
+        val uri = Query.resolveUriFor(fastUri)
+        val updates = mutableListOf<Schema.Object>()
+        val observer = object : ContentObserver(null) {
+            override fun onChange(selfChange: Boolean) {
+                checkNotNull(provider.query(uri, Schema.Status.COLUMNS, null, null, null)).use {
+                    assertTrue(it.moveToFirst())
+                    updates.add(Schema.Object.parse(it))
+                }
+            }
+        }
+        val outer = Schema.Status.Progress(1, 10)
+        val inner = Schema.Status.Progress(2, 10)
+        var outerProgress: ProgressCallback? = null
+        resolver.stub {
+            on { resolve(eq(fastUri), any()) } doAnswer {
+                val progress = it.getArgument<ProgressCallback>(1)
+                val previous = outerProgress
+                if (previous != null) {
+                    progress.onProgressUpdate(2, 10)
+                    previous.onProgressUpdate(3, 10)
+                    assertEquals(listOf(outer, inner, inner), updates)
+                } else {
+                    progress.onProgressUpdate(1, 10)
+                    outerProgress = progress
+                    checkNotNull(provider.query(uri, null, null, null, null)).use { cursor ->
+                        assertTrue(cursor.moveToFirst())
+                        assertEquals(convert(fastDir), Schema.Object.parse(cursor))
+                    }
+                    assertEquals(listOf(outer, inner, inner), updates)
+                    assertEmptyStatus(uri)
+                }
+                Result.success(fastDir)
+            }
+        }
+        val client = requireNotNull(provider.context).contentResolver
+        client.registerContentObserver(uri, false, observer)
+        try {
+            checkNotNull(provider.query(uri, null, null, null, null)).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(convert(fastDir), Schema.Object.parse(cursor))
+            }
+        } finally {
+            client.unregisterContentObserver(observer)
+        }
+        assertEmptyStatus(uri)
     }
 
     @Test
@@ -392,6 +516,12 @@ class ClientProviderTest {
     @Test
     fun `search empty`() = runTest {
         underTest.search(deepUri, "object", listingCallback)
+    }
+
+    @Test
+    fun `failed search scope lookup remains a miss`() = runTest {
+        resolver.stub { on { resolve(unknownUri) } doReturn Result.failure(IOException("Offline")) }
+        underTest.search(unknownUri, "object", listingCallback)
     }
 
     @Test

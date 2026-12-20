@@ -25,9 +25,9 @@ Playlist storage, cover-art storage, UI presentation, analytics policy.
 - Directories are live enumerators; there is no snapshot model (`fs/VfsDir.kt`).
 - VFS file size is display text in implementation-specific units, not a byte count
   (`fs/VfsFile.kt`).
-- Root resolution is internal. A composite root tries its subroots until one matches.
-  If none match, it propagates the first failure, if any. Cancellation stops the lookup
-  immediately (`fs/VfsRoot.kt`, `fs/VfsRootComposite.java`).
+- Root resolution is internal. A composite tries subroots until one matches. If none
+  match, it propagates the first failure, if any. Cancellation stops fallback
+  (`fs/VfsRoot.kt`, `fs/VfsRootComposite.java`).
 - VFS Capabilities are a string-keyed bus covering share URL, search engine, comparator,
   feed, cache path, file, download URIs, icon and icon URI, permission intent, input
   stream, file descriptor and cover-art URI; values are cast at access
@@ -52,7 +52,8 @@ Playlist storage, cover-art storage, UI presentation, analytics policy.
   both a directory and a file; archive entry identity is an Engine Subpath in the URI
   fragment, and an archive file's display size is the track duration
   (`fs/VfsArchive.java`).
-- The Archive Index is built by running Engine detection inside a database transaction
+- Engine detection runs before the Archive Index write transaction. An older scan for
+  the same URI cannot publish index or cover-art updates after a newer one commits
   (`fs/archives/ArchivesService.java`).
 - The index database version is `BuildConfig.VERSION`; upgrades are destructive and there
   is no TTL. It lives in the cache database directory (`fs/archives/Database.java`).
@@ -82,29 +83,40 @@ Playlist storage, cover-art storage, UI presentation, analytics policy.
 - The Provider runs registered operations on the binder thread, keys them by URI,
   interrupts their workers on cancellation, and notifies clients of progress
   (`fs/provider/Provider.kt`).
-- Resolve and listing observers query status only. With no operation in flight, the
-   refresh returns an empty status cursor without starting one. Resolve and listing observers
-   request `Schema.Status.COLUMNS`. Each client adds a stable `clientId` query parameter to
-   its progress-reporting requests and filters notifications by the full URI. The newest
-   primary query owns the progress slot for that client and query URI. Cancellation removes
-   its slot immediately; a replaced operation is never restored. Primary queries still return
-   their own content: an empty resolve
-  is a miss, and an empty listing is an empty directory. An unavailable directory has an error
-  row; a null primary cursor is a missing response. Search observers query partial results.
-  A missing primary listing cursor is an error; an empty listing is valid
-  (`fs/provider/Provider.kt`, `VfsProviderClient.kt`).
+- Resolve and listing observers request `Schema.Status.COLUMNS` to read status only. With no
+  operation in flight, the refresh returns an empty status cursor without starting one.
+  Each client adds a stable `clientId` query parameter and filters notifications by the full
+  URI. The newest primary owns the progress slot for that client and query URI. Cancellation
+  removes its slot immediately; a replaced operation is never restored. Primary queries return
+  their own content.
+  Search observers still query partial results. Failed search-directory lookups are logged and
+  treated as a miss, as before.
+- Resolve returns an empty content cursor when the resolver yields no entry. Listing
+  returns an empty content cursor only for an empty directory. An unresolved or non-directory
+  listing target is reported with a directory-unavailable error row. A null primary cursor
+  is a missing provider response, not an empty result (`fs/provider/Provider.kt`,
+  `VfsProviderClient.kt`).
 - Each feed query gets a fresh iterator and returns at most one file. Cancellation is
   checked around iterator calls without interrupting them. Failures that reach the
   provider propagate to the client; absence and exhaustion end the feed. Some sources
-  already turn failures into absence (`fs/provider/Provider.kt`).
-- The synchronous Provider resolver returns successful entries or misses separately from
-  failures. It caches up to ten entries, not misses or failures. A requested archive analysis
-  can fail; an absent archive entry is a miss (`fs/provider/CachingResolver.kt`, `fs/VfsArchive.java`).
+  still turn failures into absence (`fs/provider/Provider.kt`).
+- Result-only resolve and listing return content without registering a progress operation.
+  The client maps only directory-unavailable to an absent listing for Playback; other errors
+  propagate. Listing checks cancellation on each entry, even if enumeration reports no progress
+  (`fs/provider/VfsProviderClient.kt`).
+- Playback observes `listing-changes/<folder-uri>` separately from Browser progress.
+  TODO: Publish folder listing changes on this URI. There is no production publisher yet.
+- The provider caches up to ten results of resolves that allow indexing. Passive resolves
+  can reuse cached results but do not add entries: a raw archive file must not prevent
+  a later Browser query from indexing it. The synchronous resolver returns a `Result`:
+  a successful null is a miss, lookup failures are logged and retain their cause, and
+  cancellation is thrown
+  (`fs/provider/CachingResolver.kt`).
 - Listing classifies files by archive module count; `REMOTE` and `UNKNOWN` do not mean
   what their names suggest (`fs/provider/SchemaSource.kt`).
 - Notifications cover missing network, limited storage access and missing playlist
   storage (`fs/provider/NotificationsSource.kt`). Notification and file metadata queries
-  are best-effort: the resolver logs lookup failures, and the queries return no cursor.
+  return no cursor on lookup failure.
 - File export streams raw data, or unpacked archive data through the Engine Gateway
   (`fs/provider/FileOperation.kt`).
 
@@ -136,8 +148,9 @@ DDD-lite: only lifecycle-bearing objects are aggregates.
 - Content cache and Archive Index are disposable; cached content may be served stale on
   network failure.
 - VFS Port operations may return partial results. The Provider rethrows
-  `OperationCanceledException` rather than returning an error row. Resolver cancellation
-  is thrown rather than returned as a failed lookup.
+  `OperationCanceledException` rather than returning an error row. Resolve and listing return
+  their miss or directory-unavailable outcome without another cancellation check; result-only
+  queries still check their cancellation signal in the Provider.
 
 ## Ports
 
@@ -167,7 +180,6 @@ DDD-lite: only lifecycle-bearing objects are aggregates.
 | 3 | Make Archive Index an explicit subcontext or service with its own invalidation policy. | Medium | Medium | Low |
 | 4 | Define one cache ownership model for content cache, Archive Index and catalog metadata. | High | Medium | Medium |
 | 5 | Replace string-keyed VFS Capabilities with typed capability interfaces. | High | Medium | Medium |
-| 7 | Synchronize or isolate listing cursor building between enumeration and status threads. | Medium | Low | Medium |
 | 8 | Rename or redesign `REMOTE`/`UNKNOWN` file types. | Low | Low | Low |
 | 9 | Remove Radio root duplication or model it as a first-class Feed view. | Low | Low | Low |
 | 10 | Unify legacy and SAF local roots behind one Storage Source contract. | Medium | Medium | Medium |

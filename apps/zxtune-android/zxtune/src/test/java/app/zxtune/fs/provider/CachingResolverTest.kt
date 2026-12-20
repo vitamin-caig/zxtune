@@ -31,7 +31,7 @@ class CachingResolverTest {
 
     private val file = mock<VfsFile>()
     private val dir = mock<VfsDir>()
-    private val archivedFile = mock<VfsFile>()
+    private val archive = mock<VfsDir>()
 
     private val progress = mock<ProgressCallback>()
 
@@ -39,9 +39,10 @@ class CachingResolverTest {
         ShadowVfsArchive.doResolve.stub {
             on { invoke(eq(fileUri), anyOrNull()) } doReturn file
             on { invoke(eq(dirUri), anyOrNull()) } doReturn dir
+            on { invoke(eq(archivedFileUri), isNull()) } doReturn file
             on { invoke(eq(archivedFileUri), any()) } doAnswer {
                 it.getArgument<ProgressCallback>(1).onProgressUpdate(3, 4)
-                archivedFile
+                archive
             }
         }
     }
@@ -58,9 +59,9 @@ class CachingResolverTest {
             assertEquals(0, cache.size())
 
             // miss, put
-            assertEquals(file, resolve(fileUri).getOrThrow())
-            // hit
             assertEquals(file, resolve(fileUri, progress).getOrThrow())
+            // hit
+            assertEquals(file, resolve(fileUri).getOrThrow())
             // miss, put, evict
             assertEquals(dir, resolve(dirUri, progress).getOrThrow())
             // hit
@@ -79,7 +80,7 @@ class CachingResolverTest {
         }
 
         inOrder(ShadowVfsArchive.doResolve, progress) {
-            verify(ShadowVfsArchive.doResolve).invoke(fileUri, null)
+            verify(ShadowVfsArchive.doResolve).invoke(fileUri, progress)
             verify(ShadowVfsArchive.doResolve).invoke(dirUri, progress)
             verify(ShadowVfsArchive.doResolve).invoke(fileUri, progress)
             verify(ShadowVfsArchive.doResolve).invoke(unknownUri, null)
@@ -88,14 +89,14 @@ class CachingResolverTest {
     }
 
     @Test
-    fun `forced resolving`() {
+    fun `passive raw file does not hide an archive from forced resolve`() {
         with(CachingResolver(1)) {
             // miss
-            assertEquals(null, resolve(archivedFileUri).getOrThrow())
+            assertEquals(file, resolve(archivedFileUri).getOrThrow())
             // miss, put
-            assertEquals(archivedFile, resolve(archivedFileUri, progress).getOrThrow())
+            assertEquals(archive, resolve(archivedFileUri, progress).getOrThrow())
             // hit
-            assertEquals(archivedFile, resolve(archivedFileUri).getOrThrow())
+            assertEquals(archive, resolve(archivedFileUri).getOrThrow())
 
             assertEquals(1, cache.putCount())
             assertEquals(1, cache.hitCount())

@@ -25,15 +25,23 @@ internal class CachingResolver(cacheSize: Int = 10) : Resolver {
         }
     })
 
-    override fun resolve(uri: Uri) = resolveCached(uri) { VfsArchive.resolve(uri) }
+    override fun resolve(uri: Uri) = resolveWithoutIndexing(uri)
+
+    // A passive lookup can return a raw archive that a later browse needs to index.
+    override fun resolveWithoutIndexing(uri: Uri) =
+        resolveCached(uri, store = false) { VfsArchive.resolve(uri) }
 
     override fun resolve(uri: Uri, cb: ProgressCallback) =
-        resolveCached(uri) { VfsArchive.resolveForced(uri, cb) }
+        resolveCached(uri, store = true) { VfsArchive.resolveForced(uri, cb) }
 
-    private inline fun resolveCached(uri: Uri, lookup: () -> VfsObject?): Result<VfsObject?> {
+    private inline fun resolveCached(
+        uri: Uri,
+        store: Boolean,
+        lookup: () -> VfsObject?
+    ): Result<VfsObject?> {
         cache.get(uri)?.let { return Result.success(it) }
         return try {
-            Result.success(lookup()?.also { cache.put(uri, it) })
+            Result.success(lookup()?.also { if (store) cache.put(uri, it) })
         } catch (_: Vfs.Unresolved) {
             Result.success(null)
         } catch (e: Exception) {

@@ -45,6 +45,8 @@ class VfsProviderClientTest {
         val client = VfsProviderClient(context)
         assertThrows<IOException> { client.resolve(uri, callback) }
         assertThrows<IOException> { client.list(uri, callback) }
+        assertThrows<IOException> { client.resolveResult(uri) }
+        assertThrows<IOException> { client.listResult(uri) }
         verifyNoMoreInteractions(callback)
     }
 

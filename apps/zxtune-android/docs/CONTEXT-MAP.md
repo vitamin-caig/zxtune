@@ -101,7 +101,7 @@ Not contexts:
 
 | Port | Owner | Backing context | Contract | Notes |
 | --- | --- | --- | --- | --- |
-| VFS Port | VFS & Browsing | VFS & Browsing | `content://${applicationId}.vfs`; target-first full or lightweight browser resolve, with distinct misses and failures and client-scoped progress | `:service`, non-exported, `grantUriPermissions` |
+| VFS Port | VFS & Browsing | VFS & Browsing | `content://${applicationId}.vfs`; target-first resolve and listing (also result-only), distinct empty results and error rows, client-scoped progress | `:service`, non-exported, `grantUriPermissions` |
 | Playlist Port | Playlist | Playlist | `content://${applicationId}.playlist` | `:service`, non-exported |
 | Preferences Port | Preferences & Settings | Preferences & Settings | `content://${applicationId}.preferences` | `:service`, non-exported; get/list/put/delete and per-key notifications |
 | Cover Art Port | Cover Art | Cover Art | `content://${applicationId}.coverart` | `:service`, exported without permission |
@@ -109,6 +109,8 @@ Not contexts:
 | Analytics Port | Telemetry | Telemetry | `content://${applicationId}.analytics.internal` | `:analytics`, non-exported; `push` only |
 | Media Browser Service | Media & OS Integration | Playback | `MediaBrowserServiceCompat` | exported but package-restricted |
 | Visualizer Port | Media & OS Integration | Playback | AIDL `IVisualizer` | binder in MediaSession extras |
+
+Passive resolutions do not populate the cache used by Browser resolves that can index archives.
 
 ## Simplification candidates
 

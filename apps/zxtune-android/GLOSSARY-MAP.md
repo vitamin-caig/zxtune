@@ -10,8 +10,10 @@ relationships; contexts are not packages or processes.
   C++ engine to app-facing Track, Renderer (including Rendered Loop),
   Properties, synchronized Engine Options, Exact Load, Detection and Plugin contracts.
 - [VFS & Browsing](./docs/contexts/vfs-and-browsing/GLOSSARY.md): virtual file tree,
-  roots, archive overlay/index, content cache, VFS Port, full and browser resolve, misses and
-  failures, client-scoped progress.
+   roots, archive overlay/index, content cache, VFS Port, full and browser resolve,
+    result-only resolve and listing, client-scoped progress, directory-unavailable errors,
+    and listing-change observers (publishing TODO).
+  Passive resolves do not populate the resolved-object cache.
 - [Remote Catalogs](./docs/contexts/remote-catalogs/GLOSSARY.md): per-source remote
   metadata, cached catalogs, fetch/refresh.
 - [Playlist](./docs/contexts/playlist/GLOSSARY.md): durable ordered Playlist, Playlist
