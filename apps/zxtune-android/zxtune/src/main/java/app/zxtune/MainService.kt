@@ -23,6 +23,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainService : MediaBrowserServiceCompat() {
 
@@ -68,8 +69,12 @@ class MainService : MediaBrowserServiceCompat() {
     ) = result.sendError(null)
 
     override fun onDestroy() {
-        weakDelegate?.release()
-        super.onDestroy()
+        job.cancel()
+        try {
+            weakDelegate?.release()
+        } finally {
+            super.onDestroy()
+        }
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -82,9 +87,7 @@ class MainService : MediaBrowserServiceCompat() {
         svc: Service,
         trace: Analytics.BaseTrace,
         private val scope: CoroutineScope
-    ) {
-
-        private val resources = ArrayList<Releaseable>()
+    ) : CompositeReleaseable() {
         private val service: PlaybackService
         val session: MediaSessionCompat
 
@@ -110,12 +113,7 @@ class MainService : MediaBrowserServiceCompat() {
 
         fun stop() = service.playbackControl.stop()
 
-        fun release() = resources.forEach(Releaseable::release)
-
-        @Synchronized
-        private fun addResource(res: Releaseable) {
-            resources.add(res)
-        }
+        private fun addResource(res: Releaseable) = watch(res)
 
         private fun loadJni(ctx: Context) = scope.launch {
             val api = Api.load().await()
@@ -123,7 +121,16 @@ class MainService : MediaBrowserServiceCompat() {
                 LOG.d { "JNI is ready" }
                 val prefs = getDefaultSharedPreferences(ctx)
                 val options = api.getOptions()
-                addResource(subscribe(prefs, options))
+                val subscription = subscribe(prefs, options)
+                var registered = false
+                try {
+                    withContext(Dispatchers.Main.immediate) {
+                        addResource(subscription)
+                        registered = true
+                    }
+                } finally {
+                    if (!registered) subscription.release()
+                }
             }.onFailure {
                 LOG.w(it) { "Failed to connect native options" }
             }

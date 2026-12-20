@@ -22,7 +22,8 @@ content (VFS), cover-art storage (Cover Art), UI presentation (UI Shell).
 - The service is a `MediaBrowserServiceCompat` in `:service` and the composition root. It
   loads the Engine asynchronously, creates the Playback Session and MediaSession, connects
   the status notification and widget, restores the last session, and bridges Engine
-  Options from preferences (`MainService.kt`).
+  Options from preferences (`MainService.kt`). Teardown cancels service work and releases
+  registered resources in reverse order, including Playback after its consumers.
 - Only the app's own package may obtain the root; child loading reports an error
   (`MainService.kt`).
 - Removing the task stops playback and the service. Media button intents are forwarded to
