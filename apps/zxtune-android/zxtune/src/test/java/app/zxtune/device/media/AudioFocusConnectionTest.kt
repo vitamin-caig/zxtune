@@ -3,11 +3,11 @@ package app.zxtune.device.media
 import android.content.Context
 import android.media.AudioManager
 import android.os.Build
-import app.zxtune.Releaseable
-import app.zxtune.TimeStamp
-import app.zxtune.playback.Callback
 import app.zxtune.playback.PlaybackControl
 import app.zxtune.playback.PlaybackService
+import app.zxtune.playback.PlaybackSnapshot
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -26,40 +26,28 @@ private const val FOCUS_REQUEST_SDK = Build.VERSION_CODES.O
 @RunWith(RobolectricTestRunner::class)
 class AudioFocusConnectionTest {
 
-    private var callback: Callback? = null
+    private val snapshots = MutableStateFlow(PlaybackSnapshot())
     private val ctrl = mock<PlaybackControl> {
-        var state = PlaybackControl.State.STOPPED
         on { play() } doAnswer {
-            if (state != PlaybackControl.State.PLAYING) {
-                state = PlaybackControl.State.PLAYING
-                callback!!.onStateChanged(state, TimeStamp.EMPTY)
-            }
+            snapshots.value = snapshots.value.copy(state = PlaybackControl.State.PLAYING)
         }
         on { stop() } doAnswer {
-            if (state != PlaybackControl.State.STOPPED) {
-                state = PlaybackControl.State.STOPPED
-                callback!!.onStateChanged(state, TimeStamp.EMPTY)
-            }
+            snapshots.value = snapshots.value.copy(state = PlaybackControl.State.STOPPED)
         }
     }
-    private val callbackSubscription = mock<Releaseable>()
     private val service = mock<PlaybackService> {
-        on { subscribe(any()) } doAnswer {
-            callback = it.getArgument(0)
-            callbackSubscription
-        }
+        on { snapshots } doReturn this@AudioFocusConnectionTest.snapshots
         on { playbackControl } doReturn ctrl
     }
 
     @Before
     fun setUp() {
-        callback = null
-        reset(callbackSubscription)
+        snapshots.value = PlaybackSnapshot()
     }
 
     @After
     fun tearDown() {
-        verifyNoMoreInteractions(ctrl, callbackSubscription, service)
+        verifyNoMoreInteractions(ctrl, service)
     }
 
     private fun createManager(response: Int): AudioManager =
@@ -72,7 +60,7 @@ class AudioFocusConnectionTest {
     @Config(sdk = [FOCUS_REQUEST_SDK - 1, FOCUS_REQUEST_SDK])
     fun `regular workflow`() {
         val manager = createManager(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
-        with(AudioFocusConnection(manager, service)) {
+        with(AudioFocusConnection(manager, service, Dispatchers.Unconfined)) {
             // part1
             ctrl.play()
             val focusListener = shadowOf(manager).lastAudioFocusRequest.listener
@@ -88,10 +76,10 @@ class AudioFocusConnectionTest {
             release()
         }
 
-        inOrder(ctrl, callbackSubscription, service) {
+        inOrder(ctrl, service) {
             // init
             verify(service).playbackControl
-            verify(service).subscribe(callback!!)
+            verify(service).snapshots
             // part1
             verify(ctrl).play()
             verify(ctrl).stop() // loss
@@ -102,8 +90,6 @@ class AudioFocusConnectionTest {
             verify(ctrl).stop() // loss
             verify(ctrl).play()
             verify(ctrl).stop()
-            // final
-            verify(callbackSubscription).release()
         }
         val lastRequest = shadowOf(manager).lastAudioFocusRequest
         assertNotNull(lastRequest.listener)
@@ -121,21 +107,19 @@ class AudioFocusConnectionTest {
     @Config(sdk = [FOCUS_REQUEST_SDK - 1, FOCUS_REQUEST_SDK])
     fun `no focus gain`() {
         val manager = createManager(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
-        with(AudioFocusConnection(manager, service)) {
+        with(AudioFocusConnection(manager, service, Dispatchers.Unconfined)) {
             // part1
             ctrl.play()
             // final
             release()
         }
-        inOrder(ctrl, callbackSubscription, service) {
+        inOrder(ctrl, service) {
             // init
             verify(service).playbackControl
-            verify(service).subscribe(callback!!)
+            verify(service).snapshots
             // part1
             verify(ctrl).play()
             verify(ctrl).stop() // failed to gain
-            // final
-            verify(callbackSubscription).release()
         }
         // focus request was still attempted regardless of the result
         assertNotNull(shadowOf(manager).lastAudioFocusRequest)

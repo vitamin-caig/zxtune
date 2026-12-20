@@ -10,6 +10,8 @@ package app.zxtune.playback
 
 import app.zxtune.core.Player
 
+internal const val MAX_SPECTRUM_BANDS = 96
+
 data class TrackingState(val generation: Generation, val position: Player.TrackPosition) {
     /** Identifies an installed item within one visualizer connection. */
     @JvmInline

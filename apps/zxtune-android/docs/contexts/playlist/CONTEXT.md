@@ -27,12 +27,15 @@ Catalogs), VFS, UI presentation.
   URI is `content://${applicationId}.playlist/items/<id>` (`playlist/Item.java`).
 - Track metadata is a snapshot taken at insert or update and may be stale; Playback
   combines it with the live module for program, comment, strings and size
-  (`playback/PlaylistIterator.java`).
+  (`playback/service/ItemLoader.kt`).
 
 ### Order and operations
 
 - The Order Index is the stored position; the joined view orders by it
   (`playlist/Database.java`).
+- Playback reads fresh ordered snapshots through the Playlist Port and observes changes to
+  refresh its Shuffle view. It treats a missing cursor as a query failure and an empty cursor
+  as a valid result with no rows.
 - Sort deletes all positions and re-inserts track ids ordered by the requested field
   (`playlist/Database.java`).
 - Move rewrites the positions of the affected range (`playlist/Provider.kt`).
@@ -114,7 +117,6 @@ DDD-lite: only lifecycle-bearing objects are aggregates.
 - `playlist/PlaylistQuery.java` — URI grammar and selections.
 - `playlist/Item.java`, `playlist/Statistics.java` — DTOs.
 - `playlist/ProviderClient.kt` — client facade and observation.
-- `playlist/DatabaseIterator.java` — order-aware navigation helper.
 - `playlist/xspf/` — Saved Playlist builder, parser, schema and storage.
 - `playlist/AylIterator.java`, `playlist/References*.java` — import-only reference formats.
 

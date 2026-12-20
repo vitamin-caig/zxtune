@@ -15,6 +15,7 @@
 #include "module/holder.h"
 #include "module/state.h"
 #include "parameters/container.h"
+#include "sound/sample.h"
 
 #include <jni.h>
 
@@ -35,9 +36,13 @@ namespace Player
     virtual uint_t GetPosition() const = 0;
     virtual std::optional<Module::TrackState> GetTrackPosition() const = 0;
     virtual uint_t GetRenderedLoop() const = 0;
-    virtual void Analyze(std::span<uint8_t> levels) const = 0;
+    virtual void ResetScheduledSpectrum() noexcept = 0;
+    virtual jint Analyze(std::span<jbyte> levels) = 0;
 
-    virtual uint_t Render(int16_t* buffer, uint_t offset, uint_t size) = 0;
+    virtual uint_t Prime() = 0;
+    // The span stays valid through Consume, until the next fill or seek.
+    virtual std::span<const Sound::Sample> Stage(uint_t frames) = 0;
+    virtual void Consume(std::size_t frames) = 0;
     virtual void Seek(uint_t frame) = 0;
 
     virtual uint_t GetPlaybackPerformance() const = 0;

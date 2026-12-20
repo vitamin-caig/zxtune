@@ -1,7 +1,6 @@
 package app.zxtune.ui
 
 import android.os.Bundle
-import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.PlaybackStateCompat
 import android.view.LayoutInflater
 import android.view.View
@@ -14,6 +13,9 @@ import androidx.lifecycle.ViewModelProvider
 import app.zxtune.R
 import app.zxtune.coverart.withFadeout
 import app.zxtune.device.media.MediaModel
+import app.zxtune.playback.PlaybackParameters
+import app.zxtune.playback.TrackingState
+import app.zxtune.playback.service.Playback
 import app.zxtune.ui.utils.whenLifecycleStarted
 import app.zxtune.ui.visualizer.SpectrumAnalyzerView
 import app.zxtune.ui.visualizer.TrackerPatternView
@@ -62,10 +64,9 @@ class VisualizerFragment : Fragment() {
                 val requests = combine(
                     visualizer,
                     playbackState,
-                    metadata,
                     modes.mode.filterNotNull(),
                     tabVisible,
-                ) { source, playback, item, mode, visible ->
+                ) { source, playback, mode, visible ->
                     val state = playback?.state
                     val stopped = state == PlaybackStateCompat.STATE_STOPPED
                     val displayMode = if (visible &&
@@ -78,7 +79,9 @@ class VisualizerFragment : Fragment() {
                     VisualizerPoller.Request(
                         source,
                         displayMode,
-                        item?.getString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID),
+                        playback?.extras?.getLong(PlaybackParameters.KEY_PLAYBACK_ID)
+                            ?.let(Playback.Id::decode)
+                            ?.let { TrackingState.Generation(it.value) },
                         stopped = stopped,
                     )
                 }

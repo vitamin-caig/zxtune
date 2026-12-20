@@ -13,29 +13,31 @@ import android.os.Build;
 import android.os.Bundle;
 import android.support.v4.media.session.MediaSessionCompat;
 import androidx.media.session.MediaButtonReceiver;
+import app.zxtune.CompositeReleaseable;
 import app.zxtune.MainActivity;
-import app.zxtune.Releaseable;
 import app.zxtune.playback.PlaybackService;
 import app.zxtune.playback.Visualizer;
 import app.zxtune.rpc.ParcelableBinder;
 import app.zxtune.rpc.VisualizerProxy;
 
-public class MediaSessionControl implements Releaseable {
+public class MediaSessionControl extends CompositeReleaseable {
 
     private static final String TAG = MediaSessionControl.class.getName();
 
     private final MediaSessionCompat session;
-    private final Releaseable callback;
 
     private MediaSessionControl(Context ctx, PlaybackService svc) {
         final ComponentName mbrComponent = new ComponentName(ctx, MediaButtonReceiver.class);
         session = new MediaSessionCompat(ctx, TAG, mbrComponent, null);
+        watch(session::release);
         session.setFlags(
                 MediaSessionCompat.FLAG_HANDLES_MEDIA_BUTTONS
                         | MediaSessionCompat.FLAG_HANDLES_TRANSPORT_CONTROLS
                         | MediaSessionCompat.FLAG_HANDLES_QUEUE_COMMANDS);
-        callback = StatusCallback.subscribe(ctx, svc, session);
-        session.setCallback(new ControlCallback(ctx, svc, session));
+        watch(StatusPublisher.Companion.subscribe(ctx, svc, session));
+        final ControlCallback control = new ControlCallback(ctx, svc);
+        watch(control);
+        session.setCallback(control);
         session.setMediaButtonReceiver(
                 PendingIntent.getBroadcast(
                         ctx,
@@ -65,11 +67,5 @@ public class MediaSessionControl implements Releaseable {
 
     public final MediaSessionCompat getSession() {
         return session;
-    }
-
-    @Override
-    public void release() {
-        session.release();
-        callback.release();
     }
 }

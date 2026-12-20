@@ -23,10 +23,13 @@ internal class VisualizerClient(
         withContext(io) { source.getSpectrum(levels) }
     }
 
-    suspend fun getTrack() = readResult { withContext(io) { sampleTrack() } }
+    suspend fun getTrack(expected: TrackingState.Generation) = readResult {
+        withContext(io) { sampleTrack(expected) }
+    }
 
-    private suspend fun sampleTrack(): TrackSample {
+    private suspend fun sampleTrack(expected: TrackingState.Generation): TrackSample {
         val state = readState() ?: return TrackSample.Confirmed(null)
+        if (state.generation != expected) return TrackSample.Superseded
         val pattern = state.position.pattern
         if (generation != state.generation) {
             generation = state.generation
@@ -41,7 +44,7 @@ internal class VisualizerClient(
         }
         val text = source.getPatternPresentation(state.generation, pattern)
         currentCoroutineContext().ensureActive()
-        val confirmed = readState() ?: return TrackSample.Confirmed(null)
+        val confirmed = readState() ?: return TrackSample.Superseded
         if (confirmed.generation != state.generation || confirmed.position.pattern != pattern) {
             return TrackSample.Superseded
         }

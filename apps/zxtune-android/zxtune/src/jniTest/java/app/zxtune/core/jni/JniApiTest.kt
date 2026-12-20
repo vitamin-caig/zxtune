@@ -4,6 +4,7 @@ import app.zxtune.TimeStamp
 import app.zxtune.core.Module
 import app.zxtune.core.ModuleAttributes
 import app.zxtune.core.ResolvingException
+import app.zxtune.core.render
 import app.zxtune.openFixture
 import app.zxtune.use
 import java.nio.ByteBuffer
@@ -91,11 +92,11 @@ class JniApiTest {
 
                 // PT3 at 50 Hz: a two-sample read renders a whole frame and buffers its tail.
                 val frame = ShortArray(2 * 44100 / 50)
-                assertTrue(render(ShortArray(2)))
+                assertEquals(2, render(ShortArray(2)))
                 assertEquals(initial.copy(quirk = 1), trackPosition)
-                assertTrue(render(ShortArray(frame.size - 2)))
+                assertEquals(frame.size - 2, render(ShortArray(frame.size - 2)))
                 assertEquals(initial.copy(quirk = 1), trackPosition)
-                repeat(tempo - 1) { assertTrue(render(frame)) }
+                repeat(tempo - 1) { assertEquals(frame.size, render(frame)) }
                 val next = requireNotNull(trackPosition)
                 assertEquals(1, next.line)
                 assertEquals(0, next.quirk)
@@ -107,7 +108,7 @@ class JniApiTest {
                 val maxBuffers = module.duration.toMilliseconds() / 100 + 2
                 // The fixture's fourth order entry points to pattern 5.
                 assertTrue((0 until maxBuffers * 5).any {
-                    assertTrue(render(frame))
+                    assertTrue(render(frame) > 0)
                     trackPosition?.position == 3
                 })
                 val later = requireNotNull(trackPosition)
@@ -152,7 +153,7 @@ class JniApiTest {
         api.loadModule(readFile("coverart_flac"), "").use {
             assertNull(getPatternPresentation(0))
             createPlayer(44100).use {
-                assertTrue(render(ShortArray(2)))
+                assertEquals(2, render(ShortArray(2)))
                 assertNull(trackPosition)
             }
         }

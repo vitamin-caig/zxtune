@@ -1,12 +1,15 @@
 package app.zxtune.ui.visualizer
 
 import android.graphics.Canvas
+import android.graphics.Rect
 import android.view.SurfaceHolder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.kotlin.any
+import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.verify
@@ -14,6 +17,24 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class SpectrumCanvasTest {
+    @Test
+    fun `narrow Spectrum keeps the highest band in the rightmost bar`() {
+        val drawn = mutableListOf<Rect>()
+        val canvas = mock<Canvas> {
+            on { drawRect(any<Rect>(), any()) } doAnswer {
+                drawn.add(Rect(it.getArgument<Rect>(0)))
+                Unit
+            }
+        }
+        val visualizer = SpectrumVisualizer(barColor = 0, maxBarsCount = 5, minBarWidth = 3)
+        visualizer.sizeChanged(Rect(0, 0, 6, 100))
+
+        visualizer.draw(canvas, floatArrayOf(0f, 0f, 0f, 0f, 75f))
+
+        assertEquals(2, visualizer.bars)
+        assertEquals(listOf(Rect(3, 25, 5, 100)), drawn)
+    }
+
     @Test
     fun `statistics accumulate successful posts and keep the latest applied geometry`() {
         val statistics = SpectrumAnalyzerView.FrameStatistics()

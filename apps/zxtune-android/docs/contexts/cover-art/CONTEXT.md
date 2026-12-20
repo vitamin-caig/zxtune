@@ -62,12 +62,12 @@ Integration).
 - The encoded-byte LRU is 1 MiB: it caches misses and image/resource results, not raw or
   icon results (`coverart/CoversSource.kt`).
 - The bitmap loader provides per-consumer LRUs: Media & OS Integration uses two
-  (`device/media/MediaModel.kt`, `device/media/StatusCallback.kt`), UI Shell one for
+  (`device/media/MediaModel.kt`, `device/media/StatusPublisher.kt`), UI Shell one for
   browser icons (`ui/browser/ListingViewAdapter.kt`).
 - The Engine Gateway feeds embedded and detected pictures into Cover Art
   (`core/Core.java`).
 - Media & OS Integration queries media URIs and preloads album art for older SDKs
-  (`device/media/StatusCallback.kt`).
+  (`device/media/StatusPublisher.kt`).
 
 ## Entities
 
@@ -115,7 +115,7 @@ DDD-lite: only lifecycle-bearing objects are aggregates.
 - `coverart/BitmapLoader.kt`, `coverart/ImageView.kt` — bitmap loading for UI and media.
 - `coverart/AlbumArt.kt` — filename-based album-art heuristics.
 - `core/Core.java` — embedded picture contribution.
-- `device/media/StatusCallback.kt`, `device/media/MediaModel.kt` — media/UI consumers.
+- `device/media/StatusPublisher.kt`, `device/media/MediaModel.kt` — media/UI consumers.
 
 ## Seams and simplification candidates
 
@@ -126,7 +126,7 @@ DDD-lite: only lifecycle-bearing objects are aggregates.
 | 3 | Add Picture source kind and module association at the Engine Gateway. | Medium | Low | Low |
 | 4 | Move embedded-picture contribution to an explicit Engine Gateway callback. | Medium | Medium | Low |
 | 5 | Add database size/eviction policy. | Medium | Medium | Low |
-| 6 | Unify the media model and status callback bitmap caches. | Medium | Low | Low |
+| 6 | Unify the media model and status publisher bitmap caches. | Medium | Low | Low |
 | 7 | Replace destructive migrations with a cache version policy. | Medium | Medium | Low |
 | 8 | Implement or remove the unused provider query/insert/update/delete surface. | Low | Low | Low |
 | 9 | Make album-art heuristics observable and configurable. | Medium | Medium | Low |

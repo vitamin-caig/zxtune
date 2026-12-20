@@ -48,23 +48,29 @@ app-facing models; the gaps below are what consumers must account for.
 
 ### Metadata and state
 
-- `core.Module` exposes duration but not loop duration or track layout. Its `PatternPresentation`
-  interface returns text on demand: null if unsupported or released, empty if the pattern is
-  unavailable. The lookup retains the native holder for the duration of a request.
-- `core.Player.trackPosition` returns a Tracking State snapshot or null. Only the JNI bridge
-  uses an array to copy its six fields. JNI writes as many of those fields as fit and leaves
-  any remaining slots untouched. The Kotlin caller requires all six fields. JNI queries the
-  renderer directly for the state at
-  the start of its next block, regardless of buffered PCM or audible playback.
-- `core.Player` exposes position, a frame-limited render (`offset`, `size`), analyze,
+- `core.Module` exposes duration and optional Pattern Presentation. Pattern lookup retains
+  the native module for the request and returns null when unsupported or released.
+- `core.Player.trackPosition` exposes the optional six-field Tracking State for the
+  renderer's next block, not the audio at the output head.
+- `core.Player` exposes position, a frame-limited render (`offset`, `size`), spectrum capture,
   performance and progress. `position` is the first sample of the current chunk/frame and
   the seek target; mid-frame position is interpolated by the caller from returned sample
   counts. `render` writes at most the current native chunk and never advances to the next
   chunk; zero for a positive request means end of stream, and a short positive return is a
-  chunk boundary. `renderedLoop` is the chunk's native loop marker. The legacy full-buffer
-  adapter loops renders until the buffer is full or the stream ends. Rewind is a position
-  seek to zero. Progress derives from rendered sample count and
-  may exceed 100%.
+  chunk boundary. A zero-`size` render stages the next chunk without consuming it or
+  changing the reported position or loop marker, and returns the staged sample count; a seek
+  drops the staged chunk. `renderedLoop` is the chunk's native loop marker. The legacy
+  full-buffer adapter loops renders until the buffer is full or the stream ends. Rewind is a
+  position seek to zero. Progress derives from rendered sample
+  count and may exceed 100%.
+- `render` never analyzes PCM. `analyze(levels)` handles the last returned PCM batch once, before
+  another render (including priming) or seek. It writes only the latest completed window from that
+  batch, with one log band per byte (1–96), and does not report the exact window end. The first
+  window ends at frame 2,048, then windows follow at 25 per second of PCM. Seek, loop, skipped PCM
+  and analysis failures restart the window and cadence. Band-count changes do not. Zero means no
+  new snapshot; `-1` means analysis failed without affecting the PCM already returned. An invalid
+  array size leaves the batch available for retry.
+  The Engine stages the pre-render state with each chunk, including on priming.
 - Track metadata is read-only; a Renderer is single-owner.
 - Refs: `core/Module.kt`, `core/Player.kt`, `core/jni/JniPlayer.kt`; upstream
   `src/module/information.h`, `src/module/renderer.h`, `src/module/state.h`.
@@ -101,10 +107,7 @@ app-facing models; the gaps below are what consumers must account for.
 - If C++ detects a module but Additional Files resolution leaves a null holder, JNI
   rejects the null handle as `IllegalArgumentException`, not `ResolvingException`;
   Scanner's archive fallback catches only `ResolvingException`.
-- `Player.analyze` fills the caller's array with logarithmic peak levels in 0..100 from a
-  fixed 2048-frame FFT. It returns no count, zero-fills entries past the 1023 usable bins,
-  and leaves the array unchanged for an invalid or released handle.
-- Renderer output is stereophonic signed 16-bit. The app caps
+- Renderer output is stereophonic signed 16-bit; analyzer levels are 0..100. The app caps
   system output at 48 kHz and the engine resamples fixed-rate plugins. Android does not
   use `src/sound/backends`: the app owns Transport and system audio output while native
   creates modules and renderers.
@@ -116,7 +119,7 @@ app-facing models; the gaps below are what consumers must account for.
   unknown data. The app branches on an empty Subpath and builds its own archive index.
 - Refs: `core/jni/Plugins.kt`, `PluginsProvider.java`, `core/AdditionalFiles.kt`,
   `core/Core.java`, `core/Player.kt`, `core/jni/JniPlayer.kt`,
-  `device/sound/SoundOutputSamplesTarget.kt`, `core/jni/DetectCallback.kt`,
+  `device/sound/SoundOutputPcmTarget.kt`, `core/jni/DetectCallback.kt`,
   `coverart/CoverartService.kt`; upstream `src/core/plugin_attrs.h`,
   `src/module/additional_files.h`, `src/core/additional_files_resolve.h`,
   `src/sound/sample.h`, `src/sound/analyzer.h`, `src/sound/parameters.h`,

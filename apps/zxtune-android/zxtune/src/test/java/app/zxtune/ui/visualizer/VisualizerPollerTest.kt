@@ -96,7 +96,7 @@ class VisualizerPollerTest {
         runCurrent()
         assertEquals(1, patternReads)
 
-        val alias = request.copy(endpoint = VisualizerProxy.getClient(binder), mediaId = "next")
+        val alias = request.copy(endpoint = VisualizerProxy.getClient(binder))
         display.select(alias)
         runCurrent()
         assertTrue(display.display.value is VisualFrame.Tracker)
@@ -153,24 +153,86 @@ class VisualizerPollerTest {
     }
 
     @Test
-    fun `equal rows after generation change only emit when the line changes`() = runTest {
+    fun `new playback on the same endpoint clears rows until its generation matches`() = runTest {
         val source = Source().apply { tracking = POSITION }
         val client = display()
-        client.select(tracker(source))
+        val request = tracker(source)
+        client.select(request)
         runCurrent()
         val first = client.display.value as VisualFrame.Tracker
 
-        source.tracking = POSITION.copy(generation = TrackingState.Generation(2))
+        val next = TrackingState.Generation(2)
+        source.tracking = POSITION.copy(
+            generation = next,
+            position = POSITION.position.copy(line = 1),
+        )
         advanceTimeBy(50)
         runCurrent()
         assertSame(first, client.display.value)
-        assertEquals(1, client.received.filterIsInstance<VisualFrame.Tracker>().size)
 
-        source.tracking = source.tracking?.copy(position = POSITION.position.copy(line = 1))
+        source.tracking = POSITION
+        client.select(request.copy(trackerGeneration = next))
+        runCurrent()
+        assertEquals(VisualFrame.Clear, client.display.value)
+        assertEquals(0, source.spectrumReads)
+
+        source.tracking = POSITION.copy(generation = next)
         advanceTimeBy(50)
         runCurrent()
-        assertEquals(first.copy(line = 1), client.display.value)
-        assertEquals(2, client.received.filterIsInstance<VisualFrame.Tracker>().size)
+        assertEquals(listOf(VisualFrame.Clear, first, VisualFrame.Clear, first), client.received)
+    }
+
+    @Test
+    fun `a stopped replacement on the same endpoint clears Tracker without polling`() = runTest {
+        val source = Source().apply { tracking = POSITION }
+        val client = display()
+        val request = tracker(source)
+        client.select(request)
+        runCurrent()
+        assertTrue(client.display.value is VisualFrame.Tracker)
+        val reads = source.trackerReads
+
+        client.select(request.copy(trackerGeneration = TrackingState.Generation(2), stopped = true))
+        runCurrent()
+        assertEquals(VisualFrame.Clear, client.display.value)
+        assertEquals(reads, source.trackerReads)
+        assertEquals(0, source.spectrumReads)
+    }
+
+    @Test
+    fun `missing confirmation does not start fallback while playback changes`() = runTest {
+        val source = Source().apply { tracking = POSITION }
+        val client = display()
+        val request = tracker(source)
+        source.beforePattern = { source.tracking = null }
+        client.select(request)
+        runCurrent()
+        assertEquals(2, source.trackerReads)
+        assertEquals(0, source.spectrumReads)
+        assertEquals(VisualFrame.Clear, client.display.value)
+
+        val next = TrackingState.Generation(2)
+        source.beforePattern = {}
+        source.tracking = POSITION.copy(generation = next)
+        client.select(request.copy(trackerGeneration = next))
+        runCurrent()
+        assertEquals(0, source.spectrumReads)
+        assertTrue(client.display.value is VisualFrame.Tracker)
+    }
+
+    @Test
+    fun `missing confirmation defers fallback until the next first read`() = runTest {
+        val source = Source().apply { tracking = POSITION }
+        val client = display()
+        source.beforePattern = { source.tracking = null }
+        client.select(tracker(source))
+        runCurrent()
+        assertEquals(0, source.spectrumReads)
+
+        advanceTimeBy(50)
+        runCurrent()
+        assertEquals(1, source.spectrumReads)
+        assertTrue(client.display.value is VisualFrame.Spectrum)
     }
 
     @Test
@@ -413,7 +475,7 @@ class VisualizerPollerTest {
     fun `Off clears both modes without polling and Tracker resumes on the new row`() = runTest {
         val source = Source().apply { tracking = POSITION }
         val client = display()
-        val request = tracker(source).copy(mediaId = "item")
+        val request = tracker(source)
         for (mode in listOf(VisualizerMode.SPECTRUM, VisualizerMode.TRACKER)) {
             client.select(request.copy(mode = mode))
             runCurrent()
@@ -433,23 +495,17 @@ class VisualizerPollerTest {
     }
 
     @Test
-    fun `changing the item or endpoint clears an active Tracker frame`() = runTest {
+    fun `changing the endpoint clears an active Tracker frame`() = runTest {
         val source = Source().apply { tracking = POSITION }
         val client = display()
-        val request = tracker(source).copy(mediaId = "old")
-        repeat(2) { change ->
-            client.select(request)
-            runCurrent()
-            assertTrue(client.display.value is VisualFrame.Tracker)
+        val request = tracker(source)
+        client.select(request)
+        runCurrent()
+        assertTrue(client.display.value is VisualFrame.Tracker)
 
-            if (change == 0) {
-                client.select(request.copy(mediaId = "new"))
-            } else {
-                client.select(request.copy(endpoint = Source()))
-            }
-            runCurrent()
-            assertEquals(VisualFrame.Clear, client.previousFrame)
-        }
+        client.select(request.copy(endpoint = Source()))
+        runCurrent()
+        assertEquals(VisualFrame.Clear, client.previousFrame)
     }
 
     @Test
@@ -610,7 +666,7 @@ class VisualizerPollerTest {
         fun tracker(source: Visualizer) = VisualizerPoller.Request(
             source,
             VisualizerMode.TRACKER,
-            mediaId = null,
+            trackerGeneration = POSITION.generation,
         )
     }
 

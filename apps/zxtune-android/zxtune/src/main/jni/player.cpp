@@ -27,16 +27,16 @@
 
 #include "contract.h"
 #include "make_ptr.h"
+#include "pointers.h"
 
 #include <algorithm>
 #include <array>
 #include <atomic>
 #include <cmath>
 #include <cstring>
-#include <deque>
-#include <mutex>
+#include <vector>
 
-namespace
+namespace PlayerJni
 {
   class NativePlayerJni
   {
@@ -83,6 +83,30 @@ namespace
   static_assert(Sound::Sample::CHANNELS == 2, "Incompatible sound channels count");
   static_assert(Sound::Sample::BITS == 16, "Incompatible sound sample bits count");
   static_assert(Sound::Sample::MID == 0, "Incompatible sound sample type");
+  constexpr uint_t MAX_SPECTRUM_BANDS = 96;
+  constexpr jint CHANNELS = Sound::Sample::CHANNELS;
+  constexpr uint_t SPECTRUM_HZ = 25;
+  constexpr std::size_t FFT_WINDOW = 2048;
+  using LinearSpectrum = std::array<Sound::Analyzer::LevelType, FFT_WINDOW / 2 - 1>;
+
+  void MakeLogSpectrum(const LinearSpectrum& linear, std::span<jbyte> levels)
+  {
+    const auto total = linear.size();
+    const auto logMax = std::log(double(total));
+    std::size_t lo = 0;
+    for (std::size_t band = 0; band != levels.size(); ++band)
+    {
+      const auto edge = band + 1 == levels.size() ? total : std::size_t(std::exp(logMax * (band + 1) / levels.size()));
+      const auto hi = std::min(total, std::max(edge, lo + 1));
+      uint_t level = 0;
+      for (auto idx = lo; idx != hi; ++idx)
+      {
+        level = std::max(level, uint_t(linear[idx].Raw()));
+      }
+      levels[band] = static_cast<jbyte>(level);
+      lo = hi;
+    }
+  }
 
   class BufferTarget
   {
@@ -97,7 +121,6 @@ namespace
 
     void Add(Module::State state, Sound::Chunk chunk)
     {
-      TotalSamples.fetch_add(chunk.size());
       State = std::move(state);
       Chunk = std::move(chunk);
       Consumed = 0;
@@ -113,16 +136,20 @@ namespace
       return State.LoopCount;
     }
 
-    std::size_t Consume(std::size_t count, int16_t* target)
+    std::size_t Staged() const
     {
-      if (!count || Empty())
-      {
-        return 0;
-      }
-      const auto toCopy = std::min(count, Chunk.size() - Consumed);
-      std::memcpy(target, Chunk.data() + Consumed, toCopy * sizeof(Sound::Sample));
-      Consumed += toCopy;
-      return toCopy;
+      return Chunk.size() - Consumed;
+    }
+
+    std::span<const Sound::Sample> Peek(std::size_t count) const
+    {
+      return std::span(Chunk.data(), Chunk.size()).subspan(Consumed).first(std::min(count, Staged()));
+    }
+
+    void Consume(std::size_t count)
+    {
+      TotalSamples.fetch_add(count);
+      Consumed += count;
     }
 
     uint_t GetPositionMs() const
@@ -158,13 +185,15 @@ namespace
   class RenderingPerformanceAccountant
   {
   public:
-    void Accumulate(Time::Timer::NativeDuration duration)
+    void Accumulate(Time::Timer::NativeDuration duration, std::size_t samples)
     {
       RenderTime.fetch_add(duration.Get());
+      DecodedSamples.fetch_add(samples);
     }
 
-    uint_t Measure(uint64_t totalSamples, uint_t sampleRate) const
+    uint_t Measure(uint_t sampleRate) const
     {
+      const auto totalSamples = DecodedSamples.load();
       const uint_t MIN_DURATION_SEC = 1;
       const uint_t minSamples = sampleRate * MIN_DURATION_SEC;
       if (totalSamples >= minSamples)
@@ -180,102 +209,74 @@ namespace
 
   private:
     std::atomic<uint64_t> RenderTime;
+    std::atomic<uint64_t> DecodedSamples = 0;
   };
 
-  class AnalyzerControl
+  class RenderSpectrum
   {
-    using LinearSpectrum = std::array<Sound::Analyzer::LevelType, 2048 / 2 - 1>;
-
   public:
-    AnalyzerControl()
-      : Delegate(Sound::FFTAnalyzer::Create())
+    void Reset() noexcept
     {
-      // Select the window before FeedPart supplies the first samples.
-      LinearSpectrum linear;
-      Delegate->GetSpectrum(linear.data(), linear.size());
+      Analyzer.reset();
     }
 
-    void FrameStarted()
+    jint Capture(std::span<const Sound::Sample> frames, uint_t rate, std::span<jbyte> levels)
     {
-      const std::scoped_lock guard(Lock);
-      Current.Buffer.swap(Next.Buffer);
-      Next.Parts = Current.Parts;
-      Current.Parts = 0;
-    }
-
-    void FrameReady(uint_t count, void* buffer)
-    {
-      if (count && ++IdleFrames < 10)
+      if (frames.empty())
       {
-        const std::scoped_lock guard(Lock);
-        const auto samples = count / Sound::Sample::CHANNELS;
-        Next.Buffer.resize(samples);
-        std::memcpy(Next.Buffer.data(), buffer, samples * sizeof(Sound::Sample));
+        return 0;
       }
-    }
-
-    void Analyze(std::span<uint8_t> levels) const
-    {
-      LinearSpectrum linear;
-      IdleFrames = 0;
+      try
       {
-        const std::scoped_lock guard(Lock);
-        FeedPart();
-        Delegate->GetSpectrum(linear.data(), linear.size());
-      }
-      MakeLogSpectrum(linear, levels);
-    }
-
-  private:
-    static void MakeLogSpectrum(const LinearSpectrum& linear, std::span<uint8_t> output)
-    {
-      const auto bands = std::min(linear.size(), output.size());
-      const auto logMax = std::log(double(linear.size()));
-      std::size_t lo = 0;
-      for (std::size_t band = 0; band < bands; ++band)
-      {
-        const auto edge = band + 1 == bands ? linear.size() : std::size_t(std::exp(logMax * (band + 1) / bands));
-        const auto hi = std::min(linear.size(), std::max(edge, lo + 1));
-        uint8_t peak = 0;
-        for (; lo < hi; ++lo)
+        if (!Analyzer)
         {
-          peak = std::max(peak, linear[lo].Raw());
+          Analyzer = Sound::FFTAnalyzer::Create();
+          Analyzer->GetSpectrum(Linear.data(), Linear.size());
+          UntilNext = FFT_WINDOW;
+          Phase = 0;
         }
-        output[band] = peak;
-      }
-      const auto tail = output.subspan(bands);
-      std::fill(tail.begin(), tail.end(), 0);
-    }
+        bool ready = false;
+        while (!frames.empty())
+        {
+          const auto count = std::min(frames.size(), UntilNext);
+          // At high rates, ignore frames outside the next window to keep the shared feed cap inactive.
+          const auto skip = std::min(count, UntilNext - std::min(UntilNext, FFT_WINDOW));
+          if (skip != count)
+          {
+            Analyzer->FeedSound(frames.data() + skip, count - skip);
+          }
+          frames = frames.subspan(count);
+          UntilNext -= count;
+          if (UntilNext == 0)
+          {
+            Analyzer->GetSpectrum(Linear.data(), Linear.size());
+            ready = true;
 
-    struct State
-    {
-      Sound::Chunk Buffer;
-      uint_t Parts = 0;
-    };
-
-    void FeedPart() const
-    {
-      const auto done = Current.Parts++;
-      const auto total = std::max<uint_t>(Next.Parts, done + 1);
-      if (const auto samples = Current.Buffer.size())
-      {
-        const auto start = samples * done / total;
-        const auto end = samples * (done + 1) / total;
-        Delegate->FeedSound(Current.Buffer.data() + start, end - start);
+            const uint64_t ticks = rate - Phase;
+            UntilNext = (ticks + SPECTRUM_HZ - 1) / SPECTRUM_HZ;
+            Phase = UntilNext * uint64_t(SPECTRUM_HZ) - ticks;
+          }
+        }
+        if (ready)
+        {
+          MakeLogSpectrum(Linear, levels);
+          return static_cast<jint>(levels.size());
+        }
+        return 0;
       }
-      else
+      catch (const std::exception&)
       {
-        const Sound::Sample EMPTY[16];
-        Delegate->FeedSound(EMPTY, 16);
+        // PCM was already consumed. None of this batch's metadata can preserve continuity.
+        Reset();
+        return -1;
       }
     }
 
   private:
-    const Sound::FFTAnalyzer::Ptr Delegate;
-    mutable std::mutex Lock;
-    mutable State Current;
-    State Next;
-    mutable std::atomic<uint_t> IdleFrames = 0;
+    Sound::FFTAnalyzer::Ptr Analyzer;
+    std::size_t UntilNext = 0;
+    uint_t Phase = 0;
+    LinearSpectrum Linear;
   };
 
   class PlayerControl : public Player::Control
@@ -314,36 +315,63 @@ namespace
       return Renderer->GetState().Track;
     }
 
-    void Analyze(std::span<uint8_t> levels) const override
+    void ResetScheduledSpectrum() noexcept override
     {
-      Analyzer.Analyze(levels);
+      ScheduledAnalyzer.Reset();
     }
 
-    uint_t Render(int16_t* buffer, uint_t offset, uint_t size) override
+    jint Analyze(std::span<jbyte> levels) override
     {
-      const auto frames = size / Sound::Sample::CHANNELS;
+      if (!PendingSpectrum.empty())
+      {
+        Jni::CheckArgument(Samplerate >= SPECTRUM_HZ, "Invalid spectrum sample rate");
+      }
+      return ScheduledAnalyzer.Capture(std::exchange(PendingSpectrum, {}), Samplerate, levels);
+    }
+
+    uint_t Prime() override
+    {
+      DiscardPendingSpectrum();
+      return !Buffer.Empty() || FillBuffer() ? static_cast<uint_t>(Buffer.Staged() * CHANNELS) : 0;
+    }
+
+    std::span<const Sound::Sample> Stage(uint_t frames) override
+    {
+      DiscardPendingSpectrum();
       if (!frames || (Buffer.Empty() && !FillBuffer()))
       {
-        return 0;
+        return {};
       }
-      Analyzer.FrameStarted();
+      return Buffer.Peek(frames);
+    }
+
+    void Consume(std::size_t frames) override
+    {
+      if (frames == 0)
+      {
+        return;
+      }
+      if (Buffer.GetLoop() != Buffer.GetRenderedLoop())
+      {
+        ResetScheduledSpectrum();
+      }
       Buffer.PublishState();
-      const auto doneFrames = Buffer.Consume(frames, buffer + offset);
-      const auto doneSamples = static_cast<uint_t>(doneFrames * Sound::Sample::CHANNELS);
-      Analyzer.FrameReady(doneSamples, buffer + offset);
-      return doneSamples;
+      PendingSpectrum = Buffer.Peek(frames);
+      Buffer.Consume(PendingSpectrum.size());
     }
 
     void Seek(uint_t pos) override
     {
       const std::scoped_lock lock(RendererLock);
       Renderer->SetPosition(Time::Instant<Player::TimeBase>(pos));
+      PendingSpectrum = {};
       Buffer.Reset(Renderer->GetState());
+      ResetScheduledSpectrum();
     }
 
     uint_t GetPlaybackPerformance() const override
     {
-      return RenderingPerformance.Measure(Buffer.GetTotalSamplesDone(), Samplerate);
+      return RenderingPerformance.Measure(Samplerate);
     }
 
     // TODO: move to State
@@ -354,13 +382,22 @@ namespace
     }
 
   private:
+    void DiscardPendingSpectrum()
+    {
+      if (!PendingSpectrum.empty())
+      {
+        PendingSpectrum = {};
+        ResetScheduledSpectrum();
+      }
+    }
+
     bool FillBuffer()
     {
       const std::scoped_lock lock(RendererLock);
       const auto preState = Renderer->GetState();
       const Time::Timer timer;
       auto chunk = Renderer->Render();
-      RenderingPerformance.Accumulate(timer.Elapsed());
+      RenderingPerformance.Accumulate(timer.Elapsed(), chunk.size());
       if (chunk.empty())
       {
         return false;
@@ -377,14 +414,44 @@ namespace
     mutable std::mutex RendererLock;
     BufferTarget Buffer;
     RenderingPerformanceAccountant RenderingPerformance;
-    AnalyzerControl Analyzer;
+    RenderSpectrum ScheduledAnalyzer;
+    // Buffer retains the consumed samples until the next fill or seek.
+    std::span<const Sound::Sample> PendingSpectrum;
   };
 
   Player::Control::Ptr CreateControl(const Module::Holder& module, uint_t samplerate)
   {
     return MakePtr<PlayerControl>(module, samplerate, MakeSingletonPointer(Parameters::GlobalOptions()));
   }
-}  // namespace
+  void CheckRenderRange(JNIEnv* env, jshortArray buffer, jint offset, jint size)
+  {
+    Jni::CheckArgument(buffer != nullptr, "Null render buffer");
+    const auto length = env->GetArrayLength(buffer);
+    Jni::CheckArgument(offset >= 0 && size >= 0, "Invalid render range");
+    Jni::CheckArgument(offset % CHANNELS == 0 && size % CHANNELS == 0, "Misaligned render range");
+    Jni::CheckArgument(offset <= length && size <= length - offset, "Invalid render range");
+  }
+
+  jint CopyPcm(JNIEnv* env, jshortArray buffer, jint offset, std::span<const Sound::Sample> pcm)
+  {
+    if (!pcm.empty())
+    {
+      {
+        const Jni::AutoShortArray dest(env, buffer);
+        if (!dest)
+        {
+          Jni::ThrowIfError(env);
+          throw Jni::Exception("java/lang/OutOfMemoryError", "Cannot access render buffer");
+        }
+        std::memcpy(dest.Data() + offset, pcm.data(), pcm.size_bytes());
+      }
+      Jni::ThrowIfError(env);
+    }
+    return static_cast<jint>(pcm.size() * CHANNELS);
+  }
+}  // namespace PlayerJni
+
+using namespace PlayerJni;
 
 namespace Player
 {
@@ -418,35 +485,44 @@ EXPORTED void JNICALL Java_app_zxtune_core_jni_JniPlayer_close(JNIEnv* /*env*/, 
 EXPORTED jint JNICALL Java_app_zxtune_core_jni_JniPlayer_render(JNIEnv* env, jobject self, jshortArray buffer,
                                                                 jint offset, jint size)
 {
-  return Jni::Call(env, [=]() {
-    const auto playerHandle = NativePlayerJni::GetHandle(env, self);
-    const auto player = Player::Storage::Instance().Get(playerHandle);
-    Jni::CheckArgument(buffer != nullptr, "Null render buffer");
-    const jint length = env->GetArrayLength(buffer);
-    constexpr jint CHANNELS = Sound::Sample::CHANNELS;
-    Jni::CheckArgument(offset >= 0 && size >= 0, "Invalid render range");
-    Jni::CheckArgument(0 == (offset % CHANNELS) && 0 == (size % CHANNELS), "Misaligned render range");
-    Jni::CheckArgument(offset <= length && size <= length - offset, "Invalid render range");
-    if (0 == size)
+  return Jni::Call(env, [=]() -> jint {
+    const auto player = Player::Storage::Instance().Get(NativePlayerJni::GetHandle(env, self));
+    CheckRenderRange(env, buffer, offset, size);
+    if (size == 0)
     {
-      return jint(0);
+      return player->Prime();
     }
-    const Jni::AutoShortArray buf(env, buffer);
-    Jni::CheckArgument(!!buf, "Empty render buffer");
-    return jint(player->Render(buf.Data(), static_cast<uint_t>(offset), static_cast<uint_t>(size)));
+    const auto pcm = player->Stage(size / CHANNELS);
+    // A failed destination acquisition must leave the staged PCM available for retry.
+    const auto samples = CopyPcm(env, buffer, offset, pcm);
+    player->Consume(pcm.size());
+    return samples;
   });
 }
 
-EXPORTED void JNICALL Java_app_zxtune_core_jni_JniPlayer_analyze(JNIEnv* env, jobject self, jbyteArray levels)
+EXPORTED jint JNICALL Java_app_zxtune_core_jni_JniPlayer_analyze(JNIEnv* env, jobject self, jbyteArray levels)
 {
-  Jni::Call(env, [=]() {
-    // Resolve the JNI handle before pinning the array.
-    const auto playerHandle = NativePlayerJni::GetHandle(env, self);
-    const auto player = Player::Storage::Instance().Find(playerHandle);
-    const Jni::AutoByteArray rawLevels(env, levels);
-    if (player && rawLevels)
+  return Jni::Call(env, [=]() -> jint {
+    const auto player = Player::Storage::Instance().Get(NativePlayerJni::GetHandle(env, self));
+    Jni::CheckArgument(levels != nullptr, "Null spectrum buffer");
+    const auto bands = env->GetArrayLength(levels);
+    Jni::CheckArgument(bands > 0 && bands <= static_cast<jsize>(MAX_SPECTRUM_BANDS), "Invalid spectrum band count");
+    std::array<jbyte, MAX_SPECTRUM_BANDS> spectrum;
+    const auto status = player->Analyze(std::span(spectrum).first(bands));
+    try
     {
-      player->Analyze({rawLevels.Data(), rawLevels.Size()});
+      if (status > 0)
+      {
+        env->SetByteArrayRegion(levels, 0, status, spectrum.data());
+        Jni::ThrowIfError(env);
+      }
+      return status;
+    }
+    catch (...)
+    {
+      // The consumed batch was not delivered to the caller.
+      player->ResetScheduledSpectrum();
+      throw;
     }
   });
 }

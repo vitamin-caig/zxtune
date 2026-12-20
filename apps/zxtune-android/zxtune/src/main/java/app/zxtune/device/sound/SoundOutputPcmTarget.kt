@@ -2,7 +2,7 @@
  *
  * @file
  *
- * @brief Playback implementation of SamplesTarget based on AudioTrack functionality
+ * @brief Frame-aware PCM playback through AudioTrack
  *
  * @author vitamin.caig@gmail.com
  */
@@ -27,71 +27,6 @@ import app.zxtune.sound.PcmBuffer
 import app.zxtune.sound.PcmTarget
 import app.zxtune.sound.PlaybackHeadUnwrapper
 import app.zxtune.sound.SamplesCount
-import app.zxtune.sound.SamplesTarget
-
-class SoundOutputSamplesTarget private constructor(
-    private val bufferSize: Int,
-    private val target: AudioTrack,
-    private val effectControl: AudioEffectControl,
-) : SamplesTarget {
-
-    override val sampleRate: Int
-        get() = target.sampleRate
-    override val preferableBufferSize: Int
-        get() = bufferSize / Short.SIZE_BYTES
-
-    @Synchronized
-    override fun start() = target.play()
-
-    @Synchronized
-    override fun writeSamples(buffer: ShortArray) {
-        var pos = 0
-        var toWrite = buffer.size
-        while (toWrite != 0) {
-            val written = target.write(buffer, pos, toWrite)
-            if (written > 0) {
-                pos += written
-                toWrite -= written
-            } else {
-                when {
-                    target.playState == AudioTrack.PLAYSTATE_STOPPED -> break
-
-                    // drain
-                    written < 0 -> throw Exception("Failed to write samples: $written")
-                }
-            }
-        }
-    }
-
-    @Synchronized
-    override fun stop() = target.stop()
-
-    @Synchronized
-    override fun release() {
-        effectControl.release()
-        target.release()
-    }
-
-    companion object {
-        private val LOG = Logger(SoundOutputSamplesTarget::class.java.name)
-        const val STREAM = AudioManager.STREAM_MUSIC
-
-        @JvmStatic
-        fun create(ctx: Context): SamplesTarget {
-            val freqRate = nativeRate()
-            val bufSize = computeBufferSize(freqRate)
-            LOG.d {
-                "Preparing playback. Freq=$freqRate BufferSize=$bufSize"
-            }
-            val target = createTrack(freqRate, bufSize)
-            return SoundOutputSamplesTarget(
-                bufSize,
-                target,
-                AudioEffectControl(ctx, target.audioSessionId)
-            )
-        }
-    }
-}
 
 /**
  * S16 stereo output used by the fixed-source transport. The writer owns start/write/stop and the

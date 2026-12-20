@@ -34,16 +34,18 @@ counted, staged and frame-limited: one call returns at most the current chunk. R
 position seek to zero.
 _Avoid_: Player, module player
 
-**Pattern Presentation**:
-Optional Engine Module capability: ready-to-display text with one line per pattern row.
-
-**Tracking State**:
-Optional Renderer snapshot: order position, pattern, line, tempo, quirk and active channels.
-It describes rendering, not the audio currently heard.
+**Renderer Priming**:
+Staging PCM in a Renderer without consuming samples or advancing its reported position.
 
 **Rendered Loop**:
 The engine loop iteration marker of the current chunk/frame.
 _Avoid_: loop count, repeat index
+
+**Tracking State**:
+Optional tracker position reported for the renderer's next block, not the output head.
+
+**Pattern Presentation**:
+Optional display text for a pattern, requested from the Engine Module.
 
 **Location**:
 The address of engine data: a data source plus an optional Subpath.
@@ -93,9 +95,9 @@ Stereophonic signed 16-bit sample data produced by a Renderer; the only renderin
 format.
 _Avoid_: PCM, audio buffer
 
-**Engine Spectrum**:
-Logarithmic peak levels in the 0..100 range, filled into a caller-owned array.
-_Avoid_: visualization data, levels
+**Spectrum Snapshot**:
+1–96 log-spaced FFT levels (0..100) from the last 2,048-frame window completed in a PCM
+batch. `analyze` returns levels without a frame offset.
 
 **Detection**:
 The engine operation that enumerates Tracks and Pictures in data. Scanner may stop

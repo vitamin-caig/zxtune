@@ -18,7 +18,7 @@ internal class JniPlayer(handleVal: Int) : Player {
 
     external override fun render(result: ShortArray, offset: Int, size: Int): Int
 
-    external override fun analyze(levels: ByteArray)
+    external override fun analyze(levels: ByteArray): Int
 
     private val trackFields = IntArray(6)
 
