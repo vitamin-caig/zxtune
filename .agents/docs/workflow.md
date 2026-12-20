@@ -14,6 +14,8 @@ Final review should be always done in fresh session.
 
 ## Agent process
 
+- Ask for explicit approval before editing code outside the task's direct scope. Explain why
+  the change is needed, even if a reviewer requested it.
 - Read every applicable AGENTS.md: repo-root and any nested one in your work directory.
   Injected root instructions don't substitute for verification.
 - The skill tool injects a summary; after loading a skill, read the full `SKILL.md` on disk
