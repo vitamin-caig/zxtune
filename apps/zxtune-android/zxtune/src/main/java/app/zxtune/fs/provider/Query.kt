@@ -17,6 +17,7 @@ import app.zxtune.BuildConfig
  * content://app.zxtune.vfs/resolve/${path} - resolve the target and its parents, target first
  * content://app.zxtune.vfs/resolve/${path}?browse=1 - resolve only what the browser needs
  * content://app.zxtune.vfs/listing/${path} - get directory content by full path
+ * Resolve and listing accept ?result=1 for content without progress notifications.
  * content://app.zxtune.vfs/feed/${path} - VfsExtensions.FEED values
  * content://app.zxtune.vfs/search/${path}?query=${query} - start search
  * content://app.zxtune.vfs/file/${path}?size=${size} - get information/content of track file
@@ -41,6 +42,8 @@ internal object Query {
     private const val QUERY_PARAM = "query"
     private const val BROWSE_PARAM = "browse"
     private const val CLIENT_ID_PARAM = "clientId"
+    private const val RESULT_PARAM = "result"
+    private const val INDEX_PARAM = "index"
     private const val SIZE_PARAM = "size"
     private const val ITEM_SUBTYPE = "vnd.$AUTHORITY.item"
     private const val NOTIFICATION_SUBTYPE = "vnd.$AUTHORITY.notification"
@@ -83,7 +86,20 @@ internal object Query {
     fun withClientId(uri: Uri, clientId: String): Uri =
         uri.buildUpon().appendQueryParameter(CLIENT_ID_PARAM, clientId).build()
 
+    fun resultOnly(uri: Uri): Uri = uri.buildUpon().appendQueryParameter(RESULT_PARAM, "1").build()
+
+    fun isResultOnly(uri: Uri) = uri.getQueryParameter(RESULT_PARAM) == "1"
+
+    fun withoutIndexing(uri: Uri): Uri =
+        uri.buildUpon().appendQueryParameter(INDEX_PARAM, "0").build()
+
+    fun allowsIndexing(uri: Uri) = uri.getQueryParameter(INDEX_PARAM) != "0"
+
     fun listingUriFor(uri: Uri) = makeSimpleUri(Type.LISTING, uri)
+
+    // Separate from listing progress notifications, which share the query's path.
+    // TODO: Publish this URI when a VFS folder listing changes.
+    fun listingChangesUriFor(uri: Uri): Uri = makeUri("listing-changes", uri).build()
 
     fun feedUriFor(uri: Uri) = makeSimpleUri(Type.FEED, uri)
 
@@ -95,9 +111,11 @@ internal object Query {
 
     fun notificationUriFor(uri: Uri) = makeSimpleUri(Type.NOTIFICATION, uri)
 
-    private fun makeUri(type: Type, uri: Uri) =
+    private fun makeUri(type: Type, uri: Uri) = makeUri(type.path, uri)
+
+    private fun makeUri(path: String, uri: Uri) =
         Uri.Builder().scheme(ContentResolver.SCHEME_CONTENT).authority(AUTHORITY)
-            .encodedPath(type.path).appendPath(uri.toString())
+            .encodedPath(path).appendPath(uri.toString())
 
     private fun makeSimpleUri(type: Type, uri: Uri): Uri = makeUri(type, uri).build()
 }

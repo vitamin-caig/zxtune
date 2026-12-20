@@ -78,12 +78,24 @@ class Provider @VisibleForTesting internal constructor(
                 Query.Type.FEED -> queryFeed(uri, signal)
 
                 else -> {
-                    val callback = makeCallback(uri, signal)
+                    val resultOnly = Query.isResultOnly(uri)
+                    require(!resultOnly || type == Query.Type.RESOLVE || type == Query.Type.LISTING)
+                    val callback = makeCallback(uri, signal, reportProgress = !resultOnly)
                     val op = createOperation(uri, projection, callback)
-                    Operation(uri, op).run(
-                        signal,
-                        dropOnCancel = type == Query.Type.RESOLVE || type == Query.Type.LISTING
-                    )
+                    if (resultOnly) {
+                        callback.checkForCancel()
+                        op.call().also { cursor ->
+                            if (signal?.isCanceled == true) {
+                                cursor?.close()
+                                signal.throwIfCanceled()
+                            }
+                        }
+                    } else {
+                        Operation(uri, op).run(
+                            signal,
+                            dropOnCancel = type == Query.Type.RESOLVE || type == Query.Type.LISTING
+                        )
+                    }
                 }
             }
         }.recover { error ->
@@ -117,14 +129,14 @@ class Provider @VisibleForTesting internal constructor(
         }
     }
 
-    private fun makeCallback(uri: Uri, signal: CancellationSignal?): AsyncQueryOperation.Callback =
+    private fun makeCallback(uri: Uri, signal: CancellationSignal?, reportProgress: Boolean) =
         object : AsyncQueryOperation.Callback {
             override fun checkForCancel() {
                 signal?.throwIfCanceled()
             }
 
             override fun onStatusChanged() {
-                context?.contentResolver?.notifyChange(uri, null)
+                if (reportProgress) context?.contentResolver?.notifyChange(uri, null)
             }
         }
 
@@ -171,7 +183,8 @@ class Provider @VisibleForTesting internal constructor(
                 resolver,
                 schema,
                 callback,
-                browse = Query.isBrowse(uri)
+                browse = Query.isBrowse(uri),
+                allowIndexing = Query.allowsIndexing(uri)
             )
 
             Query.Type.LISTING -> ListingOperation(path, resolver, schema, callback)

@@ -11,6 +11,7 @@ internal class ResolveOperation(
     private val schema: SchemaSource,
     private val callback: AsyncQueryOperation.Callback,
     private val browse: Boolean = false,
+    private val allowIndexing: Boolean = true,
 ) : AsyncQueryOperation {
 
     @Volatile
@@ -42,11 +43,15 @@ internal class ResolveOperation(
             callback.checkForCancel()
         }
 
-    private fun maybeResolve() = resolver.resolve(uri) { done: Int, total: Int ->
-        callback.checkForCancel()
-        progress = Schema.Status.Progress(done, total)
-        callback.onStatusChanged()
-    }.getOrThrow()
+    private fun maybeResolve() = if (allowIndexing) {
+        resolver.resolve(uri) { done: Int, total: Int ->
+            callback.checkForCancel()
+            progress = Schema.Status.Progress(done, total)
+            callback.onStatusChanged()
+        }.getOrThrow()
+    } else {
+        resolver.resolveWithoutIndexing(uri).getOrThrow()
+    }
 
     override fun status() = StatusBuilder.makeProgress(progress)
 }

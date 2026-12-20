@@ -32,7 +32,14 @@ _Avoid_: extension, feature, property
 
 **VFS Port**:
 The cross-process contract for VFS queries, including browser resolution and listings.
-Resolution distinguishes a miss from a lookup failure and propagates cancellation separately.
+Resolve and listing can return content without progress notifications (result-only).
+An empty content response means no resolved entry or an empty directory; a directory-unavailable
+error means there is no directory listing. A missing primary resolve or listing response is an
+I/O failure.
+Listing-change observers can invalidate a folder listing independently of query progress;
+publishing those changes is still TODO.
+The VFS provider can resolve an object without forcing archive indexing or populating the
+resolved-object cache.
 _Avoid_: provider, service, API
 
 **VFS Query**:

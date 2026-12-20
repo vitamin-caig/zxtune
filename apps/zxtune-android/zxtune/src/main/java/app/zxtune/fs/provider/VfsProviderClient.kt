@@ -42,6 +42,36 @@ class VfsProviderClient(ctx: Context) {
 
     suspend fun list(uri: Uri, cb: ListingCallback) = fetchListing(Query.listingUriFor(uri), cb)
 
+    internal suspend fun resolveResult(uri: Uri, allowIndexing: Boolean = true) =
+        fetchResult(Query.resolveUriFor(uri).let {
+            if (allowIndexing) it else Query.withoutIndexing(it)
+        })
+
+    internal suspend fun listResult(uri: Uri): List<Schema.Object>? = try {
+        fetchResult(Query.listingUriFor(uri))
+    } catch (_: DirectoryUnavailableException) {
+        null
+    }
+
+    internal fun observeListingChanges(uri: Uri, onChange: () -> Unit) =
+        resolver.observeChanges(Query.listingChangesUriFor(uri), false, onChange)
+
+    private suspend fun fetchResult(uri: Uri): List<Schema.Object> =
+        queryRequired(Query.resultOnly(uri)) { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    when (val row = Schema.Object.parse(cursor)) {
+                        is Schema.Content.Dir, is Schema.Content.File -> add(row)
+
+                        is Schema.Status.Error ->
+                            throw row.directoryUnavailable() ?: IOException(row.error)
+
+                        else -> error("Unexpected result row: $row")
+                    }
+                }
+            }
+        }
+
     suspend fun search(uri: Uri, query: String, cb: ListingCallback) = fetchListing(
         Query.searchUriFor(uri, query),
         cb,
