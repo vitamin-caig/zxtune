@@ -11,9 +11,12 @@ import app.zxtune.core.Identifier
 import app.zxtune.ui.playlist.Entry
 import app.zxtune.ui.utils.observeChanges
 import app.zxtune.ui.utils.query
+import java.io.IOException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.withContext
@@ -42,6 +45,9 @@ class ProviderClient @VisibleForTesting constructor(
 
     fun notifyChanges() = resolver.notifyChange(PlaylistQuery.ALL, null)
 
+    internal fun registerChanges(onChange: () -> Unit) =
+        resolver.observeChanges(PlaylistQuery.ALL, true, onChange)
+
     @OptIn(FlowPreview::class)
     fun observeContent() = resolver.observeChanges(PlaylistQuery.ALL).debounce(1000).transform {
         queryContent()?.let {
@@ -49,11 +55,29 @@ class ProviderClient @VisibleForTesting constructor(
         }
     }
 
-    @VisibleForTesting
-    suspend fun queryContent() = resolver.query(PlaylistQuery.ALL) { cursor ->
-        PlaylistContent(cursor.count).apply {
-            while (cursor.moveToNext()) {
-                add(createItem(cursor))
+    internal suspend fun queryItem(uri: Uri): Item? {
+        val context = currentCoroutineContext()
+        var hasCursor = false
+        val item = resolver.query(uri) { cursor ->
+            hasCursor = true
+            context.ensureActive()
+            if (cursor.moveToFirst()) Item(cursor) else null
+        }
+        context.ensureActive()
+        if (!hasCursor) throw IOException("No playlist cursor for $uri")
+        return item
+    }
+
+    suspend fun queryContent(): PlaylistContent? {
+        val context = currentCoroutineContext()
+        return resolver.query(PlaylistQuery.ALL) { cursor ->
+            context.ensureActive()
+            PlaylistContent(cursor.count).apply {
+                while (true) {
+                    context.ensureActive()
+                    if (!cursor.moveToNext()) break
+                    add(createItem(cursor))
+                }
             }
         }
     }
@@ -126,8 +150,8 @@ class ProviderClient @VisibleForTesting constructor(
             Entry(
                 getLong(Database.Tables.Playlist.Fields._id.ordinal),
                 Identifier.parse(getString(Database.Tables.Playlist.Fields.location.ordinal)),
-                getString(Database.Tables.Playlist.Fields.title.ordinal),
-                getString(Database.Tables.Playlist.Fields.author.ordinal),
+                getString(Database.Tables.Playlist.Fields.title.ordinal).orEmpty(),
+                getString(Database.Tables.Playlist.Fields.author.ordinal).orEmpty(),
                 TimeStamp.fromMilliseconds(
                     getLong(Database.Tables.Playlist.Fields.duration.ordinal)
                 )

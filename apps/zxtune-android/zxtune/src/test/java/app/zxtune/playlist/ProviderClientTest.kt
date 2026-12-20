@@ -1,12 +1,16 @@
 package app.zxtune.playlist
 
 import android.content.ContentResolver
+import android.content.ContentValues
 import android.database.ContentObserver
 import android.database.MatrixCursor
 import android.os.CancellationSignal
+import android.os.OperationCanceledException
 import app.zxtune.TimeStamp
+import app.zxtune.assertThrows
 import app.zxtune.core.Identifier
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.collectIndexed
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -29,6 +33,7 @@ import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoMoreInteractions
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 
 @RunWith(RobolectricTestRunner::class)
 class ProviderClientTest {
@@ -100,6 +105,7 @@ class ProviderClientTest {
                     byteArrayOf()
                 )
             )
+            addRow(arrayOf(124, 1, "file:///untitled", null, null, 1000L, null))
         }
         lateinit var signal: CancellationSignal
         resolver.stub {
@@ -118,7 +124,7 @@ class ProviderClientTest {
             }
         }
         requireNotNull(ProviderClient(resolver, dispatcher).queryContent()).run {
-            assertEquals(1, size)
+            assertEquals(2, size)
             get(0).run {
                 assertEquals(123, id)
                 assertEquals(
@@ -129,9 +135,72 @@ class ProviderClientTest {
                 assertEquals("title", title)
                 assertEquals(TimeStamp.fromMilliseconds(123456), duration)
             }
+            assertEquals("", get(1).title)
+            assertEquals("", get(1).author)
         }
         verify(resolver).query(PlaylistQuery.ALL, null, null, null, null, signal)
     }
 
-    // TODO: add another tests
+    @Test
+    fun `cancelling a snapshot stops conversion before the next row`() = runTest {
+        val columns = Database.Tables.Playlist.Fields.values().map { it.name }.toTypedArray()
+        lateinit var cancelRead: () -> Unit
+        var visited = 0
+        val content = object : MatrixCursor(columns) {
+            override fun onMove(oldPosition: Int, newPosition: Int): Boolean {
+                ++visited
+                return super.onMove(oldPosition, newPosition)
+            }
+
+            override fun getLong(column: Int): Long {
+                if (column == Database.Tables.Playlist.Fields.duration.ordinal) cancelRead()
+                return super.getLong(column)
+            }
+        }.apply {
+            repeat(2) { addRow(arrayOf(it, it, "file:///$it", null, null, 1000L, null)) }
+        }
+        resolver.stub {
+            on { query(eq(PlaylistQuery.ALL), eq(null), eq(null), eq(null), eq(null), any()) }
+                .thenReturn(content)
+        }
+        launch {
+            val context = currentCoroutineContext()
+            cancelRead = { context.cancel() }
+            ProviderClient(resolver, dispatcher).queryContent()
+        }.join()
+        assertEquals(1, visited)
+        verify(resolver).query(eq(PlaylistQuery.ALL), eq(null), eq(null), eq(null), eq(null), any())
+    }
+
+    @Test
+    fun `playback snapshot rejects a cancelled read`() {
+        val db = Database(RuntimeEnvironment.getApplication())
+        val signal = CancellationSignal().apply { cancel() }
+        assertThrows<OperationCanceledException> { db.queryPlaylistSnapshot(signal) }
+    }
+
+    @Test
+    fun `playback snapshot keeps its order after the playlist changes`() {
+        val db = Database(RuntimeEnvironment.getApplication())
+        val longTitle = "x".repeat(4096)
+        repeat(1024) { index ->
+            db.insertPlaylistItem(ContentValues().apply {
+                put("location", "file:///$index")
+                put("title", "%04d".format(java.util.Locale.ROOT, index) + longTitle)
+                put("duration", 1000L)
+                put("properties", byteArrayOf(1, 2, 3))
+            })
+        }
+        db.queryPlaylistSnapshot(null).use { snapshot ->
+            db.sortPlaylistItems(Database.Tables.Playlist.Fields.title, "DESC")
+            val previous = buildList {
+                while (snapshot.moveToNext()) add(Item(snapshot).track.dataId.toString())
+            }
+            assertEquals((0..1023).map { "file:///$it" }, previous)
+        }
+        db.queryPlaylistSnapshot(null).use { snapshot ->
+            snapshot.moveToFirst()
+            assertEquals("file:///1023", Item(snapshot).track.dataId.toString())
+        }
+    }
 }

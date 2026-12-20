@@ -112,6 +112,8 @@ Not contexts:
 
 Passive resolutions do not populate the cache used by Browser resolves that can index archives.
 
+The Playlist Port's default all-items query returns an ordered snapshot.
+
 ## Simplification candidates
 
 Cross-context candidates needing coordinated changes (each context also lists its own):
