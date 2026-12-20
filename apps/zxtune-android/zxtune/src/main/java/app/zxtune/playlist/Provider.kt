@@ -12,6 +12,7 @@ import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
 import android.os.Bundle
+import android.os.CancellationSignal
 import android.util.SparseIntArray
 import androidx.core.os.bundleOf
 import app.zxtune.Log
@@ -41,6 +42,15 @@ class Provider : ContentProvider() {
         selection: String?,
         selectionArgs: Array<String>?,
         sortOrder: String?
+    ): Cursor = query(uri, projection, selection, selectionArgs, sortOrder, null)
+
+    override fun query(
+        uri: Uri,
+        projection: Array<String>?,
+        selection: String?,
+        selectionArgs: Array<String>?,
+        sortOrder: String?,
+        cancellationSignal: CancellationSignal?,
     ): Cursor = when (uri) {
         PlaylistQuery.STATISTICS -> db.queryStatistics(selection)
 
@@ -49,7 +59,20 @@ class Provider : ContentProvider() {
         else -> {
             val select =
                 PlaylistQuery.idOf(uri)?.let { PlaylistQuery.selectionFor(it) } ?: selection
-            db.queryPlaylistItems(projection, select, selectionArgs, sortOrder).apply {
+            val rows = if (uri == PlaylistQuery.ALL && projection == null && select == null &&
+                selectionArgs == null && sortOrder == null
+            ) {
+                db.queryPlaylistSnapshot(cancellationSignal)
+            } else {
+                db.queryPlaylistItems(
+                    projection,
+                    select,
+                    selectionArgs,
+                    sortOrder,
+                    cancellationSignal
+                )
+            }
+            rows.apply {
                 setNotificationUri(resolver, PlaylistQuery.ALL)
             }
         }

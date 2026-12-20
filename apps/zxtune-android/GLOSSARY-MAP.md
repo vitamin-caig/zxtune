@@ -17,7 +17,7 @@ relationships; contexts are not packages or processes.
 - [Remote Catalogs](./docs/contexts/remote-catalogs/GLOSSARY.md): per-source remote
   metadata, cached catalogs, fetch/refresh.
 - [Playlist](./docs/contexts/playlist/GLOSSARY.md): durable ordered Playlist, Playlist
-  Port, Saved Playlist files.
+  Port with ordered snapshots, Saved Playlist files.
 - [Playback](./docs/contexts/playback/GLOSSARY.md): Playback Session, Transport,
   iteration, Navigation Mode.
 - [Media & OS Integration](./docs/contexts/media-and-os-integration/GLOSSARY.md):

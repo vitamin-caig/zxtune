@@ -44,6 +44,8 @@ Catalogs), VFS, UI presentation.
 ### Playlist Port
 
 - URI types: all items, one item, statistics and saved (`playlist/PlaylistQuery.java`).
+  The default all-items query copies ordered rows in one database transaction
+  (`playlist/Database.java`).
 - Methods: query, insert, delete, update, `sort`, `move` and `save`
   (`playlist/Provider.kt`).
 - Runs in `:service` and is non-exported.

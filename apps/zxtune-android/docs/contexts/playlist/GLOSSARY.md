@@ -13,7 +13,7 @@ A Track stored in the Playlist with a snapshot of its metadata and an Order Inde
 _Avoid_: entry, item, row
 
 **Order Index**:
-The position of a Playlist Track in the Playlist.
+The position of a Playlist Track in the Playlist, used to order the all-items snapshot.
 _Avoid_: position (reserved for Playback Position), index, order
 
 **Playlist Port**:
