@@ -4,6 +4,10 @@ The Playback Session: current sequence, Renderer, Transport, seek and visualizat
 
 ## Language
 
+**Playback Generation**:
+32-bit token assigned by the Visualizer when a Holder is installed. Clients scope pattern caches to the
+Visualizer connection and generation; seeks and loops do not change the generation.
+
 **Playback Session**:
 The service-side aggregate owning the current Iterator, Playable Item, Renderer and
 Transport.
@@ -42,5 +46,6 @@ The sample sink writing stereophonic signed 16-bit data to the device.
 _Avoid_: target, backend, output device
 
 **Visualizer**:
-A provider that fills a buffer with spectrum levels derived from the current Renderer.
+The session-owned provider that fills spectrum buffers and exposes Tracking State and Pattern
+Presentation for the current Holder.
 _Avoid_: analyzer, spectrum view
