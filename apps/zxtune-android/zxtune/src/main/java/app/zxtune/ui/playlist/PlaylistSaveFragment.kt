@@ -24,6 +24,7 @@ import app.zxtune.R
 import app.zxtune.playlist.ProviderClient
 import app.zxtune.ui.utils.FragmentLongArrayProperty
 import app.zxtune.ui.utils.whenLifecycleStarted
+import app.zxtune.utils.runCatchingCancellable
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -125,7 +126,7 @@ class SaveFragmentModel(application: Application) : AndroidViewModel(application
             Toast.makeText(ctx, txt, duration).show()
         }
 
-        runCatching {
+        runCatchingCancellable {
             val name =
                 requireNotNull(enteredName.value.takeUnless { it.isEmpty() }) { "Invalid name" }
             client.savePlaylist(name, ids)

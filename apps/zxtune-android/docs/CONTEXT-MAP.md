@@ -113,6 +113,8 @@ Not contexts:
 Passive resolutions do not populate the cache used by Browser resolves that can index archives.
 
 The Playlist Port's default all-items query returns an ordered snapshot.
+Ringtone creation opens the current Track's exact Location through Native Engine Gateway
+without a Playback Queue.
 
 ## Simplification candidates
 

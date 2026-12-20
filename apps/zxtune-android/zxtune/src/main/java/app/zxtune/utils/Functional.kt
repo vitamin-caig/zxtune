@@ -1,5 +1,15 @@
 package app.zxtune.utils
 
+import kotlinx.coroutines.CancellationException
+
+internal suspend fun <T> runCatchingCancellable(block: suspend () -> T): Result<T> = try {
+    Result.success(block())
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Throwable) {
+    Result.failure(e)
+}
+
 inline fun <T1 : Any, T2 : Any, R : Any> ifNotNulls(p1: T1?, p2: T2?, block: (T1, T2) -> R?): R? =
     if (p1 != null && p2 != null) block(p1, p2) else null
 
