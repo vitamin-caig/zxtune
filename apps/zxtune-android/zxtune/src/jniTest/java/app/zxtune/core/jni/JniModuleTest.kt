@@ -1,6 +1,7 @@
 package app.zxtune.core.jni
 
 import java.nio.ByteBuffer
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 @org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
@@ -40,6 +41,11 @@ class JniModuleWrongHandleTest {
     @Test(expected = IllegalArgumentException::class)
     fun testCreatePlayer() {
         underTest.createPlayer(44100)
+    }
+
+    @Test
+    fun testGetPatternPresentation() {
+        assertNull(underTest.getPatternPresentation(0))
     }
 
     @Test

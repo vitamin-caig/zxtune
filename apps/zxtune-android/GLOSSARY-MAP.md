@@ -16,9 +16,10 @@ relationships; contexts are not packages or processes.
 - [Playlist](./docs/contexts/playlist/GLOSSARY.md): durable ordered Playlist, Playlist
   Port, Saved Playlist files.
 - [Playback](./docs/contexts/playback/GLOSSARY.md): Playback Session, Transport,
-  iteration, Navigation Mode.
+  iteration, Navigation Mode, Playback Generation.
 - [Media & OS Integration](./docs/contexts/media-and-os-integration/GLOSSARY.md):
-   MediaSession, Visualizer Port, notifications, widget, audio focus.
+  MediaSession, Visualizer Port (matching 32-bit Playback Generation wire formats required;
+  Binder read failures propagate), notifications, widget, audio focus.
 - [UI Shell](./docs/contexts/ui-shell/GLOSSARY.md): activities, pages, presentation
   models, selection, navigation, presentation state.
 - [Cover Art](./docs/contexts/cover-art/GLOSSARY.md): Picture storage, resolution and

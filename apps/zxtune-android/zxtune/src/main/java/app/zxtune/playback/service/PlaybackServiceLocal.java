@@ -12,6 +12,7 @@ import app.zxtune.Log;
 import app.zxtune.Releaseable;
 import app.zxtune.TimeStamp;
 import app.zxtune.analytics.Analytics;
+import app.zxtune.core.Module;
 import app.zxtune.core.Properties;
 import app.zxtune.core.PropertiesContainer;
 import app.zxtune.device.sound.SoundOutputSamplesTarget;
@@ -27,7 +28,6 @@ import app.zxtune.playback.SeekControl;
 import app.zxtune.playback.Visualizer;
 import app.zxtune.playback.stubs.IteratorStub;
 import app.zxtune.playback.stubs.PlayableItemStub;
-import app.zxtune.playback.stubs.VisualizerStub;
 import app.zxtune.preferences.DataStore;
 import app.zxtune.sound.AsyncPlayer;
 import app.zxtune.sound.PlayerEventsListener;
@@ -58,9 +58,10 @@ public class PlaybackServiceLocal implements PlaybackService, Releaseable {
     private final ActivateCommand activateCmd;
     private final DispatchedPlaybackControl playback;
     private final DispatchedSeekControl seek;
-    private final DispatchedVisualizer visualizer;
+    private final PlaybackVisualizer visualizer;
     private final AtomicReference<Iterator> iterator;
     private final AtomicReference<Holder> holder;
+    private boolean closed;
     private final AsyncPlayer player;
 
     private interface Command {
@@ -76,7 +77,7 @@ public class PlaybackServiceLocal implements PlaybackService, Releaseable {
         this.activateCmd = new ActivateCommand();
         this.playback = new DispatchedPlaybackControl();
         this.seek = new DispatchedSeekControl();
-        this.visualizer = new DispatchedVisualizer();
+        this.visualizer = new PlaybackVisualizer();
         final SamplesTarget target = SoundOutputSamplesTarget.create(context);
         final PlayerEventsListener events = new PlaybackEvents(callbacks, playback, seek);
         this.iterator = new AtomicReference<>(IteratorStub.instance());
@@ -184,10 +185,27 @@ public class PlaybackServiceLocal implements PlaybackService, Releaseable {
 
     private void setNewHolder(Holder newHolder) {
         navigateCmd.cancel();
-        player.setSource(newHolder.source);
-        holder.getAndSet(newHolder).release();
-        callbacks.onItemChanged(newHolder.item);
-        callbacks.onStateChanged(getState(), TimeStamp.EMPTY);
+        final Holder previous;
+        synchronized (holder) {
+            if (closed) {
+                previous = null;
+            } else {
+                player.setSource(newHolder.source);
+                // Binder reads do not take the holder lock. Retire the old snapshot before publishing.
+                visualizer.clearSource();
+                previous = holder.getAndSet(newHolder);
+                visualizer.setSource(newHolder.module, newHolder.player);
+            }
+        }
+        if (previous == null) {
+            newHolder.release();
+            return;
+        }
+        previous.release();
+        if (holder.get() == newHolder) {
+            callbacks.onItemChanged(newHolder.item);
+            callbacks.onStateChanged(getState(), TimeStamp.EMPTY);
+        }
     }
 
     @Override
@@ -221,8 +239,14 @@ public class PlaybackServiceLocal implements PlaybackService, Releaseable {
     public void release() {
         stopSync();
         shutdownExecutor();
+        final Holder previous;
+        synchronized (holder) {
+            closed = true;
+            visualizer.clearSource();
+            previous = holder.getAndSet(Holder.instance());
+        }
         player.release();
-        holder.getAndSet(Holder.instance()).release();
+        previous.release();
     }
 
     private void stopSync() {
@@ -271,29 +295,29 @@ public class PlaybackServiceLocal implements PlaybackService, Releaseable {
     private static class Holder {
 
         final PlayableItem item;
+        final Module module;
         private final app.zxtune.core.Player player;
         final SamplesSource source;
-        final Visualizer visualizer;
 
         private Holder() {
             this.item = PlayableItemStub.instance();
+            this.module = null;
             this.player = null;
             this.source = StubSamplesSource.instance();
-            this.visualizer = VisualizerStub.instance();
         }
 
         Holder(PlayableItem item, int samplerate) {
             this.item = item;
-            this.player = item.getModule().createPlayer(samplerate);
+            this.module = item.getModule();
+            this.player = module.createPlayer(samplerate);
             this.source = new SeekableSamplesSource(player);
-            this.visualizer = new PlaybackVisualizer(player);
         }
 
         final void release() {
             if (this != instance()) {
                 Analytics.sendPlayEvent(item, player);
                 player.release();
-                item.getModule().release();
+                module.release();
             }
         }
 
@@ -436,11 +460,4 @@ public class PlaybackServiceLocal implements PlaybackService, Releaseable {
         }
     }
 
-    private final class DispatchedVisualizer implements Visualizer {
-
-        @Override
-        public void getSpectrum(byte[] levels) throws Exception {
-            holder.get().visualizer.getSpectrum(levels);
-        }
-    }
 }

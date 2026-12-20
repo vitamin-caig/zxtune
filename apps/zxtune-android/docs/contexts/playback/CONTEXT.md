@@ -19,9 +19,9 @@ Not responsibilities: MediaSession, notifications, widgets, audio focus and OS p
 
 ### Playback Session
 
-- `PlaybackServiceLocal` implements the aggregate, owning an `Iterator`, a current `Holder`
-  and an `AsyncPlayer` Transport (`playback/service/PlaybackServiceLocal.java`).
-- `Holder` owns the Playable Item, Engine Renderer, Samples Source and Visualizer
+- `PlaybackServiceLocal` implements the aggregate, owning an `Iterator`, a current `Holder`,
+  an `AsyncPlayer` Transport and one Visualizer (`playback/service/PlaybackServiceLocal.java`).
+- `Holder` owns the Playable Item, Engine Renderer and Samples Source
   (`playback/service/PlaybackServiceLocal.java`); releasing it releases Renderer
   and Track and emits the play analytics event.
 - Playback state derives from the Transport: `PLAYING` when started, otherwise `STOPPED`
@@ -83,9 +83,13 @@ Not responsibilities: MediaSession, notifications, widgets, audio focus and OS p
 
 - `SeekControl` exposes Track duration and Playback Position (`playback/SeekControl.kt`);
   Position is the Transport position (`playback/service/PlaybackServiceLocal.java`).
-- `Visualizer` fills the requested spectrum bands without returning a count
-  (`playback/Visualizer.kt`). `PlaybackVisualizer` delegates to Engine analysis;
-  the idle provider fills the buffer with zeros.
+- `Visualizer` fills the caller's buffer with logarithmic spectrum levels and exposes optional Tracking State
+  and Pattern Presentation (`playback/Visualizer.kt`). `PlaybackVisualizer` reads state from
+  the renderer and text directly from the Playable Item's Engine Module.
+- On Holder installation the session supplies a new source to `PlaybackVisualizer`, which assigns
+  its Playback Generation. Shutdown clears the source before releasing the Holder. Check generation
+  before fetching pattern text and discard visualizer results if the source changed during a read.
+  The JNI lookup retains the module during formatting or returns null if already released.
 
 ### Session restore
 
@@ -99,8 +103,8 @@ Not responsibilities: MediaSession, notifications, widgets, audio focus and OS p
 DDD-lite: only lifecycle-bearing objects are aggregates.
 
 - Aggregate root: **Playback Session** — current Iterator, Holder and Transport.
-- Entity: **Playable Item** — a Track plus its internally owned Engine Module, identified
-  by public id and data Location; `Releaseable`, Module hidden.
+- Entity: **Playable Item** — a Track plus its Engine Module, identified by public id and
+  data Location.
 - Entity: **Transport** — the render/output loop and its state machine.
 - Value objects: Playback Position, Track Loop, Navigation Mode, Playback State.
 - Operations, not aggregates: Activate, Navigate, Seek, Restore.
