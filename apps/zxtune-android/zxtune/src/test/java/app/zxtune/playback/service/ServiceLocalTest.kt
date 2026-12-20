@@ -291,21 +291,23 @@ class ServiceLocalTest {
             holdWrites = true
         }
         val service = createService(dispatcher, sourcesFor(item), target)
-        val levels = ByteArray(1)
+        val levels = byteArrayOf(99)
         try {
             service.setNowPlaying(item.id)
             runCurrent()
             assertTrue(item.spectrumRequests.isEmpty())
-            assertEquals(0, service.visualizer.getSpectrum(ByteArray(0)))
-            assertEquals(0, service.visualizer.getSpectrum(levels))
+            service.visualizer.getSpectrum(ByteArray(0))
+            service.visualizer.getSpectrum(levels)
+            assertArrayEquals(byteArrayOf(0), levels)
             assertTrue(item.spectrumRequests.isEmpty()) // A Binder read cannot run the FFT.
             target.holdWrites = false
             advanceTimeBy(10)
             runCurrent()
             assertEquals(List(4) { 1 }, item.spectrumRequests)
-            assertEquals(0, service.visualizer.getSpectrum(levels))
+            service.visualizer.getSpectrum(levels)
+            assertArrayEquals(byteArrayOf(0), levels)
             target.heard = 3
-            assertEquals(1, service.visualizer.getSpectrum(levels))
+            service.visualizer.getSpectrum(levels)
             assertArrayEquals(byteArrayOf(10), levels)
 
             target.holdWrites = true
@@ -313,18 +315,24 @@ class ServiceLocalTest {
             advanceTimeBy(10)
             runCurrent()
             assertEquals(2, target.started)
-            assertEquals(0, service.visualizer.getSpectrum(ByteArray(97)))
+            val wide = ByteArray(97) { 99 }
+            service.visualizer.getSpectrum(wide)
+            assertArrayEquals(ByteArray(97), wide)
             assertEquals(4, item.spectrumRequests.size)
             target.holdWrites = false
             advanceTimeBy(10)
             runCurrent()
             assertEquals(List(4) { 96 }, item.spectrumRequests.drop(4))
-            assertEquals(1, service.visualizer.getSpectrum(levels))
+            service.visualizer.getSpectrum(levels)
             assertArrayEquals(byteArrayOf(52), levels)
+            wide.fill(99)
+            service.visualizer.getSpectrum(wide)
+            assertArrayEquals(ByteArray(97) { if (it < 96) 52 else 0 }, wide)
 
             service.playbackControl.stop()
             runCurrent()
-            assertEquals(0, service.visualizer.getSpectrum(levels))
+            service.visualizer.getSpectrum(levels)
+            assertArrayEquals(byteArrayOf(0), levels)
         } finally {
             service.release()
             advanceUntilIdle()
@@ -349,12 +357,12 @@ class ServiceLocalTest {
         try {
             service.setNowPlaying(item.id)
             runCurrent()
-            assertEquals(0, service.visualizer.getSpectrum(ByteArray(1)))
+            service.visualizer.getSpectrum(ByteArray(1))
             now = 149
             writeOne()
             assertEquals(listOf(1), item.spectrumRequests)
             now = 150
-            assertEquals(0, service.visualizer.getSpectrum(ByteArray(0)))
+            service.visualizer.getSpectrum(ByteArray(0))
             writeOne()
             assertEquals(listOf(1), item.spectrumRequests)
 
@@ -388,7 +396,8 @@ class ServiceLocalTest {
         try {
             service.setNowPlaying(first.id)
             runCurrent()
-            assertEquals(0, service.visualizer.getSpectrum(levels))
+            service.visualizer.getSpectrum(levels)
+            assertArrayEquals(byteArrayOf(0), levels)
             target.holdWrites = false
             advanceTimeBy(10)
             runCurrent()
@@ -397,10 +406,10 @@ class ServiceLocalTest {
             assertEquals(listOf(1), first.spectrumRequests)
             assertEquals(listOf(1, 1, 1), next.spectrumRequests)
             target.heard = 3
-            assertEquals(1, service.visualizer.getSpectrum(levels))
+            service.visualizer.getSpectrum(levels)
             assertArrayEquals(byteArrayOf(10), levels)
             target.heard = 4
-            assertEquals(1, service.visualizer.getSpectrum(levels))
+            service.visualizer.getSpectrum(levels)
             assertArrayEquals(byteArrayOf(20), levels)
         } finally {
             service.release()

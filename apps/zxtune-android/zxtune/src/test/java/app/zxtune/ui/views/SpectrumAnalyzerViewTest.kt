@@ -30,11 +30,7 @@ class SpectrumAnalyzerViewTest {
         val active = object : Visualizer {
             var level = 0
 
-            override fun getSpectrum(levels: ByteArray): Int {
-                if (level == 0) return 0
-                levels[0] = level.toByte()
-                return 1
-            }
+            override fun getSpectrum(levels: ByteArray) = levels.fill(level.toByte())
         }
         repeat(3) { assertTrue(display.update(active)) }
         active.level = 8
@@ -51,7 +47,7 @@ class SpectrumAnalyzerViewTest {
     fun `a source failure escapes the update loop`() {
         val failure = IllegalStateException("connection lost")
         val source = object : Visualizer {
-            override fun getSpectrum(levels: ByteArray): Int = throw failure
+            override fun getSpectrum(levels: ByteArray) = throw failure
         }
         val display = SpectrumVisualizer(0, 1, 3)
         assertSame(failure, assertThrows(IllegalStateException::class.java) {
@@ -64,7 +60,7 @@ class SpectrumAnalyzerViewTest {
         val view = SpectrumAnalyzerView(RuntimeEnvironment.getApplication())
         val finished = IllegalStateException("first visible poll")
         val source = object : Visualizer {
-            override fun getSpectrum(levels: ByteArray): Int = throw finished
+            override fun getSpectrum(levels: ByteArray) = throw finished
         }
         var visibilityChecks = 0
         val result = assertThrows(IllegalStateException::class.java) {
@@ -110,6 +106,6 @@ class SpectrumAnalyzerViewTest {
         .setState(PlaybackStateCompat.STATE_PLAYING, position, 1f).build()
 
     private fun source() = object : Visualizer {
-        override fun getSpectrum(levels: ByteArray) = 0
+        override fun getSpectrum(levels: ByteArray) = levels.fill(0)
     }
 }

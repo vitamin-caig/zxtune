@@ -119,7 +119,7 @@ Not contexts:
 | Plugins Port | System Services | Native Engine Gateway | `content://${applicationId}.plugins` | `:service`, non-exported; lossy display catalog |
 | Analytics Port | Telemetry | Telemetry | `content://${applicationId}.analytics.internal` | `:analytics`, non-exported; `push` only |
 | Media Browser Service | Media & OS Integration | Playback | `MediaBrowserServiceCompat` | exported but package-restricted |
-| Visualizer Port | Media & OS Integration | Playback | AIDL `IVisualizer`; client distinguishes gaps from failures | binder in MediaSession extras |
+| Visualizer Port | Media & OS Integration | Playback | AIDL `IVisualizer`; void retrieval fills gaps with zeros and throws on failures | binder in MediaSession extras |
 
 Playback's Playlist Queue reads ordered snapshots and observes changes to refresh Shuffle.
 The File Queue uses the VFS Port for sibling discovery, saved playlists and folder listing

@@ -45,7 +45,7 @@ _Avoid_: key, control
 
 **Visualizer Port**:
 The cross-process AIDL contract for played spectrum levels from Playback. The client sees a
-count (zero when none is available at the head) or an exception on failure.
+filled output array (zeros when none is available at the head) or an exception on failure.
 _Avoid_: visualizer service, analyzer
 
 **Persistent Storage**:

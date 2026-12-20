@@ -79,7 +79,7 @@ this context only launches them.
 - Now Playing composes the Visualizer, Brief and Seek fragments
   (`res/layout/now_playing.xml`).
 - The Spectrum Display polls only while its lifecycle is started, the Now Playing tab is
-  visible, and `ui.visualizer` is on. Its 30 Hz poll continues through zero results while
+  visible, and `ui.visualizer` is on. Its 30 Hz poll continues through zero-filled gaps while
   playing, including while waiting for the head to reach the first captured window. It fades
   once on stop, and cancels on disconnect. An RPC exception ends the current draw loop;
   returning to the tab or reconnecting can start it again. The fragment also applies cover art

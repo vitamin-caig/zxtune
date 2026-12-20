@@ -25,7 +25,7 @@ relationships; contexts are not packages or processes.
    and Transition Watch through final drain; Spectrum Demand, Capture Segment and Retained Spectrum.
    Track Loop is set through playback controls, not a Property Bundle.
 - [Media & OS Integration](./docs/contexts/media-and-os-integration/GLOSSARY.md):
-   MediaSession, Playback and Seek Projections, Visualizer Port, notifications, widget, audio focus.
+   MediaSession, Playback and Seek Projections, Visualizer Port (void, zero-filled gaps), notifications, widget, audio focus.
 - [UI Shell](./docs/contexts/ui-shell/GLOSSARY.md): activities, pages, presentation
   models, selection, navigation, active-task Browser progress, Seek Control and Spectrum Display.
 - [Cover Art](./docs/contexts/cover-art/GLOSSARY.md): Picture storage, resolution and

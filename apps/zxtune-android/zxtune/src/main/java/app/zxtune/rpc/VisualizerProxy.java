@@ -8,7 +8,6 @@ import app.zxtune.playback.Visualizer;
 public final class VisualizerProxy {
 
     private static final String TAG = VisualizerProxy.class.getName();
-    private static final int UNAVAILABLE = -1;
 
     public static Visualizer getClient(IBinder binder) {
         return new ClientStub(binder);
@@ -27,13 +26,9 @@ public final class VisualizerProxy {
         }
 
         @Override
-        public int getSpectrum(byte[] levels) {
+        public void getSpectrum(byte[] levels) {
             try {
-                int count = delegate.getSpectrum(levels);
-                if (count < 0) {
-                    throw new IllegalStateException("Spectrum request failed");
-                }
-                return count;
+                delegate.getSpectrum(levels);
             } catch (RemoteException e) {
                 Log.w(TAG, e, "getSpectrum()");
                 throw new IllegalStateException(e);
@@ -50,13 +45,13 @@ public final class VisualizerProxy {
         }
 
         @Override
-        public int getSpectrum(byte[] levels) {
+        public void getSpectrum(byte[] levels) {
             try {
-                return delegate.getSpectrum(levels);
+                delegate.getSpectrum(levels);
             } catch (Exception e) {
                 Log.w(TAG, e, "getSpectrum()");
+                throw new IllegalStateException("Spectrum request failed", e);
             }
-            return UNAVAILABLE;
         }
     }
 }

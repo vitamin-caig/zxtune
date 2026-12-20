@@ -116,7 +116,12 @@ internal class ServiceLocal(
         playbackSession.writeProperties(playbackId, values)
 
     override val visualizer = object : Visualizer {
-        override fun getSpectrum(levels: ByteArray): Int {
+        override fun getSpectrum(levels: ByteArray) {
+            val count = readSpectrum(levels)
+            levels.fill(0, fromIndex = count)
+        }
+
+        private fun readSpectrum(levels: ByteArray): Int {
             if (levels.isEmpty()) return 0
             val active = run ?: return 0
             synchronized(active) {

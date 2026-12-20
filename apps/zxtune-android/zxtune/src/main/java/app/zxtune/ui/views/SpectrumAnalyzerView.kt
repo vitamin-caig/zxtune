@@ -21,10 +21,10 @@ import androidx.core.content.res.use
 import app.zxtune.Logger
 import app.zxtune.R
 import app.zxtune.analytics.Analytics
+import app.zxtune.playback.MAX_SPECTRUM_BANDS
 import app.zxtune.playback.Visualizer
 import app.zxtune.playback.stubs.VisualizerStub
 import kotlin.math.max
-import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -113,7 +113,8 @@ class SpectrumAnalyzerView @JvmOverloads constructor(
 
     private fun createSpectrumVisualizer(a: TypedArray) = SpectrumVisualizer(
         barColor = a.getColor(R.styleable.AnalyzerView_spectrumBarsColor, 0xffffff),
-        maxBarsCount = a.getInteger(R.styleable.AnalyzerView_spectrumMaxBarsCount, 48),
+        maxBarsCount = a.getInteger(R.styleable.AnalyzerView_spectrumMaxBarsCount, 63)
+            .coerceIn(1, MAX_SPECTRUM_BANDS),
         minBarWidth = a.getDimensionPixelSize(R.styleable.AnalyzerView_spectrumMinBarWidth, 3)
     )
 
@@ -169,7 +170,7 @@ internal class SpectrumVisualizer(
 ) {
     var bars = maxBarsCount
         private set
-    private val levels = ByteArray(maxBarsCount)
+    private var levels = ByteArray(1)
     val visibleRect = Rect()
     private val barRect = Rect()
     private val paint = Paint().apply {
@@ -183,8 +184,9 @@ internal class SpectrumVisualizer(
         barRect.bottom = visibleRect.bottom
         val width = visibleRect.width()
         barWidth = max(width / maxBarsCount, minBarWidth)
-        bars = max(width / barWidth, 1)
+        bars = (width / barWidth).coerceIn(1, maxBarsCount)
         values = IntArray(bars)
+        levels = ByteArray(bars)
     }
 
     fun draw(canvas: Canvas) {
@@ -201,25 +203,19 @@ internal class SpectrumVisualizer(
     }
 
     fun update(src: Visualizer): Boolean {
-        val bars = src.getSpectrum(levels)
-        return if (bars != 0) {
-            update(bars)
-            true
-        } else {
-            update() || src !== VisualizerStub
-        }
+        if (src === VisualizerStub) return fade()
+        src.getSpectrum(levels)
+        updateLevels()
+        return true
     }
 
-    private fun update(channels: Int) {
-        var band = 0
-        val lim = min(channels, values.size)
-        while (band < lim) {
+    private fun updateLevels() {
+        for (band in values.indices) {
             values[band] = max(values[band] - FALL_SPEED, levels[band].toInt())
-            ++band
         }
     }
 
-    private fun update(): Boolean {
+    private fun fade(): Boolean {
         var result = false
         for (band in values.indices) {
             if (values[band] >= FALL_SPEED) {

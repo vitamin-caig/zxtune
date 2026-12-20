@@ -12,9 +12,9 @@ internal const val MAX_SPECTRUM_BANDS = 96
 
 interface Visualizer {
     /**
-     * Writes up to 96 spectrum bands for the audio being played. Zero is a normal gap;
-     * an unavailable connection throws.
+     * Fills [levels] with up to 96 spectrum bands for the audio being played, zeroing any
+     * remaining entries. A gap fills the whole array with zeros; a failed request throws.
      */
     @Throws(Exception::class)
-    fun getSpectrum(levels: ByteArray): Int
+    fun getSpectrum(levels: ByteArray)
 }
