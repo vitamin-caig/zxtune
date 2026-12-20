@@ -10,6 +10,7 @@ package app.zxtune.playback
 
 import app.zxtune.Releaseable
 import app.zxtune.core.Player
+import app.zxtune.sound.Frequency
 
 interface PlayableItem :
     Item,
@@ -19,5 +20,5 @@ interface PlayableItem :
      *
      * @throws RuntimeException in case of error
      */
-    fun createPlayer(samplerate: Int): Player
+    fun createPlayer(samplerate: Frequency): Player
 }

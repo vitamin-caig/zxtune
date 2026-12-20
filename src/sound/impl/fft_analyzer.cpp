@@ -209,6 +209,10 @@ namespace Sound
         return &FFT::Core<256>::Transform;
       case 512:
         return &FFT::Core<512>::Transform;
+      case 1024:
+        return &FFT::Core<1024>::Transform;
+      case 2048:
+        return &FFT::Core<2048>::Transform;
       default:
         return nullptr;  // lets crash
       }

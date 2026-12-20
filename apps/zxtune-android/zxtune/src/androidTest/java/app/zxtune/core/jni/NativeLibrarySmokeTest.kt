@@ -7,6 +7,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -18,7 +19,24 @@ class NativeLibrarySmokeTest {
         val api = withTimeout(10_000) { Api.load().await() }
         val pcm = ShortArray(CHANNELS * SAMPLES)
         api.loadModule(wav(), "").use {
-            createPlayer(SAMPLE_RATE).use { render(pcm) }
+            createPlayer(SAMPLE_RATE).use {
+                val levels = ByteArray(1)
+                var offset = 0
+                var snapshots = 0
+                while (offset < pcm.size) {
+                    val samples = render(pcm, offset, pcm.size - offset)
+                    assertTrue("Expected PCM, got $samples", samples > 0)
+                    val count = analyze(levels)
+                    assertTrue("Analysis failed", count in 0..1)
+                    if (count == 1) {
+                        assertEquals(pcm.size, offset + samples)
+                        assertTrue(levels[0] > 0)
+                    }
+                    offset += samples
+                    snapshots += count
+                }
+                assertEquals(1, snapshots)
+            }
         }
         repeat(CHANNELS) { channel ->
             val early = pcm[32 * CHANNELS + channel]
@@ -44,7 +62,7 @@ class NativeLibrarySmokeTest {
 
     private companion object {
         const val CHANNELS = 2
-        const val SAMPLES = 256
+        const val SAMPLES = 2048
         const val SAMPLE_RATE = 44100
     }
 }

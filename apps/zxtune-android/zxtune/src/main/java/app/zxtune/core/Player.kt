@@ -17,16 +17,14 @@ interface Player :
     var position: TimeStamp
 
     /**
-     * @param levels Array of levels to store
-     * @return Count of actually stored entries
-     */
-    fun analyze(levels: ByteArray): Int
-
-    /**
      * Render at most the current native chunk into result[offset, offset + size)
      *
      * A call never advances to the next native chunk. A positive short return means the
      * chunk boundary was reached; zero on a positive request means end of stream.
+     *
+     * A zero [size] stages the next native chunk without consuming it or changing [position]
+     * or [renderedLoop], and returns the count of staged samples. Setting [position] drops the
+     * staged chunk. A positive request delivers at most that staged chunk.
      *
      * @param result Buffer to put interleaved stereo samples to
      * @param offset First sample index to write
@@ -34,6 +32,16 @@ interface Player :
      * @return Count of rendered interleaved stereo samples; zero on end for positive request
      */
     fun render(result: ShortArray, offset: Int, size: Int): Int
+
+    /**
+     * Analyze the PCM returned by the last positive-size [render] once, before another render
+     * (including priming) or seek. Rendering alone never runs analysis.
+     * Writes only the last spectrum snapshot from that batch, with one band per byte of
+     * [levels] (1–96). Returns the number of levels written, 0 if no new snapshot, or -1 on
+     * analysis failure.
+     * Seek, loop and PCM rendered without analysis break continuity.
+     */
+    fun analyze(levels: ByteArray): Int
 
     /**
      * Native loop iteration marker of the current chunk/frame

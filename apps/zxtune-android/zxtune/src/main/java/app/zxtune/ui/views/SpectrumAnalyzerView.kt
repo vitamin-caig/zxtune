@@ -22,10 +22,12 @@ import app.zxtune.Logger
 import app.zxtune.R
 import app.zxtune.analytics.Analytics
 import app.zxtune.playback.Visualizer
+import app.zxtune.playback.stubs.VisualizerStub
 import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -47,7 +49,6 @@ class SpectrumAnalyzerView @JvmOverloads constructor(
         createSpectrumVisualizer(it)
     }
     private val surfaceLock = Mutex(true)
-    private val visibilityLock = Mutex(false)
     private val callback = object : SurfaceHolder.Callback {
         override fun surfaceChanged(holder: SurfaceHolder, format: Int, w: Int, h: Int) {
             val padLeft = paddingLeft
@@ -116,12 +117,19 @@ class SpectrumAnalyzerView @JvmOverloads constructor(
         minBarWidth = a.getDimensionPixelSize(R.styleable.AnalyzerView_spectrumMinBarWidth, 3)
     )
 
-    suspend fun drawFrom(src: Visualizer) = withContext(Dispatchers.Default) {
+    suspend fun drawFrom(src: Visualizer, visible: () -> Boolean) = withContext(Dispatchers.IO) {
         LOG.d { "drawFrom($src)" }
-        while (visualizer.update(src)) {
+        while (isActive) {
+            // A quick hide/show can be conflated; the source collector owns cancellation.
+            if (!visible()) {
+                vblank.sync()
+                continue
+            }
+            if (!visualizer.update(src)) break
             vblank.sync()
-            visibilityLock.withLock {
-                surfaceLock.withLock {
+            if (!visible()) continue
+            surfaceLock.withLock {
+                if (visible()) {
                     holder.onCanvas { canvas ->
                         canvas.drawColor(0, PorterDuff.Mode.CLEAR)
                         visualizer.draw(canvas)
@@ -130,16 +138,6 @@ class SpectrumAnalyzerView @JvmOverloads constructor(
             }
         }
         LOG.d { "drawFrom finished" }
-    }
-
-    suspend fun setIsUpdating(isUpdating: Boolean) {
-        if (isUpdating == visibilityLock.holdsLock(this)) {
-            if (isUpdating) {
-                visibilityLock.unlock(this)
-            } else {
-                visibilityLock.lock(this)
-            }
-        }
     }
 
     fun reportStatistics() {
@@ -164,7 +162,7 @@ class SpectrumAnalyzerView @JvmOverloads constructor(
     }
 }
 
-private class SpectrumVisualizer(
+internal class SpectrumVisualizer(
     @ColorInt barColor: Int,
     private val maxBarsCount: Int,
     private val minBarWidth: Int
@@ -203,14 +201,12 @@ private class SpectrumVisualizer(
     }
 
     fun update(src: Visualizer): Boolean {
-        val bars = runCatching {
-            src.getSpectrum(levels)
-        }.getOrNull() ?: return false
+        val bars = src.getSpectrum(levels)
         return if (bars != 0) {
             update(bars)
             true
         } else {
-            update()
+            update() || src !== VisualizerStub
         }
     }
 

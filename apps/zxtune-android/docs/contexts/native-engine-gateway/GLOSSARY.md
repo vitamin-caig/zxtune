@@ -34,6 +34,9 @@ counted, staged and frame-limited: one call returns at most the current chunk. R
 position seek to zero.
 _Avoid_: Player, module player
 
+**Renderer Priming**:
+Staging PCM in a Renderer without consuming samples or advancing its reported position.
+
 **Rendered Loop**:
 The engine loop iteration marker of the current chunk/frame.
 _Avoid_: loop count, repeat index
@@ -86,9 +89,9 @@ Stereophonic signed 16-bit sample data produced by a Renderer; the only renderin
 format.
 _Avoid_: PCM, audio buffer
 
-**Engine Spectrum**:
-Analyzer levels in the 0..100 range derived from rendered samples.
-_Avoid_: visualization data, levels
+**Spectrum Snapshot**:
+1–96 log-spaced FFT levels (0..100) from the last 2,048-frame window completed in a PCM
+batch. `analyze` returns levels without a frame offset.
 
 **Detection**:
 The engine operation that enumerates Tracks and Pictures in data. Scanner may stop

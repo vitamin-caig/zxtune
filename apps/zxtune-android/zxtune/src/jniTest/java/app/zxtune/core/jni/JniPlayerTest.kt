@@ -1,14 +1,34 @@
 package app.zxtune.core.jni
 
+import android.net.Uri
 import app.zxtune.TimeStamp
+import app.zxtune.core.Identifier
 import app.zxtune.core.ModuleAttributes
 import app.zxtune.core.Player
 import app.zxtune.core.Properties
 import app.zxtune.core.render
+import app.zxtune.playback.FileItem
+import app.zxtune.playback.ItemRef
+import app.zxtune.playback.service.FileRef
+import app.zxtune.playback.service.Player as OutputPlayer
+import app.zxtune.playback.service.PullResult
+import app.zxtune.playback.service.Queue
+import app.zxtune.playback.service.QueueSource
+import app.zxtune.playback.service.QueueSource.Order
+import app.zxtune.playback.service.QueueSource.QueueResult
+import app.zxtune.playback.service.QueueSource.Traversal
+import app.zxtune.playback.service.Session
+import app.zxtune.playback.service.Slice
+import app.zxtune.sound.Frequency
+import app.zxtune.sound.PcmBuffer
+import app.zxtune.sound.SampleOffset
 import app.zxtune.use
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.PI
+import kotlin.math.sin
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -61,14 +81,12 @@ class JniPlayerWrongHandleTest {
     }
 
     @Test
-    fun testAnalyze() {
-        assertEquals(0L, underTest.analyze(ByteArray(1)).toLong())
-    }
-
-    @Test
     fun testRender() {
         assertThrows(IllegalArgumentException::class.java) {
             underTest.render(ShortArray(2), 0, 2)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            underTest.analyze(ByteArray(1))
         }
     }
 
@@ -91,14 +109,205 @@ class JniPlayerRenderTest {
         val module = this
         module.createPlayer(SAMPLE_RATE).use {
             val player = this
-            assertEquals(0, player.render(ShortArray(0)))
             val position = player.position
-            assertEquals(0, player.render(ShortArray(4), 0, 0))
+            assertEquals(stereoShortCount(20), player.render(ShortArray(0), 0, 0))
+            assertEquals(stereoShortCount(20), player.render(ShortArray(4), 0, 0))
             assertEquals(position, player.position)
             assertIllegalArgument { player.render(ShortArray(4), 0, 3) }
             assertIllegalArgument { player.render(ShortArray(4), 1, 2) }
             assertIllegalArgument { player.render(ShortArray(4), 0, 6) }
             assertIllegalArgument { player.render(ShortArray(4), 4, 2) }
+        }
+    }
+
+    @Test
+    fun renderSpectrumKeepsFramePhaseAndLevelsAcrossPartitions() {
+        for (rate in listOf(44100, 48000, 44117)) {
+            val large = renderSpectrum(rate, listOf(12000))
+            val small = renderSpectrum(rate, listOf(119))
+            val irregular = renderSpectrum(rate, listOf(1, 2048, 722, 131, 4223), blockSize = 1000)
+            assertTrue(large.ends.size < small.ends.size)
+            for (other in listOf(large, irregular)) {
+                assertArrayEquals(small.pcm, other.pcm)
+                other.ends.zip(other.levels).forEach { (end, levels) ->
+                    assertArrayEquals(small.levels[small.ends.indexOf(end)], levels)
+                }
+            }
+            assertEquals(
+                (0..6).map { 2048 + (it * rate + 24) / 25 }.filter { it <= large.pcm.size / 2 },
+                small.ends,
+            )
+            val low = small.levels.first()
+            val high = small.levels[3]
+            assertTrue(low.indexOf(low.max()) < 16)
+            assertTrue(high.indexOf(high.max()) > 32)
+            assertTrue(low.max() > 80 && high.max() > 80)
+            assertArrayEquals(ByteArray(48), small.levels.last())
+        }
+    }
+
+    @Test
+    fun renderSpectrumKeepsOverlapAndExcludesFramesBetweenWindows() {
+        fun capture(rate: Int, toneFrames: IntRange): Captured {
+            val fixture = spectrumFlac(rate, 6000, blocks = 2) { frame ->
+                if (frame in toneFrames) tone(frame, 8) else 0
+            }
+            return loadModule(fixture).use {
+                createPlayer(rate).use { recordSpectrum(rate, listOf(119)) }
+            }
+        }
+
+        val overlap = capture(25600, 1024 until 2048)
+        assertEquals(listOf(2048, 3072, 4096), overlap.ends.take(3))
+        assertTrue(overlap.levels[1].max() > 75)
+        assertArrayEquals(ByteArray(48), overlap.levels[2])
+
+        val gap = capture(96000, 2048 until 3840)
+        assertTrue(gap.pcm.any { it != 0.toShort() })
+        assertEquals(listOf(2048, 5888, 9728), gap.ends)
+        gap.levels.forEach { assertArrayEquals(ByteArray(48), it) }
+    }
+
+    @Test
+    fun analyzeValidatesWholeDestinationAndAllowsRetry() = loadModule(
+        spectrumFlac(SAMPLE_RATE, 2048) { tone(it, 8) },
+    ).use {
+        assertEquals("FLAC", getProperty(ModuleAttributes.TYPE, ""))
+        createPlayer(SAMPLE_RATE).use {
+            val pcm = ShortArray(16000) { -1 }
+            val levels = ByteArray(96) { -1 }
+            assertEquals(0, analyze(levels))
+            assertEquals(4096, render(pcm, 2, pcm.size - 2))
+            assertIllegalArgument { analyze(ByteArray(97)) }
+            assertIllegalArgument { analyze(ByteArray(0)) }
+            assertTrue(levels.all { it == (-1).toByte() })
+            assertEquals(levels.size, analyze(levels))
+            assertTrue(levels.all { it in 0..100 })
+            assertTrue(levels.any { it > 80 })
+            assertTrue(pcm.take(2).all { it == (-1).toShort() })
+            assertTrue(pcm.drop(4098).all { it == (-1).toShort() })
+            assertEquals(0, analyze(levels))
+            assertEquals(0, render(pcm, 2, 4096))
+            assertEquals(0, analyze(levels))
+        }
+    }
+
+    @Test
+    fun spectrumAndPlainRenderReturnTheSameKnownPcmAtChunkBoundary() = loadModule(
+        spectrumFlac(SAMPLE_RATE, 2048, blocks = 2) { tone(it, 8) },
+    ).use {
+        val expected = ShortArray(4102) { idx ->
+            if (idx in 2 until 4098) tone((idx - 2) / 2, 8) else -1
+        }
+        for (capture in listOf(false, true)) {
+            createPlayer(SAMPLE_RATE).use {
+                val pcm = ShortArray(expected.size) { -1 }
+                val count = render(pcm, 2, 4100)
+                assertEquals(4096, count)
+                if (capture) assertEquals(1, analyze(ByteArray(1)))
+                assertArrayEquals(expected, pcm)
+            }
+        }
+    }
+
+    @Test
+    fun primingAndSeekInvalidateAnUnanalyzedBatch() = loadModule(
+        spectrumFlac(SAMPLE_RATE, 2048, blocks = 2) { tone(it, 8) },
+    ).use {
+        createPlayer(SAMPLE_RATE).use {
+            val pcm = ShortArray(4096)
+            val levels = ByteArray(1) { -1 }
+            assertEquals(pcm.size, render(pcm, 0, pcm.size))
+            assertEquals(pcm.size, render(pcm, 0, 0))
+            assertEquals(0, analyze(levels))
+            assertEquals(pcm.size, render(pcm, 0, pcm.size))
+            position = BEGINNING
+            assertEquals(0, analyze(levels))
+            assertTrue(levels.all { it == (-1).toByte() })
+        }
+    }
+
+    @Test
+    fun renderSpectrumRestartsOnLoopSeekAndGap() = loadModule(
+        spectrumFlac(SAMPLE_RATE, 4096) { tone(it, 8) },
+    ).use {
+        createPlayer(SAMPLE_RATE).use {
+            setProperty(Properties.Sound.LOOPED, 1L)
+            val pcm = ShortArray(8192)
+            fun capture(frames: Int, count: Int, bands: Int = 1): ByteArray {
+                val levels = ByteArray(bands)
+                assertEquals(frames * 2, render(pcm, 0, frames * 2))
+                assertEquals(count * bands, analyze(levels))
+                return levels
+            }
+            fun prime() = assertTrue(render(ShortArray(0), 0, 0) > 0)
+
+            prime()
+            capture(2047, 0)
+            assertEquals(0, analyze(ByteArray(1)))
+            prime()
+            assertTrue(capture(1, 1, bands = 48).any { it > 80 })
+            capture(2048, 1)
+            assertEquals(0L, renderedLoop)
+
+            prime()
+            assertEquals(0L, renderedLoop)
+            capture(2047, 0)
+            assertEquals(1L, renderedLoop)
+            assertTrue(capture(1, 1)[0] > 80)
+
+            position = BEGINNING
+            capture(2047, 0)
+            assertEquals(2, render(pcm, 0, 2))
+            capture(2047, 0)
+            assertTrue(capture(1, 1)[0] > 80)
+        }
+    }
+
+    @Test
+    fun regularWavProducesPcmAgainAfterSessionReplayAndSeek() = runBlocking {
+        val ref = FileRef(Identifier(Uri.parse("file:///replay.wav")))
+        val queue = Queue(noTracks = "No tracks found") { uri ->
+            object : QueueSource {
+                override fun initial(): Traversal {
+                    var offered = false
+                    return Traversal {
+                        if (offered) return@Traversal QueueResult.End
+                        offered = true
+                        QueueResult.Candidate(FileRef(Identifier(uri)))
+                    }
+                }
+
+                override suspend fun captureOrder(anchor: ItemRef) =
+                    Order { _, _ -> Traversal { QueueResult.End } }
+
+                override fun release() = Unit
+            }
+        }
+        val session = Session(
+            Frequency(SAMPLE_RATE),
+            this,
+            { true },
+            { _, _ -> },
+            openItem = { Result.success(FileItem(it.dataId, loadModule(wav()))) },
+        )
+        val source = session.pcmSource
+        val run = OutputPlayer.RunId(1)
+        val buffer = PcmBuffer(ShortArray(1024))
+        val target = PcmBuffer.Slice(buffer, SampleOffset(0), buffer.size)
+        try {
+            session.open(queue, ref.id).getOrThrow()
+            assertTrue(source.pull(run, source.token, target) is Slice)
+            assertEquals(PullResult.End, source.pull(run, source.token, target))
+            assertTrue(session.replay())
+            assertTrue(source.pull(run, source.token, target) is Slice)
+            assertEquals(PullResult.End, source.pull(run, source.token, target))
+            val landing = checkNotNull(session.seek(source.token, TimeStamp.fromMilliseconds(3)))
+            assertTrue(landing.toMilliseconds() > 0)
+            assertEquals(landing, session.playbackSnapshot.position)
+            assertTrue(source.pull(run, source.token, target) is Slice)
+        } finally {
+            session.close()
         }
     }
 
@@ -168,6 +377,33 @@ class JniPlayerRenderTest {
     }
 
     @Test
+    fun zeroSizeRenderStagesFirstPcmWithoutAdvancing() = loadPsg(multiFramePsg()).use {
+        val expected = ShortArray(stereoShortCount(40))
+        createPlayer(SAMPLE_RATE).use {
+            assertEquals(expected.size, render(expected))
+        }
+        createPlayer(SAMPLE_RATE).use {
+            val start = position
+            val loop = renderedLoop
+            assertEquals(stereoShortCount(20), render(ShortArray(0), 0, 0))
+            assertEquals(stereoShortCount(20), render(ShortArray(0), 0, 0))
+            assertEquals(BEGINNING, position)
+            assertEquals(start, position)
+            assertEquals(loop, renderedLoop)
+            assertEquals(0, progress)
+            val actual = ShortArray(expected.size)
+            val primed = render(actual, 0, actual.size)
+            assertEquals(stereoShortCount(20), primed)
+            assertEquals(actual.size - primed, render(actual, primed, actual.size - primed))
+            assertArrayEquals(expected, actual)
+            while (render(actual) > 0) {
+                // Drain to natural end.
+            }
+            assertEquals(0, render(ShortArray(0), 0, 0))
+        }
+    }
+
+    @Test
     fun seekDiscardsUnreadPcm() = loadPsg(multiFramePsg()).use {
         val frameSize = stereoShortCount(20)
         val expected = ShortArray(2 * frameSize)
@@ -177,6 +413,7 @@ class JniPlayerRenderTest {
         createPlayer(SAMPLE_RATE).use {
             val prefix = ShortArray(frameSize + frameSize / 2)
             assertEquals(prefix.size, render(prefix))
+            assertTrue(render(ShortArray(0), 0, 0) > 0)
             position = BEGINNING
             val replay = ShortArray(expected.size)
             assertEquals(frameSize, render(replay, 0, frameSize))
@@ -275,11 +512,98 @@ class JniPlayerRenderTest {
 
     private fun loadModule(data: ByteBuffer) = api.loadModule(data, "")
 
+    private class Captured(val pcm: ShortArray, val ends: List<Int>, val levels: List<ByteArray>)
+
+    private fun renderSpectrum(rate: Int, requests: List<Int>, blockSize: Int = 4000): Captured {
+        val fixture = spectrumFlac(rate, blockSize, blocks = 12000 / blockSize) { frame ->
+            when (frame) {
+                in 0 until 4096 -> tone(frame, 8)
+                in 4096 until 8192 -> tone(frame, 256)
+                else -> 0
+            }
+        }
+        return loadModule(fixture).use { createPlayer(rate).use { recordSpectrum(rate, requests) } }
+    }
+
+    private fun Player.recordSpectrum(rate: Int, requests: List<Int>): Captured {
+        val bands = 48
+        val pcm = ShortArray(requests.max() * 2)
+        val levels = ByteArray(bands)
+        val allPcm = ShortArray(24000)
+        val allEnds = ArrayList<Int>()
+        val allLevels = ArrayList<ByteArray>()
+        var written = 0
+        var request = 0
+        var window = 0
+        fun windowEnd(index: Int) = 2048 + (index * rate + 24) / 25
+        while (true) {
+            val size = requests[request++ % requests.size] * 2
+            val samples = render(pcm, 0, size)
+            if (samples == 0) break
+            val first = window
+            while (windowEnd(window) <= (written + samples) / 2) ++window
+            val hasSnapshot = window != first
+            assertEquals(if (hasSnapshot) bands else 0, analyze(levels))
+            if (hasSnapshot) {
+                allEnds += windowEnd(window - 1)
+                allLevels += levels.copyOf()
+            }
+            pcm.copyInto(allPcm, written, endIndex = samples)
+            written += samples
+        }
+        assertEquals(allPcm.size, written)
+        return Captured(allPcm, allEnds, allLevels)
+    }
+
     private fun assertIllegalArgument(block: () -> Unit) {
         assertThrows(IllegalArgumentException::class.java) { block() }
     }
 
     private companion object {
+        private fun tone(frame: Int, bin: Int) =
+            (26000 * sin(2 * PI * frame * bin / 2048)).toInt().toShort()
+
+        // Verbatim FLAC blocks let the fixture control how many frames a decoder chunk returns.
+        private fun spectrumFlac(
+            rate: Int,
+            blockSize: Int,
+            blocks: Int = 1,
+            sample: (Int) -> Short,
+        ): ByteBuffer {
+            val frameSize = 11 + blockSize * Short.SIZE_BYTES
+            return ByteBuffer.allocateDirect(46 + blocks * frameSize).apply {
+                put("fLaC".toByteArray()).putInt(34) // STREAMINFO, followed by a padding block.
+                putShort(blockSize.toShort()).putShort(blockSize.toShort())
+                put(ByteArray(6)) // Frame size not advertised.
+                putLong((rate.toLong() shl 44) or (15L shl 36) or (blocks * blockSize).toLong())
+                put(ByteArray(16)) // No MD5.
+                putInt(0x81000000.toInt())
+                repeat(blocks) { block ->
+                    val start = position()
+                    putInt(0xfff87008.toInt()).put(block.toByte())
+                    putShort((blockSize - 1).toShort())
+                    put(crc(start, 8, 7).toByte())
+                    put(2) // Verbatim subframe.
+                    repeat(blockSize) { putShort(sample(block * blockSize + it)) }
+                    putShort(crc(start, 16, 0x8005).toShort())
+                }
+                rewind()
+            }
+        }
+
+        private fun ByteBuffer.crc(from: Int, bits: Int, polynomial: Int): Int {
+            val highestBit = 1 shl (bits - 1)
+            var crc = 0
+            for (idx in from until position()) {
+                crc = crc xor ((get(idx).toInt() and 255) shl (bits - 8))
+                repeat(8) {
+                    val carry = if (crc and highestBit != 0) polynomial else 0
+                    crc = (crc shl 1) xor carry
+                }
+            }
+            return crc
+        }
+
         private fun wav(): ByteBuffer {
             val samples = 256
             val dataSize = samples * Short.SIZE_BYTES

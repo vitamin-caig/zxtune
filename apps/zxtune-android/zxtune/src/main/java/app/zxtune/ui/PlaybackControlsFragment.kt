@@ -49,10 +49,15 @@ class PlaybackControlsFragment : Fragment() {
                 TrackContextMenu(requireActivity(), view.findViewById(R.id.controls_track_menu))
             viewLifecycleOwner.whenLifecycleStarted {
                 launch {
-                    controller.collect { controller ->
-                        UiUtils.setViewEnabled(view, controller != null)
-                        actions.bindController(controller)
-                        shuffle.bindController(controller)
+                    var boundController: MediaControllerCompat? = null
+                    UiUtils.setViewEnabled(view, false)
+                    shuffleMode.collect { (controller, mode) ->
+                        if (boundController !== controller) {
+                            boundController = controller
+                            UiUtils.setViewEnabled(view, controller != null)
+                            actions.bindController(controller)
+                        }
+                        shuffle.bindController(controller, mode)
                     }
                 }
                 launch {
@@ -113,35 +118,20 @@ class PlaybackControlsFragment : Fragment() {
 
     private class ShuffleModeControl(view: View) {
         private val button = view.findViewById<View>(R.id.controls_sequence_mode)
-        private var shuffleMode = PlaybackStateCompat.SHUFFLE_MODE_INVALID
-            set(value) {
-                field = value
-                button.run {
-                    isEnabled = value != PlaybackStateCompat.SHUFFLE_MODE_INVALID
-                    isActivated = value == PlaybackStateCompat.SHUFFLE_MODE_ALL
-                }
-            }
 
         init {
             bindController(null)
         }
 
-        fun bindController(ctrl: MediaControllerCompat?) {
-            shuffleMode = ctrl?.shuffleMode ?: PlaybackStateCompat.SHUFFLE_MODE_INVALID
+        fun bindController(
+            ctrl: MediaControllerCompat?,
+            mode: Int = PlaybackStateCompat.SHUFFLE_MODE_INVALID,
+        ) {
+            button.isEnabled = mode != PlaybackStateCompat.SHUFFLE_MODE_INVALID
+            button.isActivated = mode == PlaybackStateCompat.SHUFFLE_MODE_ALL
             button.setOnClickListener(ctrl?.transportControls?.let { transport ->
-                {
-                    getNextMode()?.let { newMode ->
-                        transport.setShuffleMode(newMode)
-                        shuffleMode = newMode
-                    }
-                }
+                { transport.sendCustomAction(MainService.CUSTOM_ACTION_TOGGLE_SHUFFLE, null) }
             })
-        }
-
-        private fun getNextMode() = when (shuffleMode) {
-            PlaybackStateCompat.SHUFFLE_MODE_NONE -> PlaybackStateCompat.SHUFFLE_MODE_ALL
-            PlaybackStateCompat.SHUFFLE_MODE_ALL -> PlaybackStateCompat.SHUFFLE_MODE_NONE
-            else -> null
         }
     }
 

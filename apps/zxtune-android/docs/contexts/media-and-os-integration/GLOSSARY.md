@@ -6,7 +6,8 @@ back into it.
 ## Language
 
 **Playback Projection**:
-The OS-facing view of Playback state, position and metadata.
+The OS-facing view of Playback state, position, metadata and accepted modes.
+The playback track supplies title, author and duration, including Playlist overrides.
 _Avoid_: playback state (for the projection), session state
 
 **Media Session**:
@@ -20,6 +21,11 @@ _Avoid_: media service, player service
 **Media Model**:
 The UI client-side model of the Media Session.
 _Avoid_: player model, controller, view model
+
+**Seek Projection**:
+Track duration and position from state and metadata with the same Playback ID on the
+current controller. It ticks locally only from an advancing clock anchor.
+This pairing does not add an occurrence ID to the timestamp-only `seekTo` command.
 
 **Status Notification**:
 The media-style foreground notification mirroring Playback state.
@@ -38,7 +44,8 @@ A hardware or software transport input delivered through the OS.
 _Avoid_: key, control
 
 **Visualizer Port**:
-The cross-process AIDL contract for spectrum levels.
+The cross-process AIDL contract for played spectrum levels from Playback. The client sees a
+count (zero when none is available at the head) or an exception on failure.
 _Avoid_: visualizer service, analyzer
 
 **Persistent Storage**:

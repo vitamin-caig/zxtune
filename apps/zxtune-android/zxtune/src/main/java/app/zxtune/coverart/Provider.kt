@@ -59,7 +59,7 @@ class Provider @VisibleForTesting internal constructor(private val resolve: (Uri
     // uri may be:
     // - raw blob id (if cached or coverart)
     // - vfs entity's coverart url
-    // this is guaranteed by CoverartService.coverArtOf/albumArtOf queried in StatusCallback
+    // this is guaranteed by CoverartService.coverArtOf/albumArtOf queried in StatusPublisher
     private fun loadImageFile(uri: Uri, size: Point?): ByteBuffer? {
         svc.imageFor(uri)?.run {
             pic?.data?.let {

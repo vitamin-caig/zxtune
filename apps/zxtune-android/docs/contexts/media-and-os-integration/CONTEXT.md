@@ -37,13 +37,26 @@ content (VFS), cover-art storage (Cover Art), UI presentation (UI Shell).
 - The control callback maps play, pause, stop, previous, next, seek, custom add actions,
   current-parameter commands, shuffle and repeat to Playback operations
   (`device/media/ControlCallback.kt`).
+- `seekTo` carries only a timestamp. Playback captures the current token on receipt; if the
+  occurrence changes before then, an already-sent seek can affect the new item.
 - Pause maps to stop; there is no pause state (`device/media/ControlCallback.kt`).
-- The status callback projects Playback state and metadata: title, artist, comment,
-  program, strings, channel names, duration, size, media URI and id. It resolves the share
-  URL and cover-art media URIs and preloads lockscreen art for SDK 29 and below
-  (`device/media/StatusCallback.kt`).
+- The status publisher shows queued errors as toasts and projects Playback snapshots into state and
+  metadata: title, artist, comment, program, strings, channel names, duration, size, media
+  URI, id and playback ID. It resolves the share URL and cover-art media URIs and preloads
+  lockscreen art for SDK 29 and below (`device/media/StatusPublisher.kt`).
+- Playback snapshot equality and state extras include Playback ID, Timeline and whether
+  position advances. A Position Hold publishes speed zero without changing play state. A
+  Timeline change refreshes the clock even at the same offset; metadata and its enrichment
+  are scoped by Playback ID, not Timeline.
+- MediaSession uses a `Long` Playback ID and an `Int` Timeline on the wire. Parameter
+  commands and the seek projection decode Playback IDs only in the active ID range.
+- MediaSession uses the playback track's title, author and duration, including values from a
+  Playlist row. Empty title and author are omitted from the corresponding module attributes;
+  display fallbacks do not restore the module's title or author.
 - Navigation Mode maps to MediaSession Shuffle Mode; Track Loop maps to Repeat Mode
-  (`device/media/Utils.kt`).
+  (`device/media/Utils.kt`). The status publisher projects the modes accepted by Playback,
+  including updates after startup loading. The control callback forwards standard setters
+  and app toggle actions to Playback.
 
 ### Notifications and widget
 
@@ -65,9 +78,13 @@ content (VFS), cover-art storage (Cover Art), UI presentation (UI Shell).
 ### UI-facing model
 
 - The Media Model is the activity-scoped client model. It connects to the Media Browser
-  Service, exposes the controller, playback state, metadata, Visualizer and cover-art
-  flows, and interpolates Playback Position client-side while playing
-  (`device/media/MediaModel.kt`).
+  Service and exposes controller, playback state, metadata, shuffle and repeat modes,
+  Visualizer and cover-art flows.
+  A Seek Projection pairs state and metadata from the current controller by Playback ID.
+  It reports the held position or current clock position immediately, then ticks once per second
+  only while advancing. Without a matching ID there is no pair; without Timeline or advance
+  data a matched pair stays static. The model refreshes both inputs on compat session readiness and
+  unregisters callbacks when their controller is retired (`device/media/MediaModel.kt`).
 - It owns a two-entry cover-art bitmap cache and publishes analytics for image loads
   (`device/media/MediaModel.kt`).
 
@@ -76,10 +93,10 @@ content (VFS), cover-art storage (Cover Art), UI presentation (UI Shell).
 - The Visualizer binder is published in MediaSession extras
   (`device/media/MediaSessionControl.java`).
 - `IVisualizer.getSpectrum` is the AIDL contract
-  (`apps/zxtune-android/zxtune/src/main/aidl/app/zxtune/rpc/IVisualizer.aidl`); a proxy
-  adapts client and server. Server failures and most client `RemoteException`s return
-  zero; `DeadObjectException` is rethrown as `IllegalStateException`
-  (`rpc/VisualizerProxy.java`).
+  (`apps/zxtune-android/zxtune/src/main/aidl/app/zxtune/rpc/IVisualizer.aidl`). Playback selects
+  the spectrum at the measured head; the proxy preserves zero when none is available.
+  The client throws `IllegalStateException` on a server
+  failure (`-1` on the wire) or a `RemoteException` (`rpc/VisualizerProxy.java`).
 
 ### Device capabilities
 
@@ -128,7 +145,7 @@ DDD-lite: no independent playback aggregate; it projects the Playback Session.
 ## Code map
 
 - `MainService` — service shell and composition root.
-- `device/media/` — session control, control and status callbacks, audio focus,
+- `device/media/` — session control, control callback and status publisher, audio focus,
   noisy-audio connection, Media Model, utilities.
 - `device/ui/` — status notification, widget, notifications.
 - `device/` — Persistent Storage, permission, power management.
@@ -141,7 +158,7 @@ DDD-lite: no independent playback aggregate; it projects the Playback Session.
 | 1 | Make pause and ducking first-class or remove pause/queue affordances. | High | Medium | Medium |
 | 2 | Split composition root from OS adapter inside the service shell. | High | Medium | Medium |
 | 3 | Unify status notification and widget control construction. | Medium | Low | Low |
-| 4 | Remove duplicate bitmap caches and metadata logic between Media Model and status callback. | Medium | Medium | Low |
+| 4 | Remove duplicate bitmap caches and metadata logic between Media Model and status publisher. | Medium | Medium | Low |
 | 5 | Fix Navigation Mode to MediaSession Shuffle Mode mapping. | Medium | Low | Low |
 | 6 | Make MediaSession a pure projection with no control state. | Medium | Medium | Low |
 | 7 | Decide whether the Visualizer Port should be its own context; publication stays here. | Medium | Medium | Low |

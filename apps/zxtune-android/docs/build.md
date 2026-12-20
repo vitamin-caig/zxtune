@@ -47,6 +47,10 @@ rustore). `develop` build type is only enabled for `fat`. Full variant name, e.g
   The per-variant aliases exist when `zxtune/src/jniTest/` exists. They run the `jniTest`
   suite in a separate JVM and build host libraries via `zxtune:hostJni`. To filter by
   class, use `./gradlew zxtune:testJniTestHostFatMinsdk16DevelopTestSuite --tests <FqTestClass>`.
+- Native JNI fault tests (Linux, C++20 compiler and JDK headers): from the app directory, run
+  `timeout 60s make -C zxtune/src/main/jni/test check`. Set `JAVA_HOME` or pass
+  `jdk.include=/path/to/jdk/include`. This standalone check injects failures in JNI array copies
+  and the analyzer. It does not require Gradle, the Android SDK or a device.
 - All unit tests for a variant: `...testFatMinsdk16DevelopUnitTest`; no build-type
   aggregate task.
 - On-device tests require an emulator/device:

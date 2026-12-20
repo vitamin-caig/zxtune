@@ -78,9 +78,12 @@ this context only launches them.
 
 - Now Playing composes the Visualizer, Brief and Seek fragments
   (`res/layout/now_playing.xml`).
-- The Visualizer fragment combines Playback state and Visualizer data, switches to a stub
-  when not playing, applies cover art, and persists a `ui.visualizer` on/off preference
-  (`ui/VisualizerFragment.kt`).
+- The Spectrum Display polls only while its lifecycle is started, the Now Playing tab is
+  visible, and `ui.visualizer` is on. Its 30 Hz poll continues through zero results while
+  playing, including while waiting for the head to reach the first captured window. It fades
+  once on stop, and cancels on disconnect. An RPC exception ends the current draw loop;
+  returning to the tab or reconnecting can start it again. The fragment also applies cover art
+  (`ui/VisualizerFragment.kt`, `ui/views/SpectrumAnalyzerView.kt`).
 - The Brief fragment presents title, subtitle, strings or comment from MediaMetadata
   (`ui/BriefFragment.kt`). The Information fragment presents location, title, author,
   program, comment and strings (`ui/InformationFragment.kt`).
@@ -89,8 +92,17 @@ this context only launches them.
   (`PlaybackControlsFragment.kt`).
 - The track menu adds the current item and opens share/send, ringtone, properties and
   sound controls (`PlaybackControlsFragment.kt`).
-- Seek maps the seek bar to `seekTo` and the track button to Track Loop. Sound controls
-  read and write the current channel mask through MediaSession custom commands
+- The Seek Control applies duration and position together from the Media Model's Seek
+  Projection. It clears and disables seeking until a matched pair arrives, including on
+  reconnect. A hold shows its explicit position without interpolation; stopped tracks remain
+  seekable. A drag stops sending `seekTo` when it observes a different playback ID or controller.
+  This does not revoke an already-sent timestamp-only seek. If the pair disappears during a
+  drag, the cleared bar accepts only the end of that gesture before disabling, so later keyboard
+  and accessibility input is not blocked. Ending a stale drag resets the thumb to the latest projection.
+  The shuffle and track-loop buttons display mode updates from the Media Model and send
+  toggle actions through MediaSession. Sound controls
+  read and write the current channel mask through MediaSession custom commands. They stop
+  waiting after five seconds or on cancellation; this does not withdraw a sent command
   (`SeekControlFragment.kt`, `SoundControlFragment.kt`).
 
 ### Dialogs and secondary surfaces

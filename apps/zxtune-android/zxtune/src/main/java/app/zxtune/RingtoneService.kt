@@ -25,6 +25,7 @@ import app.zxtune.core.Properties
 import app.zxtune.core.render
 import app.zxtune.device.ui.Notifications
 import app.zxtune.playback.PlayableItem
+import app.zxtune.sound.Frequency
 import app.zxtune.sound.SamplesSource
 import app.zxtune.sound.SamplesTarget
 import app.zxtune.sound.WaveWriteSamplesTarget
@@ -119,7 +120,7 @@ class RingtoneService : LifecycleService() {
 
             target.use {
                 val sampleRate = target.sampleRate
-                item.createPlayer(sampleRate).use {
+                item.createPlayer(Frequency(sampleRate)).use {
                     position = TimeStamp.EMPTY
                     setProperty(Properties.Sound.LOOPED, 1)
                     target.start()

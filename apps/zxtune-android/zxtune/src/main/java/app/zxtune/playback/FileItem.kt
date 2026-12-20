@@ -4,6 +4,7 @@ import android.net.Uri
 import app.zxtune.core.Identifier
 import app.zxtune.core.Module
 import app.zxtune.core.ModuleAttributes
+import app.zxtune.sound.Frequency
 
 internal class FileItem(location: Identifier, private val module: Module) : PlayableItem {
     override val id: Uri
@@ -25,6 +26,6 @@ internal class FileItem(location: Identifier, private val module: Module) : Play
     }
 
     override val properties get() = module
-    override fun createPlayer(samplerate: Int) = module.createPlayer(samplerate)
+    override fun createPlayer(samplerate: Frequency) = module.createPlayer(samplerate)
     override fun release() = module.release()
 }

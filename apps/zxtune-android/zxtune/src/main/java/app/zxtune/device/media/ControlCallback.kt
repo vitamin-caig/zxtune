@@ -9,21 +9,21 @@ import android.support.v4.media.session.PlaybackStateCompat.RepeatMode
 import android.support.v4.media.session.PlaybackStateCompat.ShuffleMode
 import app.zxtune.Logger
 import app.zxtune.MainService
+import app.zxtune.Releaseable
 import app.zxtune.ScanService
 import app.zxtune.TimeStamp.Companion.fromMilliseconds
-import app.zxtune.core.PropertiesAccessor
-import app.zxtune.core.PropertiesModifier
+import app.zxtune.playback.PlaybackParameters
 import app.zxtune.playback.PlaybackService
-import app.zxtune.preferences.RawPropertiesAdapter
+import app.zxtune.playback.service.Playback
 import app.zxtune.utils.getParcelableArrayCompat
-import app.zxtune.utils.getUntyped
-import app.zxtune.utils.ifNotNulls
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
-internal class ControlCallback(
-    private val ctx: Context,
-    private val svc: PlaybackService,
-    private val session: MediaSessionCompat,
-) : MediaSessionCompat.Callback() {
+internal class ControlCallback(private val ctx: Context, private val svc: PlaybackService,) :
+    MediaSessionCompat.Callback(),
+    Releaseable {
+    private val scope = MainScope()
     private val ctrl
         get() = svc.playbackControl
     private val seek
@@ -50,6 +50,10 @@ internal class ControlCallback(
     override fun onCustomAction(action: String, extra: Bundle?) = when (action) {
         MainService.CUSTOM_ACTION_ADD_CURRENT -> addCurrent()
 
+        MainService.CUSTOM_ACTION_TOGGLE_SHUFFLE -> svc.toggleShuffle()
+
+        MainService.CUSTOM_ACTION_TOGGLE_TRACK_LOOP -> svc.toggleTrackLoop()
+
         MainService.CUSTOM_ACTION_ADD -> extra?.getParcelableArrayCompat<Uri>("uris")?.let {
             ScanService.add(ctx, Array(it.size) { idx -> it[idx] as Uri })
         } ?: Unit
@@ -57,78 +61,57 @@ internal class ControlCallback(
         else -> Unit
     }
 
-    override fun onCommand(command: String?, extras: Bundle?, cb: ResultReceiver?) =
+    override fun onCommand(command: String?, extras: Bundle?, cb: ResultReceiver?) {
         when (command) {
-            MainService.COMMAND_SET_CURRENT_PARAMETERS -> ifNotNulls(
-                extras,
-                svc.playbackProperties
-            ) { data, props ->
-                setProperties(data, props)
-                cb?.send(0, data)
-            } ?: cb?.send(-1, null) ?: Unit
+            MainService.COMMAND_SET_CURRENT_PARAMETERS -> {
+                val receiver = cb
+                val data = extras
+                val playbackId = data?.getLong(PlaybackParameters.KEY_PLAYBACK_ID)
+                    ?.let(Playback.Id::decode)
+                if (receiver == null || data == null || playbackId == null) {
+                    receiver?.send(-1, null)
+                } else {
+                    scope.launch {
+                        val applied = svc.setCurrentParameters(playbackId, data)
+                        receiver.send(if (applied) 0 else -1, data.takeIf { applied })
+                    }
+                }
+            }
 
-            MainService.COMMAND_GET_CURRENT_PARAMETERS -> ifNotNulls(
-                extras,
-                svc.playbackProperties,
-                cb
-            ) { query, props, receiver ->
-                getProperties(props, query)
-                receiver.send(0, query)
-            } ?: cb?.send(-1, null) ?: Unit
+            MainService.COMMAND_GET_CURRENT_PARAMETERS -> {
+                val receiver = cb
+                val query = extras
+                val playbackId = query?.getLong(PlaybackParameters.KEY_PLAYBACK_ID)
+                    ?.let(Playback.Id::decode)
+                if (receiver == null || query == null || playbackId == null) {
+                    receiver?.send(-1, null)
+                } else {
+                    scope.launch {
+                        val result = svc.getCurrentParameters(playbackId, query)
+                        receiver.send(if (result != null) 0 else -1, result)
+                    }
+                }
+            }
 
             else -> Unit
         }
+    }
 
     private fun addCurrent() = svc.nowPlaying?.let { ScanService.add(ctx, it) } ?: Unit
 
     override fun onSetShuffleMode(@ShuffleMode mode: Int) = fromShuffleMode(mode)?.let {
         ctrl.sequenceMode = it
-        session.setShuffleMode(mode)
     } ?: Unit
 
     override fun onSetRepeatMode(@RepeatMode mode: Int) = fromRepeatMode(mode)?.let {
         ctrl.trackMode = it
-        session.setRepeatMode(mode)
     } ?: Unit
 
     override fun onPlayFromUri(uri: Uri, extras: Bundle?) = svc.setNowPlaying(uri)
 
+    override fun release() = scope.cancel()
+
     companion object {
         private val LOG = Logger(ControlCallback::class.java.name)
-
-        private fun setProperties(src: Bundle, props: PropertiesModifier) =
-            with(RawPropertiesAdapter(props)) {
-                src.keySet().forEach { key ->
-                    src.getUntyped(key)?.let {
-                        LOG.d { "set prop[$key]=$it" }
-                        setProperty(key, it)
-                    }
-                }
-            }
-
-        private fun getProperties(src: PropertiesAccessor, data: Bundle) =
-            data.keySet().forEach { key ->
-                copyProperty(src, key, data)
-            }
-
-        private fun copyProperty(src: PropertiesAccessor, key: String, data: Bundle) =
-            when (val obj = data.getUntyped(key)) {
-                is String -> src.getProperty(key, obj).let {
-                    LOG.d { "get prop[$key, $obj]=$it" }
-                    data.putString(key, it)
-                }
-
-                is Long -> src.getProperty(key, obj).let {
-                    LOG.d { "get prop[$key, $obj]=$it" }
-                    data.putLong(key, it)
-                }
-
-                is Int -> src.getProperty(key, obj.toLong()).let {
-                    LOG.d { "get prop[$key, $obj]=$it" }
-                    data.putInt(key, it.toInt())
-                }
-
-                else -> Unit
-            }
     }
 }
