@@ -41,11 +41,12 @@ Integration), event transport (Telemetry).
 
 - `RingtoneService` is a non-exported `LifecycleService` in `:service`
   (`RingtoneService.kt`, `src/main/AndroidManifest.xml`).
-- A Ringtone Job takes a Track URI and a duration in seconds
+- A Ringtone Job takes the current Track's engine Location and a duration in seconds
   (`RingtoneService.kt`).
-- It loads the first Playable Item through Playback's `FileIterator`, then renders it at
-  the WAV target rate, looped, for the requested duration; a short fill is zero-filled
-  before writing, never padded with stale samples (`RingtoneService.kt`).
+- It opens that exact Track, including its Subpath, and does not browse siblings, expand
+  containers or playlists, or draw from feeds (`RingtoneLoader.kt`).
+- It renders at the WAV target rate, looped, for the requested duration, and zero-fills
+  a short render before writing (`RingtoneService.kt`).
 - Output is `<moduleId>_<seconds>.wav` under the public Ringtones directory; module id is
   the CRC property or a URI hash (`RingtoneService.kt`).
 - MediaStore is queried and updated or inserted by data path; the row is set as the actual
@@ -107,9 +108,9 @@ DDD-lite: no durable aggregate.
 
 - Durable: none. Ringtone files and MediaStore rows are OS-owned; Playlist Tracks are
   owned by Playlist.
-- In-memory: active Import Job, active Ringtone Job, the current share/send request and
-  the plugin cursor.
-- Not owned here: Playlist database, VFS tree, Playable Item or Engine Module,
+- In-memory: active Import Job, active Ringtone Job and its accepted item, the current
+  share/send request and the plugin cursor.
+- Not owned here: Playlist database, VFS tree, Engine Modules directly,
   MediaSession, notification channels, telemetry buffer.
 
 ## Invariants
@@ -120,6 +121,7 @@ DDD-lite: no durable aggregate.
 - Import Orchestration progress is a separate notification from the playback status
   notification.
 - No job survives process death; there is no durable job queue.
+- A Ringtone Job releases its Playable Item even if cancellation prevents conversion from starting.
 
 ## Ports
 
@@ -129,7 +131,7 @@ DDD-lite: no durable aggregate.
 - No Port for Import Orchestration, Ringtone or Sharing; they are internal service/activity
   entry points.
 - Consumes the **Playlist Port**, **VFS Port**, **Media & OS Integration** notifications,
-  **Native Engine Gateway** detection/rendering and Playback's `FileIterator`.
+  and **Native Engine Gateway** detection, exact loading and rendering.
 
 ## Code map
 
@@ -139,7 +141,7 @@ DDD-lite: no durable aggregate.
 - `PluginsProvider.java` — Plugins Port and plugin projection.
 - `ResultActivity.kt` — permission/external-action broker.
 - `core/Scanner.java` — recursive detection and playlist-file expansion.
-- `playback/FileIterator.java` — Ringtone source loading.
+- `RingtoneLoader.kt` — scoped loading for Ringtone conversion.
 - `device/ui/Notifications.kt` — progress and event notifications.
 - `src/main/AndroidManifest.xml` — zero-UI activities, services and providers.
 
@@ -149,7 +151,6 @@ DDD-lite: no durable aggregate.
 | --- | --- | --- | --- | --- |
 | 1 | Give Import Orchestration a first-class job model: request, progress, cancel, result, deduplication. | High | High | Medium |
 | 2 | Move Import Orchestration to Playlist or a dedicated context. | Medium | Medium | Medium |
-| 3 | Decouple Ringtone from `FileIterator`; load through VFS and the Engine Gateway. | Medium | Medium | Low |
 | 4 | Publish the full plugin capability model, not a lossy display enum. | Medium | Low | Low |
 | 5 | Split `ResultActivity`'s broker into feature-owned scoped contracts. | Medium | Low | Medium |
 | 6 | Unify sharing, sending and ringtone metadata instead of reading MediaMetadata and Playback items differently. | Medium | Medium | Low |
@@ -177,7 +178,7 @@ DDD-lite: no durable aggregate.
 - Playlist — Import Orchestration target and Playlist Track ownership.
 - VFS & Browsing — Locations, playlist files and content URIs.
 - Native Engine Gateway — detection, rendering and plugin enumeration.
-- Playback — `FileIterator` used by Ringtone.
+- Playback — shares the `PlayableItem` capability, not playback state or navigation.
 - Media & OS Integration — notifications and persistent-storage actions.
 - UI Shell — launches Import Orchestration, Ringtone, Share/Send and permission requests.
 - Telemetry — import, ringtone and social events.

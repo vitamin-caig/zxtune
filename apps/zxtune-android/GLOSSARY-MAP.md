@@ -44,8 +44,8 @@ relationships; contexts are not packages or processes.
 - Playback reads Playlist and VFS, and consumes Renderers from Native Engine Gateway.
 - Media & OS Integration projects Playback state into OS surfaces, publishes the Visualizer
   Port, and calls VFS and System Services for metadata and import actions.
-- System Services imports into Playlist, creates ringtones through Playback and the Engine
-  Gateway, shares through VFS and publishes the Plugins Port.
+- System Services imports into Playlist, uses Native Engine Gateway for exact ringtone
+  track loads, shares through VFS and publishes the Plugins Port.
 - UI Shell consumes VFS, Playlist, Preferences, Cover Art and Plugins, talks to Playback
   through Media & OS Integration, and launches System Services actions.
 - Preferences stores Feature Preferences for UI Shell, Playback and Media & OS Integration,
