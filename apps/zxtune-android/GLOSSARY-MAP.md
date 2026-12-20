@@ -8,7 +8,7 @@ relationships; contexts are not packages or processes.
 
 - [Native Engine Gateway](./docs/contexts/native-engine-gateway/GLOSSARY.md): adapts the
   C++ engine to app-facing Track, Renderer (including Rendered Loop),
-  Properties, synchronized Engine Options, Detection and Plugin contracts.
+  Properties, synchronized Engine Options, Exact Load, Detection and Plugin contracts.
 - [VFS & Browsing](./docs/contexts/vfs-and-browsing/GLOSSARY.md): virtual file tree,
   roots, archive overlay/index, content cache, VFS Port, full and browser resolve, misses and
   failures, client-scoped progress.

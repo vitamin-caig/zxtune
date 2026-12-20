@@ -9,7 +9,7 @@ open questions; target architecture is out of scope.
   packages or processes.
 - The external C++ engine is modelled by the Native Engine Gateway's consumer-side Engine
   Boundary Contract, including PCM counts and the position and loop marker of the first
-  sample delivered by each nonempty render.
+  sample delivered by each nonempty render. It also defines exact loading of a concrete Location.
 - Cross-process contracts are Ports, documented in the publishing context.
 
 ## Contexts

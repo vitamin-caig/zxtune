@@ -91,5 +91,9 @@ Analyzer levels in the 0..100 range derived from rendered samples.
 _Avoid_: visualization data, levels
 
 **Detection**:
-The engine operation that enumerates Tracks and Pictures in data.
+The engine operation that enumerates Tracks and Pictures in data. Scanner may stop
+opening directory or playlist entries between native Detection calls.
 _Avoid_: scan (for engine detection), indexing
+
+**Exact Load**:
+Opening a concrete Location without Detection. The returned Module is owned by the caller.

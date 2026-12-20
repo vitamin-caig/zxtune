@@ -89,6 +89,9 @@ app-facing models; the gaps below are what consumers must account for.
 - Every `core.Module` implements Additional Files; `Core` resolves names through VFS. JNI
   returns `null` for both "unsupported" and "nothing unresolved", so the resolution loop
   and top-level heuristic are reimplemented in the app.
+- `Scanner.loadExact` opens one concrete Location without Detection. It reuses the
+  archive cache only for nonempty Subpaths. `Core` owns the Module until it resolves
+  root Additional Files and registers embedded artwork; failures release the Module.
 - If C++ detects a module but Additional Files resolution leaves a null holder, JNI
   rejects the null handle as `IllegalArgumentException`, not `ResolvingException`;
   Scanner's archive fallback catches only `ResolvingException`.
@@ -114,6 +117,8 @@ app-facing models; the gaps below are what consumers must account for.
   `fs/archives/ArchivesService.java`; upstream `src/core/module_detect.h`,
   `src/core/plugins/player_plugin.h`; JNI
   `apps/zxtune-android/zxtune/src/main/jni/module.cpp`.
+- A `Scanner.Callback` can end directory and playlist expansion between entries. The
+  current native scan still finishes; the callback owns every Module delivered to it.
 
 ## Entities
 
