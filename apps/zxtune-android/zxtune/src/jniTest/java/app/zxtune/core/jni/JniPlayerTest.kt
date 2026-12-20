@@ -8,6 +8,7 @@ import app.zxtune.core.render
 import app.zxtune.use
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -98,6 +99,22 @@ class JniPlayerRenderTest {
             assertIllegalArgument { player.render(ShortArray(4), 1, 2) }
             assertIllegalArgument { player.render(ShortArray(4), 0, 6) }
             assertIllegalArgument { player.render(ShortArray(4), 4, 2) }
+        }
+    }
+
+    @Test
+    fun sampledWavReplaysAfterSeekingToZeroAtEof() = loadModule(wav()).use {
+        createPlayer(SAMPLE_RATE).use {
+            val initial = ShortArray(512)
+            assertEquals(initial.size, render(initial))
+            assertTrue(initial.any { it != 0.toShort() })
+            assertEquals(0, render(ShortArray(2)))
+
+            position = BEGINNING
+            assertEquals(0L, renderedLoop)
+            val replay = ShortArray(initial.size)
+            assertEquals(initial.size, render(replay))
+            assertArrayEquals(initial, replay)
         }
     }
 
@@ -263,6 +280,19 @@ class JniPlayerRenderTest {
     }
 
     private companion object {
+        private fun wav(): ByteBuffer {
+            val samples = 256
+            val dataSize = samples * Short.SIZE_BYTES
+            return ByteBuffer.allocateDirect(44 + dataSize).order(ByteOrder.LITTLE_ENDIAN).apply {
+                put("RIFF".toByteArray()).putInt(36 + dataSize).put("WAVE".toByteArray())
+                put("fmt ".toByteArray()).putInt(16).putShort(1).putShort(1)
+                putInt(SAMPLE_RATE).putInt(SAMPLE_RATE * 2).putShort(2).putShort(16)
+                put("data".toByteArray()).putInt(dataSize)
+                repeat(samples) { putShort((it * 64).toShort()) }
+                rewind()
+            }
+        }
+
         private fun stereoShortCount(milliseconds: Long) =
             (milliseconds * SAMPLE_RATE / 1000).toInt() * 2
 
