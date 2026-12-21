@@ -35,16 +35,14 @@ internal class FileOperation @VisibleForTesting constructor(
         Api.instance()
     )
 
-    override fun call() = maybeResolve()?.let {
-        makeResult()
-    }
+    override fun call() = (resolve().getOrNull() as? VfsFile)?.let { makeResult() }
 
-    private fun maybeResolve() = resolver.resolve(id.dataLocation) as? VfsFile
+    private fun resolve() = resolver.resolve(id.dataLocation)
 
     override fun status(): Cursor? = null
 
     fun consumeContent(out: WritableByteChannel) {
-        val file = maybeResolve() ?: throw IOException("Failed to resolve $id")
+        val file = resolve().getOrThrow() as? VfsFile ?: throw IOException("Failed to resolve $id")
         val rawData = readData(file)
         if (id.subPath.isEmpty()) {
             LOG.d { "Streaming $size/${rawData.limit()} bytes from $id" }

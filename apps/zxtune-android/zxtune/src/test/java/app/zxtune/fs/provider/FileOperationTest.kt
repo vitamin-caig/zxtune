@@ -14,6 +14,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -65,7 +66,7 @@ class FileOperationTest {
     fun `not a file resolved`() {
         val obj = mock<VfsDir>()
         resolver.stub {
-            on { resolve(any()) } doReturn obj
+            on { resolve(any()) } doReturn Result.success(obj)
         }
         underTest().run {
             assertEquals(null, call())
@@ -76,9 +77,20 @@ class FileOperationTest {
     }
 
     @Test
+    fun `lookup failure yields no metadata but aborts streaming with the original error`() {
+        val failure = IOException("Offline")
+        resolver.stub { on { resolve(fileUri) } doReturn Result.failure(failure) }
+        underTest().run {
+            assertNull(call())
+            assertSame(failure, assertThrows<IOException> { consumeContent(result) })
+        }
+        verify(resolver, times(2)).resolve(fileUri)
+    }
+
+    @Test
     fun `columns content`() {
         resolver.stub {
-            on { resolve(any()) } doReturn file
+            on { resolve(any()) } doReturn Result.success(file)
         }
         underTest().run {
             checkNotNull(call()).run {
@@ -122,7 +134,7 @@ class FileOperationTest {
     @Test
     fun `failed to read`() {
         resolver.stub {
-            on { resolve(any()) } doReturn file
+            on { resolve(any()) } doReturn Result.success(file)
         }
         reader.stub {
             on { invoke(any()) } doAnswer { throw IOException() }
@@ -141,7 +153,7 @@ class FileOperationTest {
             (idx + 1).toByte()
         }
         resolver.stub {
-            on { resolve(any()) } doReturn file
+            on { resolve(any()) } doReturn Result.success(file)
         }
         reader.stub {
             on { invoke(any()) } doReturn ByteBuffer.wrap(fileContent)
@@ -176,7 +188,7 @@ class FileOperationTest {
             (idx + 1).toByte()
         }
         resolver.stub {
-            on { resolve(any()) } doReturn file
+            on { resolve(any()) } doReturn Result.success(file)
         }
         reader.stub {
             on { invoke(any()) } doReturn fileContent

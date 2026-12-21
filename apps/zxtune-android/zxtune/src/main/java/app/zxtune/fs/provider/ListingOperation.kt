@@ -29,7 +29,7 @@ internal class ListingOperation(
         builder.sort(dir.comparator).getResult(schema)
     }
 
-    private fun maybeResolve() = resolver.resolve(uri) as? VfsDir
+    private fun maybeResolve() = resolver.resolve(uri).getOrThrow() as? VfsDir
 
     override fun status() = builder.status
 }

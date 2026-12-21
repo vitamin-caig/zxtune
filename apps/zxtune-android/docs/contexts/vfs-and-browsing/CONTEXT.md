@@ -25,8 +25,9 @@ Playlist storage, cover-art storage, UI presentation, analytics policy.
 - Directories are live enumerators; there is no snapshot model (`fs/VfsDir.kt`).
 - VFS file size is display text in implementation-specific units, not a byte count
   (`fs/VfsFile.kt`).
-- Root resolution is internal. The composite root tries each subroot and swallows
-  per-root exceptions (`fs/VfsRoot.kt`, `fs/VfsRootComposite.java`).
+- Root resolution is internal. A composite root tries its subroots until one matches.
+  If none match, it propagates the first failure, if any. Cancellation stops the lookup
+  immediately (`fs/VfsRoot.kt`, `fs/VfsRootComposite.java`).
 - VFS Capabilities are a string-keyed bus covering share URL, search engine, comparator,
   feed, cache path, file, download URIs, icon and icon URI, permission intent, input
   stream, file descriptor and cover-art URI; values are cast at access
@@ -88,13 +89,15 @@ Playlist storage, cover-art storage, UI presentation, analytics policy.
 - Each feed query gets a fresh iterator and returns at most one file. Cancellation is
   checked around iterator calls without interrupting them. Failures that reach the
   provider propagate to the client; absence and exhaustion end the feed. Some sources
-  and the resolver already turn failures into absence (`fs/provider/Provider.kt`).
-- Resolution caches up to ten objects and turns failures into `null`
-  (`fs/provider/CachingResolver.kt`).
+  already turn failures into absence (`fs/provider/Provider.kt`).
+- The synchronous Provider resolver returns successful entries or misses separately from
+  failures. It caches up to ten entries, not misses or failures. A requested archive analysis
+  can fail; an absent archive entry is a miss (`fs/provider/CachingResolver.kt`, `fs/VfsArchive.java`).
 - Listing classifies files by archive module count; `REMOTE` and `UNKNOWN` do not mean
   what their names suggest (`fs/provider/SchemaSource.kt`).
 - Notifications cover missing network, limited storage access and missing playlist
-  storage (`fs/provider/NotificationsSource.kt`).
+  storage (`fs/provider/NotificationsSource.kt`). Notification and file metadata queries
+  are best-effort: the resolver logs lookup failures, and the queries return no cursor.
 - File export streams raw data, or unpacked archive data through the Engine Gateway
   (`fs/provider/FileOperation.kt`).
 
@@ -126,8 +129,8 @@ DDD-lite: only lifecycle-bearing objects are aggregates.
 - Content cache and Archive Index are disposable; cached content may be served stale on
   network failure.
 - VFS Port operations may return partial results. The Provider rethrows
-  `OperationCanceledException` rather than returning an error row. Resolve returns
-  `null` if the resolver returns `null`, even after canceled progress.
+  `OperationCanceledException` rather than returning an error row. Resolver cancellation
+  is thrown rather than returned as a failed lookup.
 
 ## Ports
 
@@ -157,7 +160,6 @@ DDD-lite: only lifecycle-bearing objects are aggregates.
 | 3 | Make Archive Index an explicit subcontext or service with its own invalidation policy. | Medium | Medium | Low |
 | 4 | Define one cache ownership model for content cache, Archive Index and catalog metadata. | High | Medium | Medium |
 | 5 | Replace string-keyed VFS Capabilities with typed capability interfaces. | High | Medium | Medium |
-| 6 | Fix VFS Port and composite resolution error propagation so failures are not swallowed. | Medium | Low | Low |
 | 7 | Synchronize or isolate listing cursor building between enumeration and status threads. | Medium | Low | Medium |
 | 8 | Rename or redesign `REMOTE`/`UNKNOWN` file types. | Low | Low | Low |
 | 9 | Remove Radio root duplication or model it as a first-class Feed view. | Low | Low | Low |

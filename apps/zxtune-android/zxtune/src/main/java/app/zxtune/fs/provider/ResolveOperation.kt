@@ -26,7 +26,7 @@ internal class ResolveOperation(
         this.done = done
         this.total = total
         callback.onStatusChanged()
-    }
+    }.getOrThrow()
 
     override fun status() = StatusBuilder.makeProgress(done, total)
 }

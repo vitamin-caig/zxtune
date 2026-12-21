@@ -6,10 +6,14 @@
 package app.zxtune.fs;
 
 import android.net.Uri;
+import android.os.OperationCanceledException;
 import androidx.annotation.Nullable;
 import androidx.core.util.ObjectsCompat;
 import app.zxtune.Log;
+import app.zxtune.utils.CancellationKt;
+import java.io.IOException;
 import java.util.ArrayList;
+import java.util.concurrent.CancellationException;
 
 class VfsRootComposite extends StubObject implements VfsRoot {
 
@@ -37,19 +41,37 @@ class VfsRootComposite extends StubObject implements VfsRoot {
 
     @Override
     @Nullable
-    public VfsObject resolve(Uri uri) {
+    public VfsObject resolve(Uri uri) throws IOException {
         if (matchScheme(uri.getScheme())) {
             return this;
         }
+        Exception failure = null;
         for (VfsRoot root : subRoots) {
             try {
                 final VfsObject obj = root.resolve(uri);
                 if (obj != null) {
                     return obj;
                 }
+            } catch (OperationCanceledException | CancellationException e) {
+                throw e;
             } catch (Exception e) {
+                if (CancellationKt.isThreadInterruption(e)) {
+                    Thread.currentThread().interrupt();
+                    final CancellationException cancellation =
+                            new CancellationException(e.getMessage());
+                    cancellation.initCause(e);
+                    throw cancellation;
+                }
                 Log.w(TAG, e, "Failed to resolve %s", uri.toString());
+                if (failure == null) {
+                    failure = e;
+                }
             }
+        }
+        if (failure instanceof IOException) {
+            throw (IOException) failure;
+        } else if (failure != null) {
+            throw new IOException(failure);
         }
         return null;
     }
