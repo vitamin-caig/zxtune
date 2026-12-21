@@ -6,13 +6,14 @@
         android:layout_margin="@dimen/spacing_full"
         android:orientation="horizontal">
 
-    <app.zxtune.ui.views.SpectrumAnalyzerView
+    <app.zxtune.ui.visualizer.SpectrumAnalyzerView
             android:id="@+id/spectrum"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             custom:spectrumBarsColor="?colorControlNormal"
             android:clickable="false"
-            android:focusable="false" />
+            android:focusable="false"
+            android:visibility="gone" />
 
     <ImageView
             android:id="@+id/coverart"
@@ -21,4 +22,15 @@
             android:clickable="false"
             android:focusable="false"
             android:src="@drawable/background_faded" />
+
+    <app.zxtune.ui.visualizer.TrackerPatternView
+            android:id="@+id/tracker_pattern"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:padding="@dimen/spacing_full"
+            android:textColor="?android:attr/textColorPrimary"
+            android:textSize="14sp"
+            custom:trackerMinTextSize="6sp"
+            android:visibility="gone" />
 </FrameLayout>

@@ -78,9 +78,41 @@ this context only launches them.
 
 - Now Playing composes the Visualizer, Brief and Seek fragments
   (`res/layout/now_playing.xml`).
-- The Visualizer fragment combines Playback state and Visualizer data, switches to a stub
-  when not playing, applies cover art, and persists a `ui.visualizer` on/off preference
-  (`ui/VisualizerFragment.kt`).
+- `ui.visualizer` stores Off, Spectrum or Tracker; Tracker is the default. Tracker
+  shows monospaced rows over cover art with a transparent background. The font scales down
+  to fit, but never below the layout minimum; remaining overflow is trimmed at the right.
+  At full font size the pattern pane is centered horizontally. The selection
+  band stays centered vertically even at pattern boundaries. The layout uses the theme's
+  primary text color. Only the selected row is opaque: it reverses the theme's text and
+  background colors. Both overlays poll only on the visible, started Now Playing page during
+  playback and hide immediately when playback stops. Tracker caches rows by
+  connection, holder generation and pattern (indices 0–255; other indices are unavailable).
+  The row cache evicts least recently used patterns to fit a 512 KiB estimated memory budget.
+  The Display Visualizer keeps Spectrum polling when switching between direct Spectrum
+  and Tracker fallback on the same endpoint. Tracker falls back to Spectrum after 200 ms
+  without a valid frame. It clears a known-stale pattern immediately and never changes the
+  saved mode. On a cache miss the controller compares the requested generation and pattern with
+  the displayed frame before fetching text, and clears only a stale Tracker frame. Tracker draws
+  nothing if its padded viewport cannot fit one minimum-size row and column; this does not
+  trigger fallback. Both views handle their own drawing size. The fragment
+  owns view lifetime and hides overlays on view stop, even after frame collection is cancelled.
+  Each overlay shows itself on render and hides itself on request. Endpoint reads are serialized
+  separately for Tracker and Spectrum (`ui/visualizer/`). Polling jobs share the endpoint's locks until
+  the last job exits, including canceled jobs waiting for a blocking read to return.
+  A latest-frame flow selects the overlay.
+  Spectrum immediately decays between samples by elapsed time. Tracker places each confirmed
+  row under the selection band immediately, without interpolating between rows.
+  Changing the media item or endpoint, leaving Tracker mode, or losing visibility clears
+  the displayed pattern.
+  Each overlay reports rendering metrics on view lifecycle destruction, not detachment,
+  and skips the report if it never drew a frame. Spectrum keeps `ui/visualizer`: it accumulates
+  counters across animation runs and takes one statistics snapshot at view destruction.
+  Tracker emits `ui/visualizer/tracker`:
+  `w`/`h` are the latest padded drawing dimensions in pixels, `frames` counts draws,
+  `resync` counts draws over the refresh interval sampled at attachment (60 Hz fallback),
+  and `avg` is mean draw time in microseconds. `cols`/`rows` are the latest whole-cell
+  capacity and `fontsize` is rounded
+  pixels. Draw time includes text fitting when needed, not the interval between draws.
 - The Brief fragment presents title, subtitle, strings or comment from MediaMetadata
   (`ui/BriefFragment.kt`). The Information fragment presents location, title, author,
   program, comment and strings (`ui/InformationFragment.kt`).
@@ -155,7 +187,8 @@ UI Shell owns no IPC port. It consumes:
 - `ui/playlist/` — PlaylistFragment, Model, Entry, ViewAdapter, Save/Statistics dialogs.
 - `ui/NowPlayingFragment.kt`, `PlaybackControlsFragment.kt`, `SeekControlFragment.kt`,
   `SoundControlFragment.kt`, `BriefFragment.kt`, `InformationFragment.kt`.
-- `ui/VisualizerFragment.kt`, `ui/views/SpectrumAnalyzerView.kt`.
+- `ui/VisualizerFragment.kt` — visualizer lifecycle and overlay selection.
+- `ui/visualizer/` — mode model, display data selection and rendering.
 - `ui/RingtoneFragment.kt`, `ui/PersistentStorageSetupFragment.kt`, `ui/AboutFragment.kt`.
 
 ## Seams and simplification candidates

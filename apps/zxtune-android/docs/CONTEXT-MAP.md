@@ -21,7 +21,7 @@ open questions; target architecture is out of scope.
 | [Playlist](./contexts/playlist/CONTEXT.md) | Owns the durable ordered Playlist, Playlist Port, Saved Playlist export/parsing and statistics. |
 | [Playback](./contexts/playback/CONTEXT.md) | Owns the Playback Session, Transport, iterators, Navigation Mode and current item. |
 | [Media & OS Integration](./contexts/media-and-os-integration/CONTEXT.md) | Owns MediaSession, media buttons, notifications, widget, audio focus, noisy-audio and persistent storage capability. |
-| [UI Shell](./contexts/ui-shell/CONTEXT.md) | Owns activities, pages, presentation models, selection, navigation and presentation state. |
+| [UI Shell](./contexts/ui-shell/CONTEXT.md) | Owns activities, pages, presentation models, selection, navigation, Visual Frames and presentation state. |
 | [Cover Art](./contexts/cover-art/CONTEXT.md) | Owns Picture storage, image resolution, cover selection and the Cover Art Port; consumers own bitmap caches. |
 | [Preferences & Settings](./contexts/preferences-and-settings/CONTEXT.md) | Owns the typed preference store, Port, settings catalogue and Engine Options bridge. |
 | [Telemetry](./contexts/telemetry/CONTEXT.md) | Owns telemetry events, traces, URL encoding, dispatch and the in-memory offline buffer. |

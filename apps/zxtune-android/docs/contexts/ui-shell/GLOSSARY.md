@@ -58,6 +58,18 @@ _Avoid_: filter, lookup
 The page combining a logarithmic spectrum display, brief track information and seek controls.
 _Avoid_: main screen, player
 
+**Tracker Mode**:
+Now Playing visualizer that highlights a render row in the current pattern. Spectrum is its
+fallback, not a change to the selected mode.
+
+**Display Visualizer**:
+Controller that polls the selected mode, handles Tracker fallback, and publishes the latest Visual
+Frame. Tracker caches rows for the current playback generation.
+
+**Visual Frame**:
+Latest data for one overlay, or Clear to hide both. Spectrum animates decay locally;
+Tracker positions confirmed rows without interpolation.
+
 **Playback Controls**:
 The persistent transport bar outside the pager.
 _Avoid_: controls (bare), player bar
