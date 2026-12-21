@@ -110,21 +110,22 @@ class ClientProviderTest {
     private val unknownUri = fastDirContent.first().uri
 
     private val resolver = mock<Resolver> {
-        on { resolve(fastUri) } doReturn fastDir
-        on { resolve(slowUri) } doReturn slowDir
-        on { resolve(deepUri) } doReturn deepDir
-        on { resolve(failedUri) } doReturn failedDir
-        on { resolve(hangingUri) } doReturn hangingDir
-        on { resolve(eq(fastUri), any()) } doReturn fastDir
+        on { resolve(fastUri) } doReturn Result.success(fastDir)
+        on { resolve(slowUri) } doReturn Result.success(slowDir)
+        on { resolve(deepUri) } doReturn Result.success(deepDir)
+        on { resolve(failedUri) } doReturn Result.success(failedDir)
+        on { resolve(hangingUri) } doReturn Result.success(hangingDir)
+        on { resolve(eq(fastUri), any()) } doReturn Result.success(fastDir)
         on { resolve(eq(slowUri), any()) } doAnswer {
             val progress = it.getArgument<ProgressCallback>(1)
             for (idx in 10..50 step 10) {
                 Thread.sleep(1100)
                 progress.onProgressUpdate(idx, 50)
             }
-            slowDir
+            Result.success(slowDir)
         }
-        on { resolve(eq(failedUri), any()) } doThrow Error("Failed to resolve")
+        on { resolve(eq(failedUri), any()) } doReturn
+            Result.failure(IllegalStateException("Failed to resolve"))
     }
     private val schema = mock<SchemaSource> {
         on { resolved(any()) } doAnswer {
@@ -282,9 +283,9 @@ class ClientProviderTest {
         val networkUri = Uri.parse("radio:/")
         resolver.stub {
             on { resolve(networkUri) } doAnswer {
-                mock<VfsDir> {
+                Result.success(mock<VfsDir> {
                     on { uri } doReturn networkUri
-                }
+                })
             }
         }
         runTest(dispatcher) {
@@ -321,7 +322,7 @@ class ClientProviderTest {
             }
         }
         resolver.stub {
-            on { resolve(noPermissionsUri) } doReturn noPermissionsDir
+            on { resolve(noPermissionsUri) } doReturn Result.success(noPermissionsDir)
         }
 
         permissionQueryIntent = noPermissionsIntent

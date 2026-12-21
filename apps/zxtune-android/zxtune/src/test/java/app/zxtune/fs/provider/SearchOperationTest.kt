@@ -68,7 +68,7 @@ class SearchOperationTest {
             }
         }
         resolver.stub {
-            on { resolve(any()) } doReturn rootDir
+            on { resolve(any()) } doReturn Result.success(rootDir)
         }
         with(SearchOperation(uri, resolver, schema, callback, query)) {
             assertEquals(null, status())
@@ -108,7 +108,7 @@ class SearchOperationTest {
         val file3 = TestFile(4, "Unused")
         val object3 = makeFileObject(file3)
         resolver.stub {
-            on { resolve(any()) } doReturn root
+            on { resolve(any()) } doReturn Result.success(root)
         }
         with(SearchOperation(uri, resolver, schema, callback, query)) {
             assertEquals(null, status())

@@ -65,7 +65,7 @@ class ResolveOperationTest {
     @Test
     fun `resolve file no progress`() {
         resolver.stub {
-            on { resolve(any(), any()) } doReturn file
+            on { resolve(any(), any()) } doReturn Result.success(file)
         }
         schema.stub {
             on { resolved(any()) } doReturn fileObject
@@ -94,7 +94,7 @@ class ResolveOperationTest {
         resolver.stub {
             on { resolve(any(), any()) } doAnswer {
                 it.getArgument<ProgressCallback>(1).onProgressUpdate(12, 34)
-                dir
+                Result.success(dir)
             }
         }
         schema.stub {
@@ -126,7 +126,7 @@ class ResolveOperationTest {
     @Test
     fun `resolved unknown object`() {
         resolver.stub {
-            on { resolve(any(), any()) } doReturn file
+            on { resolve(any(), any()) } doReturn Result.success(file)
         }
         with(ResolveOperation(file.uri, resolver, schema, callback)) {
             call()!!.run {

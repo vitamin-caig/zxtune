@@ -4,9 +4,13 @@ import android.net.Uri
 import androidx.annotation.VisibleForTesting
 import androidx.collection.lruCache
 import app.zxtune.Logger
+import app.zxtune.fs.Vfs
 import app.zxtune.fs.VfsArchive
 import app.zxtune.fs.VfsObject
 import app.zxtune.utils.ProgressCallback
+import app.zxtune.utils.isThreadInterruption
+import app.zxtune.utils.rethrowCancellation
+import kotlin.coroutines.cancellation.CancellationException
 
 internal class CachingResolver(cacheSize: Int = 10) : Resolver {
 
@@ -21,11 +25,25 @@ internal class CachingResolver(cacheSize: Int = 10) : Resolver {
         }
     })
 
-    override fun resolve(uri: Uri) =
-        cache.get(uri) ?: runCatching { VfsArchive.resolve(uri) }.getOrNull()
-            ?.also { cache.put(uri, it) }
+    override fun resolve(uri: Uri) = resolveCached(uri) { VfsArchive.resolve(uri) }
 
     override fun resolve(uri: Uri, cb: ProgressCallback) =
-        cache.get(uri) ?: runCatching { VfsArchive.resolveForced(uri, cb) }.getOrNull()
-            ?.also { cache.put(uri, it) }
+        resolveCached(uri) { VfsArchive.resolveForced(uri, cb) }
+
+    private inline fun resolveCached(uri: Uri, lookup: () -> VfsObject?): Result<VfsObject?> {
+        cache.get(uri)?.let { return Result.success(it) }
+        return try {
+            Result.success(lookup()?.also { cache.put(uri, it) })
+        } catch (_: Vfs.Unresolved) {
+            Result.success(null)
+        } catch (e: Exception) {
+            e.rethrowCancellation()
+            if (e.isThreadInterruption()) {
+                Thread.currentThread().interrupt()
+                throw CancellationException(e.message).apply { initCause(e) }
+            }
+            LOG.w(e) { "Failed to resolve $uri" }
+            Result.failure(e)
+        }
+    }
 }
