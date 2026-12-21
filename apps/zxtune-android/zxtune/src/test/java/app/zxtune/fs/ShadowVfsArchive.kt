@@ -10,6 +10,8 @@ class ShadowVfsArchive {
     companion object {
         val doResolve = mock<(Uri, ProgressCallback?) -> VfsObject?>()
 
+        fun unresolved() = Vfs.Unresolved("Missing")
+
         @JvmStatic
         fun resolveForced(uri: Uri, cb: ProgressCallback) = doResolve(uri, cb)
 

@@ -9,8 +9,11 @@ import app.zxtune.fail
 import app.zxtune.fs.provider.Schema
 import app.zxtune.fs.provider.VfsProviderClient
 import java.util.concurrent.Executors
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.emptyFlow
@@ -30,6 +33,7 @@ import org.mockito.kotlin.argThat
 import org.mockito.kotlin.clearInvocations
 import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.doSuspendableAnswer
 import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.inOrder
@@ -274,6 +278,21 @@ class ModelTest {
     }
 
     @Test
+    fun `provider cancellation clears browse progress without reporting an error`() {
+        vfsClient.stub {
+            on { resolve(any(), any()) } doThrow CancellationException("Canceled")
+        }
+        execute { browse(testUri) }
+
+        inOrder(vfsClient, progressObserver) {
+            verify(progressObserver).invoke(-1)
+            verifyBlocking(vfsClient) { resolve(eq(testUri), any()) }
+            verify(progressObserver).invoke(null)
+        }
+        verifyNoMoreInteractions(errorsObserver, playbacksObserver)
+    }
+
+    @Test
     fun `browse failed`() {
         val err = IllegalArgumentException("Fail")
         vfsClient.stub {
@@ -467,6 +486,42 @@ class ModelTest {
             verify(errorsObserver).invoke(checkNotNull(err.message))
             verify(stateObserver).invoke(matchState(testUri, testParents))
             verify(stateObserver).invoke(matchState(testUri, testParents, testContent))
+        }
+    }
+
+    @Test
+    fun `cancelled search cannot cancel the replacing browse`() {
+        val finishBrowse = CompletableDeferred<Unit>()
+        vfsClient.stub {
+            onBlocking { search(eq(Uri.EMPTY), eq(testQuery), any()) } doSuspendableAnswer {
+                awaitCancellation()
+            }
+            onBlocking { resolve(eq(testUri), any()) } doSuspendableAnswer {
+                finishBrowse.await()
+                it.getArgument<VfsProviderClient.ListingCallback>(1).onFile(
+                    Schema.Listing.File(
+                        testUri,
+                        "file",
+                        "",
+                        null,
+                        "",
+                        Schema.Listing.File.Type.UNKNOWN
+                    )
+                )
+            }
+        }
+
+        execute { search(testQuery) }
+        execute { browse(testUri) }
+        verifyNoMoreInteractions(playbacksObserver)
+        execute { finishBrowse.complete(Unit) }
+
+        inOrder(vfsClient, progressObserver, playbacksObserver) {
+            verify(progressObserver).invoke(-1)
+            verifyBlocking(vfsClient) { search(eq(Uri.EMPTY), eq(testQuery), any()) }
+            verifyBlocking(vfsClient) { resolve(eq(testUri), any()) }
+            verify(playbacksObserver).invoke(testUri)
+            verify(progressObserver).invoke(null)
         }
     }
 

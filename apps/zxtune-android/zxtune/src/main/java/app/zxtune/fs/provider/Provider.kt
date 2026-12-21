@@ -4,12 +4,14 @@ import android.content.ContentProvider
 import android.content.ContentValues
 import android.net.Uri
 import android.os.CancellationSignal
+import android.os.OperationCanceledException
 import android.os.ParcelFileDescriptor
 import androidx.annotation.VisibleForTesting
 import app.zxtune.Logger
 import app.zxtune.MainApplication
 import java.io.FileOutputStream
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.cancellation.CancellationException
 
 class Provider @VisibleForTesting internal constructor(
     private val resolver: Resolver,
@@ -58,11 +60,20 @@ class Provider @VisibleForTesting internal constructor(
                 val op = createOperation(uri, projection, makeCallback(uri, signal))
                 Operation(uri, op).run()
             }
-        }.recover(StatusBuilder::makeError).getOrNull()
+        }.recover { error ->
+            when (error) {
+                is OperationCanceledException -> throw error
 
-    private fun queryNotification(uri: Uri) = resolver.resolve(Query.getPathFrom(uri))?.let {
-        notifications.getFor(it)
-    }
+                is CancellationException -> throw OperationCanceledException(error.message).apply {
+                    initCause(error)
+                }
+            }
+            signal?.throwIfCanceled()
+            StatusBuilder.makeError(error)
+        }.getOrThrow()
+
+    private fun queryNotification(uri: Uri) = resolver.resolve(Query.getPathFrom(uri))
+        .getOrNull()?.let(notifications::getFor)
 
     private fun makeCallback(uri: Uri, signal: CancellationSignal?): AsyncQueryOperation.Callback =
         object : AsyncQueryOperation.Callback {

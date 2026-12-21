@@ -15,7 +15,7 @@ import app.zxtune.fs.provider.Schema
 import app.zxtune.fs.provider.VfsProviderClient
 import app.zxtune.fs.provider.VfsProviderClient.ParentsCallback
 import app.zxtune.ui.utils.FilteredListState
-import java.util.concurrent.atomic.AtomicReference
+import app.zxtune.utils.rethrowCancellation
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineName
@@ -27,6 +27,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -165,7 +166,8 @@ class Model @VisibleForTesting internal constructor(
         LOG.d { "Ignored playback of $it" }
     }
 
-    private val activeTask = AtomicReference<Job>()
+    private val progressLock = Any()
+    private var activeTask: Job? = null
 
     @Suppress("UNUSED")
     constructor(application: Application) : this(
@@ -216,11 +218,20 @@ class Model @VisibleForTesting internal constructor(
         )
     }
 
-    fun cancelSearch() {
-        activeTask.getAndSet(null)?.cancel()
-        _progress.value = null
-        val content = _content.replayCache.lastOrNull() ?: ListingContent(emptyList(), emptyList())
-        _content.tryEmit(content)
+    fun cancelSearch() = cancelSearch(owner = null)
+
+    private fun cancelSearch(owner: Job?) {
+        val previous = synchronized(progressLock) {
+            val previous = activeTask
+            if (owner != null && previous !== owner) return
+            activeTask = null
+            _progress.value = null
+            val content =
+                _content.replayCache.lastOrNull() ?: ListingContent(emptyList(), emptyList())
+            _content.tryEmit(content)
+            previous
+        }
+        previous?.cancel()
     }
 
     var filter: String
@@ -236,7 +247,6 @@ class Model @VisibleForTesting internal constructor(
 
     private val exceptionHandler = CoroutineExceptionHandler { ctx, e ->
         LOG.w(e) { "Failed ${ctx[CoroutineName]?.name}" }
-        _progress.value = null
         if (e !is OperationCanceledException) {
             with((e.cause ?: e).message ?: e.javaClass.name) {
                 _errors.trySend(this)
@@ -248,15 +258,25 @@ class Model @VisibleForTesting internal constructor(
         viewModelScope.launch {
             supervisorScope {
                 launch(ioDispatcher + exceptionHandler + CoroutineName(op.description)) {
-                    val job = coroutineContext.job.also {
-                        activeTask.getAndSet(it)?.cancel()
+                    val job = coroutineContext.job
+                    val previous = synchronized(progressLock) {
+                        val previous = activeTask
+                        activeTask = job
+                        _progress.value = -1
+                        previous
                     }
+                    previous?.cancel()
                     LOG.d { "Started ${op.description}" }
-                    _progress.value = -1
-                    op.execute()
-                    if (activeTask.compareAndSet(job, null)) {
-                        _progress.value = null
+                    try {
+                        op.execute()
                         LOG.d { "Finished ${op.description}" }
+                    } finally {
+                        synchronized(progressLock) {
+                            if (activeTask === job) {
+                                activeTask = null
+                                _progress.value = null
+                            }
+                        }
                     }
                 }
             }
@@ -319,9 +339,8 @@ class Model @VisibleForTesting internal constructor(
                     updateContent(items.subList(0, idx + 1), getEntries(uri))
                     return true
                 }
-            } catch (e: OperationCanceledException) {
-                throw e
             } catch (e: Exception) {
+                e.rethrowCancellation()
                 LOG.d { "Skipping $uri while navigating up" }
             }
             return false
@@ -348,7 +367,7 @@ class Model @VisibleForTesting internal constructor(
                 }
             })
         } catch (e: Throwable) {
-            cancelSearch()
+            cancelSearch(currentCoroutineContext().job)
             throw e
         }
 

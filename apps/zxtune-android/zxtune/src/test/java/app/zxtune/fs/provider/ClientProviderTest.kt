@@ -4,6 +4,7 @@ import android.content.ContentProvider
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.OperationCanceledException
 import android.provider.Settings
 import app.zxtune.Features
 import app.zxtune.TestUtils.flushEvents
@@ -19,6 +20,7 @@ import app.zxtune.net.NetworkManager
 import app.zxtune.ui.MainDispatcherRule
 import app.zxtune.utils.ProgressCallback
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -29,6 +31,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -110,21 +113,22 @@ class ClientProviderTest {
     private val unknownUri = fastDirContent.first().uri
 
     private val resolver = mock<Resolver> {
-        on { resolve(fastUri) } doReturn fastDir
-        on { resolve(slowUri) } doReturn slowDir
-        on { resolve(deepUri) } doReturn deepDir
-        on { resolve(failedUri) } doReturn failedDir
-        on { resolve(hangingUri) } doReturn hangingDir
-        on { resolve(eq(fastUri), any()) } doReturn fastDir
+        on { resolve(fastUri) } doReturn Result.success(fastDir)
+        on { resolve(slowUri) } doReturn Result.success(slowDir)
+        on { resolve(deepUri) } doReturn Result.success(deepDir)
+        on { resolve(failedUri) } doReturn Result.success(failedDir)
+        on { resolve(hangingUri) } doReturn Result.success(hangingDir)
+        on { resolve(eq(fastUri), any()) } doReturn Result.success(fastDir)
         on { resolve(eq(slowUri), any()) } doAnswer {
             val progress = it.getArgument<ProgressCallback>(1)
             for (idx in 10..50 step 10) {
                 Thread.sleep(1100)
                 progress.onProgressUpdate(idx, 50)
             }
-            slowDir
+            Result.success(slowDir)
         }
-        on { resolve(eq(failedUri), any()) } doThrow Error("Failed to resolve")
+        on { resolve(eq(failedUri), any()) } doReturn
+            Result.failure(IllegalStateException("Failed to resolve"))
     }
     private val schema = mock<SchemaSource> {
         on { resolved(any()) } doAnswer {
@@ -189,6 +193,19 @@ class ClientProviderTest {
             underTest.resolve(failedUri, listingCallback)
         }
         assertEquals("Failed to resolve", ex.message)
+    }
+
+    @Test
+    fun `resolve cancellation is not a result or provider error`() = runTest {
+        resolver.stub {
+            on { resolve(eq(fastUri), any()) } doThrow OperationCanceledException("Canceled")
+        }
+        val ex = assertThrows<CancellationException> {
+            underTest.resolve(fastUri, listingCallback)
+        }
+        assertTrue(generateSequence<Throwable>(ex) { it.cause }.any {
+            it is OperationCanceledException && it.message == "Canceled"
+        })
     }
 
     @Test
@@ -282,9 +299,9 @@ class ClientProviderTest {
         val networkUri = Uri.parse("radio:/")
         resolver.stub {
             on { resolve(networkUri) } doAnswer {
-                mock<VfsDir> {
+                Result.success(mock<VfsDir> {
                     on { uri } doReturn networkUri
-                }
+                })
             }
         }
         runTest(dispatcher) {
@@ -321,7 +338,7 @@ class ClientProviderTest {
             }
         }
         resolver.stub {
-            on { resolve(noPermissionsUri) } doReturn noPermissionsDir
+            on { resolve(noPermissionsUri) } doReturn Result.success(noPermissionsDir)
         }
 
         permissionQueryIntent = noPermissionsIntent

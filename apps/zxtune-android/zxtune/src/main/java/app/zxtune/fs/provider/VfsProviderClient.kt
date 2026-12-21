@@ -6,10 +6,7 @@ import android.database.Cursor
 import android.net.Uri
 import app.zxtune.ui.utils.observeChanges
 import app.zxtune.ui.utils.query
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.job
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -50,7 +47,7 @@ class VfsProviderClient(ctx: Context) {
         cb
     )
 
-    private suspend fun fetchListing(resolverUri: Uri, cb: ListingCallback) = coroutineScope {
+    private suspend fun fetchListing(resolverUri: Uri, cb: ListingCallback) {
         // onChange called in separate thread while main is blocked in primary call
         val observer = object : ContentObserver(null) {
             override fun onChange(selfChange: Boolean) = runBlocking {
@@ -59,12 +56,11 @@ class VfsProviderClient(ctx: Context) {
             }
         }
         resolver.registerContentObserver(resolverUri, false, observer)
-        coroutineContext.job.invokeOnCompletion {
+        try {
+            fetchListingPortion(resolverUri, cb)
+        } finally {
             resolver.unregisterContentObserver(observer)
         }
-        launch {
-            fetchListingPortion(resolverUri, cb)
-        }.join()
     }
 
     private suspend fun fetchListingPortion(resolverUri: Uri, cb: ListingCallback) =

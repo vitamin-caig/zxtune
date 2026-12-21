@@ -8,7 +8,8 @@ internal class ParentsOperation(
     private val resolver: Resolver,
     private val schema: SchemaSource
 ) : AsyncQueryOperation {
-    override fun call() = ParentsCursorBuilder.makeParents(resolver.resolve(uri), schema)
+    override fun call() =
+        ParentsCursorBuilder.makeParents(resolver.resolve(uri).getOrThrow(), schema)
 
     override fun status(): Cursor? = null
 }
