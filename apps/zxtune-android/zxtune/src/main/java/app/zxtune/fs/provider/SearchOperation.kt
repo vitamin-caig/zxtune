@@ -23,7 +23,9 @@ internal class SearchOperation(
         return convert(result.getAndSet(null)!!)
     }
 
-    private fun maybeResolve() = resolver.resolve(uri) as? VfsDir
+    private fun maybeResolve() = resolver.resolve(uri)
+        .onFailure { LOG.w(it) { "Failed to resolve search directory $uri" } }
+        .getOrNull() as? VfsDir
 
     private fun search(dir: VfsDir) = search(dir) { obj ->
         synchronized(result) { result.get()!!.add(obj) }

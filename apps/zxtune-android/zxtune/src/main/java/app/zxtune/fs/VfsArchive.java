@@ -107,22 +107,22 @@ public final class VfsArchive {
    */
   @Nullable
   public static VfsObject browse(VfsFile file) {
-    return Holder.INSTANCE.browseFile(file, StubProgressCallback.instance());
-  }
-
-  @Nullable
-  private VfsObject browseFile(VfsFile file, ProgressCallback cb) {
-    final VfsDir asPlaylist = VfsPlaylistDir.resolveAsPlaylist(file);
-    if (asPlaylist != null) {
-      return asPlaylist;
-    }
     try {
-      final Archive arc = service.analyzeArchive(file, cb);
-      return browseCachedFile(file, arc);
+      return Holder.INSTANCE.browseFile(file, StubProgressCallback.instance());
     } catch (IOException e) {
       Log.w(TAG, e, "Failed to analyze archive");
       return null;
     }
+  }
+
+  @Nullable
+  private VfsObject browseFile(VfsFile file, ProgressCallback cb) throws IOException {
+    final VfsDir asPlaylist = VfsPlaylistDir.resolveAsPlaylist(file);
+    if (asPlaylist != null) {
+      return asPlaylist;
+    }
+    final Archive arc = service.analyzeArchive(file, cb);
+    return browseCachedFile(file, arc);
   }
 
   @Nullable
@@ -178,7 +178,7 @@ public final class VfsArchive {
         }
       }
     }
-    throw new IOException("No archive found");
+    throw new Vfs.Unresolved("No archive found");
   }
 
   private void listArchive(final VfsObject parent, final Visitor visitor) {

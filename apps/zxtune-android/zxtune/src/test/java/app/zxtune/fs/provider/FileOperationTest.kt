@@ -7,10 +7,14 @@ import app.zxtune.core.jni.Api
 import app.zxtune.core.jni.DataCallback
 import app.zxtune.fs.VfsDir
 import app.zxtune.fs.VfsFile
+import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.channels.WritableByteChannel
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,9 +30,6 @@ import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoMoreInteractions
 import org.robolectric.RobolectricTestRunner
-import java.io.IOException
-import java.nio.ByteBuffer
-import java.nio.channels.WritableByteChannel
 
 @RunWith(RobolectricTestRunner::class)
 class FileOperationTest {
@@ -65,7 +66,7 @@ class FileOperationTest {
     fun `not a file resolved`() {
         val obj = mock<VfsDir>()
         resolver.stub {
-            on { resolve(any()) } doReturn obj
+            on { resolve(any()) } doReturn Result.success(obj)
         }
         underTest().run {
             assertEquals(null, call())
@@ -76,9 +77,20 @@ class FileOperationTest {
     }
 
     @Test
+    fun `lookup failure yields no metadata but aborts streaming with the original error`() {
+        val failure = IOException("Offline")
+        resolver.stub { on { resolve(fileUri) } doReturn Result.failure(failure) }
+        underTest().run {
+            assertNull(call())
+            assertSame(failure, assertThrows<IOException> { consumeContent(result) })
+        }
+        verify(resolver, times(2)).resolve(fileUri)
+    }
+
+    @Test
     fun `columns content`() {
         resolver.stub {
-            on { resolve(any()) } doReturn file
+            on { resolve(any()) } doReturn Result.success(file)
         }
         underTest().run {
             checkNotNull(call()).run {
@@ -86,7 +98,8 @@ class FileOperationTest {
                 moveToNext()
                 assertEquals(2, columnCount)
                 assertArrayEquals(
-                    arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), columnNames
+                    arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+                    columnNames
                 )
                 assertEquals("subpath", getString(0))
                 assertEquals(size, getLong(1))
@@ -96,7 +109,10 @@ class FileOperationTest {
         // custom columns
         underTest(
             projection = arrayOf(
-                OpenableColumns.SIZE, "Unknown", OpenableColumns.DISPLAY_NAME, "Z"
+                OpenableColumns.SIZE,
+                "Unknown",
+                OpenableColumns.DISPLAY_NAME,
+                "Z"
             )
         ).run {
             checkNotNull(call()).run {
@@ -104,7 +120,8 @@ class FileOperationTest {
                 moveToNext()
                 assertEquals(2, columnCount)
                 assertArrayEquals(
-                    arrayOf(OpenableColumns.SIZE, OpenableColumns.DISPLAY_NAME), columnNames
+                    arrayOf(OpenableColumns.SIZE, OpenableColumns.DISPLAY_NAME),
+                    columnNames
                 )
                 assertEquals(size, getLong(0))
                 assertEquals("subpath", getString(1))
@@ -117,7 +134,7 @@ class FileOperationTest {
     @Test
     fun `failed to read`() {
         resolver.stub {
-            on { resolve(any()) } doReturn file
+            on { resolve(any()) } doReturn Result.success(file)
         }
         reader.stub {
             on { invoke(any()) } doAnswer { throw IOException() }
@@ -136,7 +153,7 @@ class FileOperationTest {
             (idx + 1).toByte()
         }
         resolver.stub {
-            on { resolve(any()) } doReturn file
+            on { resolve(any()) } doReturn Result.success(file)
         }
         reader.stub {
             on { invoke(any()) } doReturn ByteBuffer.wrap(fileContent)
@@ -171,7 +188,7 @@ class FileOperationTest {
             (idx + 1).toByte()
         }
         resolver.stub {
-            on { resolve(any()) } doReturn file
+            on { resolve(any()) } doReturn Result.success(file)
         }
         reader.stub {
             on { invoke(any()) } doReturn fileContent

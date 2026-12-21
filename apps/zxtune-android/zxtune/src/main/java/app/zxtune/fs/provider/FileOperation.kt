@@ -27,26 +27,29 @@ internal class FileOperation @VisibleForTesting constructor(
     private val columns = projection ?: COLUMNS
 
     constructor(uri: Uri, size: Long, resolver: Resolver, projection: Array<String>?) : this(
-        uri, size, resolver, projection, Vfs::read, Api.instance()
+        uri,
+        size,
+        resolver,
+        projection,
+        Vfs::read,
+        Api.instance()
     )
 
-    override fun call() = maybeResolve()?.let {
-        makeResult()
-    }
+    override fun call() = (resolve().getOrNull() as? VfsFile)?.let { makeResult() }
 
-    private fun maybeResolve() = resolver.resolve(id.dataLocation) as? VfsFile
+    private fun resolve() = resolver.resolve(id.dataLocation)
 
     override fun status(): Cursor? = null
 
     fun consumeContent(out: WritableByteChannel) {
-        val file = maybeResolve() ?: throw IOException("Failed to resolve $id")
+        val file = resolve().getOrThrow() as? VfsFile ?: throw IOException("Failed to resolve $id")
         val rawData = readData(file)
         if (id.subPath.isEmpty()) {
-            LOG.d { "Streaming ${size}/${rawData.limit()} bytes from $id" }
+            LOG.d { "Streaming $size/${rawData.limit()} bytes from $id" }
             out.write(rawData.asReadOnlyBuffer().limit(size.toInt()) as ByteBuffer)
         } else {
             api.loadModuleData(rawData, id.subPath) { moduleData ->
-                LOG.d { "Streaming ${size}/${moduleData.capacity()} unpacked bytes from $id" }
+                LOG.d { "Streaming $size/${moduleData.capacity()} unpacked bytes from $id" }
                 out.write(moduleData.asReadOnlyBuffer().limit(size.toInt()) as ByteBuffer)
             }
         }
@@ -74,7 +77,8 @@ internal class FileOperation @VisibleForTesting constructor(
 
     companion object {
         private val COLUMNS = arrayOf(
-            OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE
+            OpenableColumns.DISPLAY_NAME,
+            OpenableColumns.SIZE
         )
         private val LOG = Logger(FileOperation::class.java.name)
     }

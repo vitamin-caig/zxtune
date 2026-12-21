@@ -4,15 +4,18 @@ import android.content.ContentProvider
 import android.content.ContentValues
 import android.net.Uri
 import android.os.CancellationSignal
+import android.os.OperationCanceledException
 import android.os.ParcelFileDescriptor
 import androidx.annotation.VisibleForTesting
 import app.zxtune.Logger
 import app.zxtune.MainApplication
+import app.zxtune.utils.rethrowCancellation
 import java.io.FileOutputStream
 import java.util.concurrent.ConcurrentHashMap
 
 class Provider @VisibleForTesting internal constructor(
-    private val resolver: Resolver, private val schema: SchemaSource
+    private val resolver: Resolver,
+    private val schema: SchemaSource
 ) : ContentProvider() {
     private val operations = ConcurrentHashMap<Uri, Operation>()
 
@@ -57,11 +60,16 @@ class Provider @VisibleForTesting internal constructor(
                 val op = createOperation(uri, projection, makeCallback(uri, signal))
                 Operation(uri, op).run()
             }
-        }.recover(StatusBuilder::makeError).getOrNull()
+        }.recover { error ->
+            error.rethrowCancellation { cancellation ->
+                OperationCanceledException(cancellation.message).apply { initCause(cancellation) }
+            }
+            signal?.throwIfCanceled()
+            StatusBuilder.makeError(error)
+        }.getOrThrow()
 
-    private fun queryNotification(uri: Uri) = resolver.resolve(Query.getPathFrom(uri))?.let {
-        notifications.getFor(it)
-    }
+    private fun queryNotification(uri: Uri) = resolver.resolve(Query.getPathFrom(uri))
+        .getOrNull()?.let(notifications::getFor)
 
     private fun makeCallback(uri: Uri, signal: CancellationSignal?): AsyncQueryOperation.Callback =
         object : AsyncQueryOperation.Callback {
@@ -97,18 +105,28 @@ class Provider @VisibleForTesting internal constructor(
     }
 
     private fun createOperation(
-        uri: Uri, projection: Array<String>?, callback: AsyncQueryOperation.Callback
+        uri: Uri,
+        projection: Array<String>?,
+        callback: AsyncQueryOperation.Callback
     ): AsyncQueryOperation {
         val path = Query.getPathFrom(uri)
         return when (Query.getUriType(uri)) {
             Query.Type.RESOLVE -> ResolveOperation(path, resolver, schema, callback)
+
             Query.Type.LISTING -> ListingOperation(path, resolver, schema, callback)
+
             Query.Type.PARENTS -> ParentsOperation(path, resolver, schema)
+
             Query.Type.SEARCH -> SearchOperation(
-                path, resolver, schema, callback, Query.getQueryFrom(uri)
+                path,
+                resolver,
+                schema,
+                callback,
+                Query.getQueryFrom(uri)
             )
 
             Query.Type.FILE -> FileOperation(path, Query.getSizeFrom(uri), resolver, projection)
+
             else -> throw UnsupportedOperationException("Unsupported uri $uri")
         }
     }
@@ -120,7 +138,10 @@ class Provider @VisibleForTesting internal constructor(
     override fun delete(uri: Uri, selection: String?, selectionArgs: Array<String>?) = 0
 
     override fun update(
-        uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<String>?
+        uri: Uri,
+        values: ContentValues?,
+        selection: String?,
+        selectionArgs: Array<String>?
     ): Int = 0
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
@@ -129,7 +150,10 @@ class Provider @VisibleForTesting internal constructor(
         val path = Query.getPathFrom(uri)
         val size = Query.getSizeFrom(uri)
         return openPipeHelper(
-            path, "application/octet", null, null
+            path,
+            "application/octet",
+            null,
+            null
         ) { out, _, _, _, _ ->
             runCatching {
                 FileOutputStream(out.fileDescriptor).use {

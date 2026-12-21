@@ -9,7 +9,7 @@ relationships; contexts are not packages or processes.
 - [Native Engine Gateway](./docs/contexts/native-engine-gateway/GLOSSARY.md): adapts the
   C++ engine to app-facing Track, Renderer, Properties, Detection and Plugin contracts.
 - [VFS & Browsing](./docs/contexts/vfs-and-browsing/GLOSSARY.md): virtual file tree,
-  roots, archive overlay/index, content cache, VFS Port, full and browser resolve.
+  roots, archive overlay/index, content cache, VFS Port, full and browser resolve, misses and failures.
 - [Remote Catalogs](./docs/contexts/remote-catalogs/GLOSSARY.md): per-source remote
   metadata, cached catalogs, fetch/refresh.
 - [Playlist](./docs/contexts/playlist/GLOSSARY.md): durable ordered Playlist, Playlist

@@ -52,7 +52,7 @@ class ListingOperationTest {
     @Test
     fun `not a dir resolved`() {
         resolver.stub {
-            on { resolve(any()) } doReturn mock<VfsFile>()
+            on { resolve(any()) } doReturn Result.success(mock<VfsFile>())
         }
         with(ListingOperation(uri, resolver, schema, callback)) {
             assertEquals(null, call())
@@ -71,7 +71,7 @@ class ListingOperationTest {
     fun `empty dir resolved`() {
         val dir = mock<VfsDir>()
         resolver.stub {
-            on { resolve(any()) } doReturn dir
+            on { resolve(any()) } doReturn Result.success(dir)
         }
         with(ListingOperation(uri, resolver, schema, callback)) {
             call()!!.run {
@@ -107,7 +107,7 @@ class ListingOperationTest {
             }
         }
         resolver.stub {
-            on { resolve(any()) } doReturn dir
+            on { resolve(any()) } doReturn Result.success(dir)
         }
         with(ListingOperation(uri, resolver, schema, callback)) {
             call()!!.run {
@@ -156,7 +156,7 @@ class ListingOperationTest {
             on { getExtension(VfsExtensions.COMPARATOR) } doReturn comparator
         }
         resolver.stub {
-            on { resolve(any()) } doReturn dir
+            on { resolve(any()) } doReturn Result.success(dir)
         }
         with(ListingOperation(uri, resolver, schema, callback)) {
             call()!!.run {
@@ -193,7 +193,12 @@ class ListingOperationTest {
 
         private fun makeFileObject(file: VfsFile) = with(file) {
             Schema.Listing.File(
-                uri, name, description, null, size, Schema.Listing.File.Type.UNKNOWN
+                uri,
+                name,
+                description,
+                null,
+                size,
+                Schema.Listing.File.Type.UNKNOWN
             )
         }
     }

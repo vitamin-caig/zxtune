@@ -32,6 +32,7 @@ _Avoid_: extension, feature, property
 
 **VFS Port**:
 The cross-process contract for VFS queries, including browser resolution and listings.
+Resolution distinguishes a miss from a lookup failure and propagates cancellation separately.
 _Avoid_: provider, service, API
 
 **VFS Query**:

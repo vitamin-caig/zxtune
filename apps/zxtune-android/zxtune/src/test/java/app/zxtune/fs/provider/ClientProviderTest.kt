@@ -18,6 +18,7 @@ import app.zxtune.fs.VfsObject
 import app.zxtune.net.NetworkManager
 import app.zxtune.ui.MainDispatcherRule
 import app.zxtune.utils.ProgressCallback
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -50,12 +51,12 @@ import org.robolectric.android.controller.ContentProviderController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
-import java.io.IOException
 
 // tests both Provider and VfsClient
 @RunWith(RobolectricTestRunner::class)
 @Config(
-    shadows = [ShadowNetworkManager::class], sdk = [Features.StorageAccessFramework.REQUIRED_SDK]
+    shadows = [ShadowNetworkManager::class],
+    sdk = [Features.StorageAccessFramework.REQUIRED_SDK]
 )
 class ClientProviderTest {
 
@@ -94,9 +95,8 @@ class ClientProviderTest {
     private val deepUri = deepDir.uri
 
     private val failedDir = object : TestDir(1000) {
-        override fun enumerate(visitor: VfsDir.Visitor) {
+        override fun enumerate(visitor: VfsDir.Visitor): Unit =
             throw IOException("Failed to enumerate")
-        }
     }
     private val failedUri = failedDir.uri
 
@@ -110,21 +110,22 @@ class ClientProviderTest {
     private val unknownUri = fastDirContent.first().uri
 
     private val resolver = mock<Resolver> {
-        on { resolve(fastUri) } doReturn fastDir
-        on { resolve(slowUri) } doReturn slowDir
-        on { resolve(deepUri) } doReturn deepDir
-        on { resolve(failedUri) } doReturn failedDir
-        on { resolve(hangingUri) } doReturn hangingDir
-        on { resolve(eq(fastUri), any()) } doReturn fastDir
+        on { resolve(fastUri) } doReturn Result.success(fastDir)
+        on { resolve(slowUri) } doReturn Result.success(slowDir)
+        on { resolve(deepUri) } doReturn Result.success(deepDir)
+        on { resolve(failedUri) } doReturn Result.success(failedDir)
+        on { resolve(hangingUri) } doReturn Result.success(hangingDir)
+        on { resolve(eq(fastUri), any()) } doReturn Result.success(fastDir)
         on { resolve(eq(slowUri), any()) } doAnswer {
             val progress = it.getArgument<ProgressCallback>(1)
             for (idx in 10..50 step 10) {
                 Thread.sleep(1100)
                 progress.onProgressUpdate(idx, 50)
             }
-            slowDir
+            Result.success(slowDir)
         }
-        on { resolve(eq(failedUri), any()) } doThrow Error("Failed to resolve")
+        on { resolve(eq(failedUri), any()) } doReturn
+            Result.failure(IllegalStateException("Failed to resolve"))
     }
     private val schema = mock<SchemaSource> {
         on { resolved(any()) } doAnswer {
@@ -155,7 +156,12 @@ class ClientProviderTest {
         Schema.Listing.Dir(arg.uri, arg.name, arg.description, null, false)
 
     private fun convert(arg: VfsFile) = Schema.Listing.File(
-        arg.uri, arg.name, arg.description, null, arg.size, Schema.Listing.File.Type.UNKNOWN
+        arg.uri,
+        arg.name,
+        arg.description,
+        null,
+        arg.size,
+        Schema.Listing.File.Type.UNKNOWN
     )
 
     private fun convertParent(obj: VfsObject) = Schema.Parents.Object(obj.uri, obj.name, null)
@@ -277,9 +283,9 @@ class ClientProviderTest {
         val networkUri = Uri.parse("radio:/")
         resolver.stub {
             on { resolve(networkUri) } doAnswer {
-                mock<VfsDir> {
+                Result.success(mock<VfsDir> {
                     on { uri } doReturn networkUri
-                }
+                })
             }
         }
         runTest(dispatcher) {
@@ -316,7 +322,7 @@ class ClientProviderTest {
             }
         }
         resolver.stub {
-            on { resolve(noPermissionsUri) } doReturn noPermissionsDir
+            on { resolve(noPermissionsUri) } doReturn Result.success(noPermissionsDir)
         }
 
         permissionQueryIntent = noPermissionsIntent
