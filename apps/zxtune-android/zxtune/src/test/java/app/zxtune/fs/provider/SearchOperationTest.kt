@@ -43,6 +43,18 @@ class SearchOperationTest {
     }
 
     @Test
+    fun `failed starting-directory lookup returns empty search`() {
+        resolver.stub {
+            on { resolve(uri) } doReturn Result.failure(java.io.IOException("Offline"))
+        }
+        SearchOperation(uri, resolver, schema, callback, query).call().use {
+            assertEquals(0, it.count)
+        }
+        verify(resolver).resolve(uri)
+        verify(schema).files(argThat { isEmpty() })
+    }
+
+    @Test
     fun `simple dir`() {
         val nestedFileMatched = object : TestFile(1, "Unused") {
             override val description = "subquery match"
@@ -68,7 +80,7 @@ class SearchOperationTest {
             }
         }
         resolver.stub {
-            on { resolve(any()) } doReturn rootDir
+            on { resolve(any()) } doReturn Result.success(rootDir)
         }
         with(SearchOperation(uri, resolver, schema, callback, query)) {
             assertEquals(null, status())
@@ -108,7 +120,7 @@ class SearchOperationTest {
         val file3 = TestFile(4, "Unused")
         val object3 = makeFileObject(file3)
         resolver.stub {
-            on { resolve(any()) } doReturn root
+            on { resolve(any()) } doReturn Result.success(root)
         }
         with(SearchOperation(uri, resolver, schema, callback, query)) {
             assertEquals(null, status())

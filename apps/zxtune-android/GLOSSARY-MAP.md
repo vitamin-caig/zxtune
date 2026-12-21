@@ -10,7 +10,7 @@ relationships; contexts are not packages or processes.
   C++ engine to app-facing Track, Renderer, Pattern Presentation, Tracking State,
   Properties, Detection and Plugin contracts.
 - [VFS & Browsing](./docs/contexts/vfs-and-browsing/GLOSSARY.md): virtual file tree,
-  roots, archive overlay/index, content cache, VFS Port, full and browser resolve.
+  roots, archive overlay/index, content cache, VFS Port, full and browser resolve, misses and failures.
 - [Remote Catalogs](./docs/contexts/remote-catalogs/GLOSSARY.md): per-source remote
   metadata, cached catalogs, fetch/refresh, Modland Track Lookup.
 - [Playlist](./docs/contexts/playlist/GLOSSARY.md): durable ordered Playlist, Playlist
