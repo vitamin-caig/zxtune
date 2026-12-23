@@ -37,6 +37,7 @@ internal object Query {
     private const val AUTHORITY = "${BuildConfig.APPLICATION_ID}.vfs"
     private const val QUERY_PARAM = "query"
     private const val BROWSE_PARAM = "browse"
+    private const val CLIENT_ID_PARAM = "clientId"
     private const val SIZE_PARAM = "size"
     private const val ITEM_SUBTYPE = "vnd.$AUTHORITY.item"
     private const val NOTIFICATION_SUBTYPE = "vnd.$AUTHORITY.notification"
@@ -75,6 +76,9 @@ internal object Query {
         makeUri(Type.RESOLVE, uri).appendQueryParameter(BROWSE_PARAM, "1").build()
 
     fun isBrowse(uri: Uri) = uri.getQueryParameter(BROWSE_PARAM) == "1"
+
+    fun withClientId(uri: Uri, clientId: String): Uri =
+        uri.buildUpon().appendQueryParameter(CLIENT_ID_PARAM, clientId).build()
 
     fun listingUriFor(uri: Uri): Uri = makeUri(Type.LISTING, uri).build()
 

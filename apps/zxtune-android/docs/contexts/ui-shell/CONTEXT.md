@@ -130,6 +130,7 @@ DDD-lite: no lifecycle-bearing domain aggregate.
 - UI Shell is not a source of truth for domain state; it projects Ports and the Media
   Model.
 - The Browser Path Stack is presentation history, not VFS navigation authority.
+- The Browser ignores progress callbacks from superseded or completed tasks.
 - Search query survives instance-state recreation; presentation models are not durable.
 
 ## Ports

@@ -82,7 +82,7 @@ class VfsProviderClientTest {
             } doAnswer {
                 val requestUri = requireNotNull(observedUri.get())
                 assertEquals(requestUri, it.getArgument<Uri>(0))
-                assertEquals(listingUri, requestUri)
+                assertEquals(listingUri, requestUri.buildUpon().clearQuery().build())
                 val projection = it.getArgument<Array<String>?>(1)
                 when (queries.incrementAndGet()) {
                     1 -> {
@@ -91,7 +91,12 @@ class VfsProviderClientTest {
                         val observerThread = Thread {
                             observerError.set(
                                 runCatching {
-                                    requireNotNull(observer.get()).onChange(false)
+                                    val registered = requireNotNull(observer.get())
+                                    registered.onChange(
+                                        false,
+                                        Query.withClientId(listingUri, "other")
+                                    )
+                                    registered.onChange(false, requestUri)
                                 }.exceptionOrNull()
                             )
                         }

@@ -24,6 +24,7 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -275,8 +276,12 @@ class Model @VisibleForTesting internal constructor(
         }
     }
 
-    private fun updateProgress(done: Int, total: Int) {
-        _progress.value = if (done == -1 || total == 0) done else 100 * done / total
+    private fun updateProgress(job: Job, done: Int, total: Int) {
+        synchronized(progressLock) {
+            if (activeTask === job) {
+                _progress.value = if (done == -1 || total == 0) done else 100 * done / total
+            }
+        }
     }
 
     @VisibleForTesting
@@ -355,11 +360,12 @@ class Model @VisibleForTesting internal constructor(
     }
 
     private suspend fun resolveChain(uri: Uri): List<BreadcrumbsEntry>? {
+        val job = currentCoroutineContext().job
         val result = ArrayList<BreadcrumbsEntry>()
         var playable = false
         providerClient.resolveForBrowse(uri, object : VfsProviderClient.ListingCallback {
             override fun onProgress(status: Schema.Status.Progress) =
-                updateProgress(status.done, status.total)
+                updateProgress(job, status.done, status.total)
 
             override fun onDir(dir: Schema.Content.Dir) {
                 add(dir.uri, dir.name, dir.icon, dir.hasFeed)
@@ -385,9 +391,10 @@ class Model @VisibleForTesting internal constructor(
     }
 
     private suspend fun getEntries(uri: Uri) = ArrayList<ListingEntry>().apply {
+        val job = currentCoroutineContext().job
         providerClient.list(uri, object : VfsProviderClient.ListingCallback {
             override fun onProgress(status: Schema.Status.Progress) =
-                updateProgress(status.done, status.total)
+                updateProgress(job, status.done, status.total)
 
             override fun onDir(dir: Schema.Content.Dir) {
                 add(makeFolder(dir))

@@ -548,8 +548,10 @@ class ModelTest {
         val slowUri = Uri.parse("slow://")
         val slowStarted = CompletableDeferred<Unit>()
         val slowCancelled = CompletableDeferred<Unit>()
+        lateinit var slowCallback: VfsProviderClient.ListingCallback
         vfsClient.stub {
             onBlocking { resolveForBrowse(eq(slowUri), any()) } doSuspendableAnswer {
+                slowCallback = it.getArgument(1)
                 slowStarted.complete(Unit)
                 try {
                     awaitCancellation()
@@ -582,6 +584,9 @@ class ModelTest {
             browse(testUri)
         }
         assertTrue(slowCancelled.isCompleted)
+        execute {
+            slowCallback.onProgress(Schema.Status.Progress(1, 2))
+        }
         inOrder(vfsClient, progressObserver, playbacksObserver) {
             verify(progressObserver).invoke(-1)
             verifyBlocking(vfsClient) { resolveForBrowse(eq(slowUri), any()) }
