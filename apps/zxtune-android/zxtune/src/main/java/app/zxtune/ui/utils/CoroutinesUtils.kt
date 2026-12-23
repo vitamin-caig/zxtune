@@ -65,11 +65,9 @@ suspend fun <T> ContentResolver.query(
         }
         cont.resume(res)
     } catch (e: Throwable) {
-        if (e is OperationCanceledException) {
-            throw CancellationException(e)
-        } else {
-            cont.resumeWithException(e)
-        }
+        cont.resumeWithException(
+            if (e is OperationCanceledException) CancellationException(e) else e
+        )
     }
 }
 
