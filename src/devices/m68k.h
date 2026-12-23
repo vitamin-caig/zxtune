@@ -16,7 +16,9 @@
 
 #include "types.h"
 
+#include <array>
 #include <memory>
+#include <optional>
 
 // Generic 68k CPU + RAM + peripheral bus; machine-specific parts (chips, exception vectors,
 // playback model) are built on top by the owners.
@@ -99,9 +101,13 @@ namespace Devices::M68K
     //! Move the master timeline forward (never backwards)
     virtual void AdvanceTime(Time::AtMicrosecond time) = 0;
 
+    //! Establish the input registers for a replay ABI, leaving the stack under the core's control.
+    virtual void SetRegisters(const std::array<uint32_t, 8>& data, const std::array<uint32_t, 7>& address) = 0;
+
     //! Call a subroutine and run until it returns. Executed cycles always advance the master time
     //! and are reported to the environment. Returns false if the driver faulted (runaway execution).
-    virtual bool ExecuteSubroutine(uint32_t addr, uint32_t d0reg, uint32_t cycleBudget) = 0;
+    virtual bool ExecuteSubroutine(uint32_t addr, std::optional<uint32_t> d0reg, uint32_t cycleBudget,
+                                   uint32_t stackReserve = 0) = 0;
 
     //! Set the CPU interrupt priority level (0 releases the line); the CPU samples it at the slice
     //! boundaries and preempts the running code according to its current priority mask

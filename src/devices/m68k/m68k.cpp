@@ -202,12 +202,39 @@ namespace Devices::M68K
       }
     }
 
-    bool ExecuteSubroutine(uint32_t addr, uint32_t d0reg, uint32_t cycleBudget) override
+    void SetRegisters(const std::array<uint32_t, 8>& data, const std::array<uint32_t, 7>& address) override
     {
-      const uint32_t sp = RamSize;
+      for (uint_t idx = 0; idx != data.size(); ++idx)
+      {
+        SetDReg(idx, data[idx]);
+      }
+      for (uint_t idx = 0; idx != address.size(); ++idx)
+      {
+        SetAReg(idx, address[idx]);
+      }
+    }
+
+    bool ExecuteSubroutine(uint32_t addr, std::optional<uint32_t> d0reg, uint32_t cycleBudget,
+                           uint32_t stackReserve) override
+    {
+      Require(!(stackReserve & 1) && stackReserve <= RamSize - sizeof(uint32_t));
+      const uint32_t sp = RamSize - stackReserve;
+      // A host-scheduled call can fall inside an interrupt taken by the idle CPU. Let the
+      // handler return before replacing its stack and PC with the subroutine context.
+      if (stackReserve && GetAReg(7) < sp)
+      {
+        Run(sp, cycleBudget);
+        if (FaultedState)
+        {
+          return false;
+        }
+      }
       // Return address for the trailing RTS points at the loop sentinel
-      WriteDword(sp - sizeof(uint32_t), sp);
-      SetDReg(0, d0reg);
+      WriteDword(sp - sizeof(uint32_t), RamSize);
+      if (d0reg)
+      {
+        SetDReg(0, *d0reg);
+      }
       SetAReg(7, sp - sizeof(uint32_t));
       SetPC(addr);
       SetSR(0x2300);
@@ -291,13 +318,12 @@ namespace Devices::M68K
     //! Run until the stack pointer reaches the limit, the budget is spent or the driver faults.
     //! Executed cycles advance the master clock odometer; the environment is notified so the owner
     //! can keep the peripherals (e.g. timers) in step.
-    void Run(uint32_t sp, uint32_t budget)
+    void Run(uint32_t sp, uint32_t& budget)
     {
       // Runtime clock changes take effect at the slice boundary
       SynchronizeParameters();
       uint32_t sinceObserver = ObserverQuantum;
-      uint32_t done = 0;
-      while (GetAReg(7) < sp)
+      while (budget && GetAReg(7) < sp)
       {
         const auto cycles = ::C68k_Exec(&Cpu, int(ObservedQuantum));
         if (cycles > 0)
@@ -310,12 +336,14 @@ namespace Devices::M68K
           }
           sinceObserver += uint32_t(cycles);
         }
-        if (cycles < 0 || (done += uint32_t(cycles)) > budget)
+        if (cycles <= 0 || uint32_t(cycles) > budget)
         {
           FaultedState = true;
-          break;
+          return;
         }
+        budget -= uint32_t(cycles);
       }
+      FaultedState |= GetAReg(7) < sp;
     }
 
     Device* FindDevice(uint32_t addr) const
