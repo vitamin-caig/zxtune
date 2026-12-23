@@ -96,6 +96,11 @@ namespace Module
       return Chip->RenderTill(till);
     }
 
+    bool HasSamplesTill(const Devices::AYM::Stamp& till) const
+    {
+      return Chip->HasSamplesTill(till);
+    }
+
   private:
     bool IsRegisterSelected() const
     {

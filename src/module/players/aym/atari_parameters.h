@@ -12,5 +12,7 @@ namespace Module::AtariPlayer
   extern const Parameters::IdentifiersSet CLOCK_PARAMETERS;
 
   Parameters::Accessor::Ptr AdaptParameters(Parameters::Accessor::Ptr properties, Parameters::Accessor::Ptr params);
+  Parameters::Accessor::Ptr AdaptParameters(Parameters::Accessor::Ptr properties, Parameters::Accessor::Ptr params,
+                                            uint_t defaultMasterClock);
   Devices::M68K::ChipParameters::Ptr CreateCpuParameters(Parameters::Accessor::Ptr params);
 }  // namespace Module::AtariPlayer

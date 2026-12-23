@@ -70,7 +70,8 @@ namespace Module::SNDH
     Renderer(ModuleData::Ptr tune, Devices::AYM::Chip::Ptr chip, uint_t samplerate, Parameters::Accessor::Ptr params)
       : Tune(std::move(tune))
       , State(Tune->Duration)
-      , Engine(Atari::CreateMachine(std::move(chip), samplerate, AtariPlayer::CreateCpuParameters(params)))
+      , Engine(Atari::CreateMachine(std::move(chip), samplerate, AtariPlayer::CreateCpuParameters(params),
+                                    Atari::PeripheralTiming::OutputClock))
       , Params(std::move(params))
     {
       ApplyParameters();
@@ -164,7 +165,7 @@ namespace Module::SNDH
       {
         // Install the play routine as the MFP timer C interrupt handler and prime the AY registers.
         Engine->Load(PLAY_STUB_ADDR, PLAY_STUB);
-        Engine->SetTimerC(PLAY_STUB_ADDR, Tune->Frequency);
+        Engine->SetTimerC(PLAY_STUB_ADDR, Tune->Frequency, true);
         Engine->Call(UPLOAD_ADDR + 8, 0, CALL_CYCLES);
       }
       Engine->StartPlayback();

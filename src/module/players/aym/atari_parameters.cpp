@@ -18,9 +18,11 @@ namespace Module::AtariPlayer
   class AtariParametersAdapter : public Parameters::Accessor
   {
   public:
-    AtariParametersAdapter(Parameters::Accessor::Ptr moduleProps, Parameters::Accessor::Ptr delegate)
+    AtariParametersAdapter(Parameters::Accessor::Ptr moduleProps, Parameters::Accessor::Ptr delegate,
+                           uint_t defaultMasterClock = Parameters::ZXTune::Core::Atari::Clockrate::Default)
       : ModuleProps(std::move(moduleProps))
       , Delegate(std::move(delegate))
+      , DefaultMasterClock(defaultMasterClock)
     {}
 
     uint_t Version() const override
@@ -83,13 +85,14 @@ namespace Module::AtariPlayer
     uint_t MasterClock() const
     {
       using Parameters::ZXTune::Core::Atari::Clockrate;
-      const auto val = Delegate->FindInteger(Clockrate::Key).value_or(Clockrate::Default);
-      return Parameters::Validate<Clockrate>(val) ? val : Clockrate::Default;
+      const auto val = Delegate->FindInteger(Clockrate::Key).value_or(DefaultMasterClock);
+      return Parameters::Validate<Clockrate>(val) ? val : DefaultMasterClock;
     }
 
   private:
     const Parameters::Accessor::Ptr ModuleProps;
     const Parameters::Accessor::Ptr Delegate;
+    const uint_t DefaultMasterClock;
   };
 
   //! 68000 clock parameters passed through to the core. The core polls them, so the clockrate
@@ -123,6 +126,12 @@ namespace Module::AtariPlayer
   Parameters::Accessor::Ptr AdaptParameters(Parameters::Accessor::Ptr properties, Parameters::Accessor::Ptr params)
   {
     return MakePtr<AtariParametersAdapter>(std::move(properties), std::move(params));
+  }
+
+  Parameters::Accessor::Ptr AdaptParameters(Parameters::Accessor::Ptr properties, Parameters::Accessor::Ptr params,
+                                            uint_t defaultMasterClock)
+  {
+    return MakePtr<AtariParametersAdapter>(std::move(properties), std::move(params), defaultMasterClock);
   }
 
   Devices::M68K::ChipParameters::Ptr CreateCpuParameters(Parameters::Accessor::Ptr params)

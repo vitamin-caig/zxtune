@@ -33,7 +33,6 @@
 #include <array>
 #include <cmath>
 #include <deque>
-#include <functional>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -124,8 +123,19 @@ namespace Module::Atari
       0x00, 0x00, 0x00, 0x00,  // end
   };
 
-  //! MFP 68901 timer block. Timers are clocked by the output timeline (one host sample at a time
-  //! in the reference implementation), not by CPU cycles, because the CPU only runs in bursts.
+  class PeripheralBus
+  {
+  public:
+    virtual void SynchronizeDma(Time::AtMicrosecond stamp) = 0;
+    virtual void UpdateMfpIrq() = 0;
+    virtual void DmaBufferCompleted() = 0;
+
+  protected:
+    ~PeripheralBus() = default;
+  };
+
+  //! MFP 68901 timer block. Timers follow the emulated timeline rather than individual CPU
+  //! instructions, because the CPU runs in bursts.
   class Mfp : public Devices::M68K::Device
   {
   public:
@@ -140,15 +150,19 @@ namespace Module::Atari
       TIMERS_COUNT = 5,
     };
 
-    explicit Mfp(Devices::M68K::Chip& core)
+    Mfp(Devices::M68K::Chip& core, bool synchronizeWrites, PeripheralBus& bus)
+      : SynchronizeWrites(synchronizeWrites)
+      , Bus(bus)
     {
       core.AddDevice(WINDOW_LO, WINDOW_HI, *this);
       Reset();
     }
 
-    void Reset()
+    void Reset(bool useVectorRegister = false)
     {
+      HostPlayTimer = false;
       std::fill(std::begin(Regs), std::end(Regs), uint8_t(0));
+      UseVectorRegister = useVectorRegister;
       Regs[REG_VR] = 0x40;
       for (auto& timer : Timers)
       {
@@ -176,14 +190,14 @@ namespace Module::Atari
       return uint16_t(0xff00 | Read(addr + 1 - WINDOW_LO));
     }
 
-    void WriteByte(uint32_t addr, uint8_t data, const Devices::M68K::Oscillator& /*clock*/) override
+    void WriteByte(uint32_t addr, uint8_t data, const Devices::M68K::Oscillator& clock) override
     {
-      Write(addr - WINDOW_LO, data);
+      WriteAt(addr - WINDOW_LO, data, clock.GetCurrentTime());
     }
 
-    void WriteWord(uint32_t addr, uint16_t data, const Devices::M68K::Oscillator& /*clock*/) override
+    void WriteWord(uint32_t addr, uint16_t data, const Devices::M68K::Oscillator& clock) override
     {
-      Write(addr + 1 - WINDOW_LO, uint8_t(data));
+      WriteAt(addr + 1 - WINDOW_LO, uint8_t(data), clock.GetCurrentTime());
     }
 
     //! Queue an external event. The STe DMA end-of-frame is wired to timer A and GPI7 (as in
@@ -200,7 +214,8 @@ namespace Module::Atari
     {
       for (uint_t idx = 0; idx != TIMERS_COUNT; ++idx)
       {
-        if (Timers[idx].AdvanceEvent() && Timers[idx].Mask)
+        if (Timers[idx].AdvanceEvent(UseVectorRegister) && Timers[idx].Enable
+            && (UseVectorRegister || Timers[idx].Mask))
         {
           Timers[idx].Pending = true;
         }
@@ -221,7 +236,8 @@ namespace Module::Atari
       Clock.AdvanceTick(delta);
       for (uint_t idx = 0; idx != TIMERS_COUNT; ++idx)
       {
-        if (Timers[idx].Advance(delta) && Timers[idx].Mask)
+        if (Timers[idx].Advance(delta, UseVectorRegister) && Timers[idx].Enable
+            && (UseVectorRegister || Timers[idx].Mask))
         {
           Timers[idx].Pending = true;
         }
@@ -232,7 +248,7 @@ namespace Module::Atari
     //! driver's own sources follow the global automatic/software EOI mode
     bool SoftwareEoi(uint_t idx) const
     {
-      return TIMER_C == idx || 0 != (Regs[REG_VR] & 0x08);
+      return (HostPlayTimer && TIMER_C == idx) || 0 != (Regs[REG_VR] & 0x08);
     }
 
     //! True when a pending source outranks the currently serviced one, following the MFP internal
@@ -277,7 +293,7 @@ namespace Module::Atari
           timer.InService = SoftwareEoi(idx);
           const auto vector = uint32_t(TIMER_VECTORS[idx] / sizeof(uint32_t));
           // The host installs its play handler in the fixed Timer C slot, outside guest control.
-          return idx == TIMER_C ? vector : (Regs[REG_VR] & 0xf0) | (vector & 0x0f);
+          return HostPlayTimer && idx == TIMER_C ? vector : (Regs[REG_VR] & 0xf0) | (vector & 0x0f);
         }
       }
       return Devices::M68K::NO_VECTOR;
@@ -305,8 +321,9 @@ namespace Module::Atari
     }
 
     //! Program timer C to fire at (approximately) the given frequency and unmask its interrupt
-    void SetTimerC(uint32_t frequency)
+    void SetTimerC(uint32_t frequency, bool hostPlayTimer)
     {
+      HostPlayTimer = hostPlayTimer;
       // The counter can only divide the clock by prescaler*data, so approximate the request with the
       // least-error pair
       uint32_t bestPrescale = 1;
@@ -379,6 +396,21 @@ namespace Module::Atari
       }
     }
 
+    void WriteAt(uint_t reg, uint8_t data, Time::AtMicrosecond now)
+    {
+      if (SynchronizeWrites)
+      {
+        // Expirations before the bus write use the previous timer and IRQ settings.
+        Bus.SynchronizeDma(now);
+        Synchronize(now);
+      }
+      Write(reg, data);
+      if (SynchronizeWrites)
+      {
+        Bus.UpdateMfpIrq();
+      }
+    }
+
     void Write(uint_t reg, uint8_t data)
     {
       reg &= 0xff;
@@ -405,13 +437,28 @@ namespace Module::Atari
         Timers[(reg - REG_TADR) >> 1].SetData(data);
         break;
       case REG_IERA:
-        Timers[TIMER_A].SetEnable(0 != (data & (1 << 5)));
-        Timers[TIMER_B].SetEnable(0 != (data & (1 << 0)));
-        Timers[GPI7].SetEnable(0 != (data & (1 << 7)));
+        Timers[TIMER_A].SetEnable(0 != (data & (1 << 5)), UseVectorRegister);
+        Timers[TIMER_B].SetEnable(0 != (data & (1 << 0)), UseVectorRegister);
+        Timers[GPI7].SetEnable(0 != (data & (1 << 7)), UseVectorRegister);
         break;
       case REG_IERB:
-        Timers[TIMER_C].SetEnable(0 != (data & (1 << 5)));
-        Timers[TIMER_D].SetEnable(0 != (data & (1 << 4)));
+        Timers[TIMER_C].SetEnable(0 != (data & (1 << 5)), UseVectorRegister);
+        Timers[TIMER_D].SetEnable(0 != (data & (1 << 4)), UseVectorRegister);
+        break;
+      case REG_IPRA:
+        if (UseVectorRegister)
+        {
+          Timers[TIMER_A].Pending &= (data & (1 << 5)) != 0;
+          Timers[TIMER_B].Pending &= (data & (1 << 0)) != 0;
+          Timers[GPI7].Pending &= (data & (1 << 7)) != 0;
+        }
+        break;
+      case REG_IPRB:
+        if (UseVectorRegister)
+        {
+          Timers[TIMER_C].Pending &= (data & (1 << 5)) != 0;
+          Timers[TIMER_D].Pending &= (data & (1 << 4)) != 0;
+        }
         break;
       case REG_IMRA:
         Timers[TIMER_A].Mask = 0 != (data & (1 << 5));
@@ -431,6 +478,15 @@ namespace Module::Atari
       case REG_ISRB:
         Timers[TIMER_C].InService = Timers[TIMER_C].InService && 0 != (data & (1 << 5));
         Timers[TIMER_D].InService = Timers[TIMER_D].InService && 0 != (data & (1 << 4));
+        break;
+      case REG_VR:
+        if (UseVectorRegister && !(data & 0x08))
+        {
+          for (auto& timer : Timers)
+          {
+            timer.InService = false;
+          }
+        }
         break;
       default:
         break;
@@ -513,19 +569,23 @@ namespace Module::Atari
         }
       }
 
-      void SetEnable(bool enable)
+      void SetEnable(bool enable, bool independentCounter)
       {
         // Enabling a stopped counter must restart it, otherwise it would resume with the stale count
-        if (enable != Enable && enable && CounterMode())
+        if (!independentCounter && enable != Enable && enable && CounterMode())
         {
           Restart();
         }
         Enable = enable;
+        if (independentCounter && !enable)
+        {
+          Pending = false;
+        }
       }
 
-      uint_t Advance(uint64_t ticks)
+      uint_t Advance(uint64_t ticks, bool independentCounter)
       {
-        if (!Enable || !CounterMode())
+        if ((!Enable && !independentCounter) || !CounterMode())
         {
           return 0;
         }
@@ -549,10 +609,10 @@ namespace Module::Atari
         ExternalEvent = true;
       }
 
-      bool AdvanceEvent()
+      bool AdvanceEvent(bool independentCounter)
       {
         // Only event-mode timers (bit 3 set) react to external events
-        if (!Enable || 0 == (Control & 0x08) || !ExternalEvent)
+        if ((!Enable && !independentCounter) || 0 == (Control & 0x08) || !ExternalEvent)
         {
           return false;
         }
@@ -579,17 +639,26 @@ namespace Module::Atari
 
     TimerState Timers[TIMERS_COUNT];
     uint8_t Regs[256] = {};
+    bool HostPlayTimer = false;
+    bool UseVectorRegister = false;
+    const bool SynchronizeWrites;
+    PeripheralBus& Bus;
     // MFP ticks are derived from the machine timeline through a dedicated oscillator
     Time::MicrosecOscillator Clock;
   };
 
-  //! Video shifter stub: SNDH drivers query the resolution and the PAL/NTSC sync registers
+  //! Video shifter stub: guest drivers query the resolution and the PAL/NTSC sync registers
   class Shifter : public Devices::M68K::Device
   {
   public:
     explicit Shifter(Devices::M68K::Chip& core)
     {
       core.AddDevice(WINDOW_LO, WINDOW_HI, *this);
+    }
+
+    void Set60Hz(bool enabled)
+    {
+      Sync = enabled ? 0 : 2;
     }
 
     uint8_t ReadByte(uint32_t addr) override
@@ -600,8 +669,7 @@ namespace Module::Atari
         // Video resolution register: report low resolution
         return 0;
       case REG_SYNC:
-        // Video sync register: report PAL (50Hz)
-        return 2;
+        return Sync;
       default:
         return 0xff;
       }
@@ -617,6 +685,7 @@ namespace Module::Atari
     void WriteWord(uint32_t /*addr*/, uint16_t /*data*/, const Devices::M68K::Oscillator& /*clock*/) override {}
 
   private:
+    uint8_t Sync = 2;
     //! Register window
     static const uint32_t WINDOW_LO = 0xff8200;
     static const uint32_t WINDOW_HI = WINDOW_LO + 0x100;
@@ -650,6 +719,8 @@ namespace Module::Atari
       Left = Right = 20;
       Bass = Treble = 6;
       Dirty = true;
+      TrackChanges = false;
+      Changes.clear();
     }
 
     uint8_t ReadByte(uint32_t addr) override
@@ -699,7 +770,7 @@ namespace Module::Atari
       }
     }
 
-    void WriteWord(uint32_t addr, uint16_t data, const Time::MicrosecOscillator& /*clock*/) override
+    void WriteWord(uint32_t addr, uint16_t data, const Time::MicrosecOscillator& clock) override
     {
       switch (addr - WINDOW_LO)
       {
@@ -707,6 +778,11 @@ namespace Module::Atari
         MicrowireData = data;
         MicrowireShift = 16;
         Proceed();
+        if (TrackChanges)
+        {
+          UpdateCoefficients();
+          Changes.emplace_back(clock.GetCurrentTime(), Coefs);
+        }
         break;
       case REG_MASK_HI:
         MicrowireMask = data;
@@ -720,8 +796,33 @@ namespace Module::Atari
     Sound::Sample MixSamples(Sound::Sample ay, Sound::Sample dac) const
     {
       UpdateCoefficients();
-      const auto left = (Coefs.Ym.Left() * ay.Left() + Coefs.Dac.Left() * dac.Left()).Integer();
-      const auto right = (Coefs.Ym.Right() * ay.Right() + Coefs.Dac.Right() * dac.Right()).Integer();
+      return MixWith(Coefs, ay, dac);
+    }
+
+    void StartTracking()
+    {
+      UpdateCoefficients();
+      RenderCoefs = Coefs;
+      TrackChanges = true;
+    }
+
+    auto NextMixSpan(Time::AtMicrosecond target)
+    {
+      if (!Changes.empty() && Changes.front().first < target)
+      {
+        const auto [stamp, coefs] = Changes.front();
+        const auto span = std::pair{stamp, RenderCoefs};
+        RenderCoefs = coefs;
+        Changes.pop_front();
+        return span;
+      }
+      return std::pair{target, RenderCoefs};
+    }
+
+    static Sound::Sample MixWith(const auto& coefs, Sound::Sample ay, Sound::Sample dac)
+    {
+      const auto left = (coefs.Ym.Left() * ay.Left() + coefs.Dac.Left() * dac.Left()).Integer();
+      const auto right = (coefs.Ym.Right() * ay.Right() + coefs.Dac.Right() * dac.Right()).Integer();
       return Sound::Sample(Clamp(left), Clamp(right));
     }
 
@@ -847,6 +948,9 @@ namespace Module::Atari
     uint_t Treble;
     mutable bool Dirty;
     mutable Coefficients Coefs;
+    bool TrackChanges = false;
+    Coefficients RenderCoefs;
+    std::deque<std::pair<Time::AtMicrosecond, Coefficients>> Changes;
   };
 
   // STe DMA sound base frequency and the four replay rates selected by the mode register
@@ -896,10 +1000,16 @@ namespace Module::Atari
     //! Interpolate from the previous frame to the current one at the fractional position
     Sound::Sample Fetch(uint_t fraction) const
     {
-      if (!Enabled)
-      {
-        return Cur;
-      }
+      return Enabled ? Linear(fraction) : Held();
+    }
+
+    Sound::Sample Held() const
+    {
+      return Cur;
+    }
+
+    Sound::Sample Linear(uint_t fraction) const
+    {
       const auto pos = int32_t(fraction);
       return Interpolate(Prev, Cur, Scale - pos, pos, Scale);
     }
@@ -942,10 +1052,17 @@ namespace Module::Atari
   class SteDma : public Devices::M68K::Device
   {
   public:
-    SteDma(Devices::M68K::Chip& core, uint_t hostRate)
+    struct OutputSample
+    {
+      Sound::Sample Held;
+      Sound::Sample Linear;
+    };
+
+    SteDma(Devices::M68K::Chip& core, uint_t hostRate, PeripheralBus& bus)
       : Core(core)
       , HostRate(hostRate)
       , Interp(hostRate)
+      , Bus(bus)
     {
       core.AddDevice(WINDOW_LO, WINDOW_HI, *this);
       Reset();
@@ -967,6 +1084,8 @@ namespace Module::Atari
       Clock.Reset();
       Clock.SetFrequency(HostRate, HostRate);
       FirstWrite.reset();
+      MachineTime = {};
+      MachinePhase = 0;
     }
 
     //! Switch between linear interpolation and holding the latest frame. Affects only the upcoming
@@ -988,6 +1107,7 @@ namespace Module::Atari
 
     void WriteByte(uint32_t addr, uint8_t data, const Time::MicrosecOscillator& clock) override
     {
+      Bus.SynchronizeDma(clock.GetCurrentTime());
       const bool wasEnabled = 0 != (Regs[REG_CONTROL] & 1);
       Write8(addr - WINDOW_LO, data);
       if (!FirstWrite && !wasEnabled && (Regs[REG_CONTROL] & 1))
@@ -998,6 +1118,7 @@ namespace Module::Atari
 
     void WriteWord(uint32_t addr, uint16_t data, const Time::MicrosecOscillator& clock) override
     {
+      Bus.SynchronizeDma(clock.GetCurrentTime());
       const bool wasEnabled = 0 != (Regs[REG_CONTROL] & 1);
       Write16(addr - WINDOW_LO, data);
       if (!FirstWrite && !wasEnabled && (Regs[REG_CONTROL] & 1))
@@ -1029,27 +1150,59 @@ namespace Module::Atari
 
     //! Render up to the given number of host samples into the internal buffer, stopping right
     //! after the sample the replay pointer wrapped in, if any. Returns the number of rendered
-    //! samples and whether the end-of-buffer event was met. The caller dispatches the event and
-    //! calls again for the rest, so the handlers see the register state the wrapped sample produced.
-    std::pair<uint_t, bool> Render(uint_t count)
+    //! samples and buffer completions. The caller dispatches the events before rendering the rest.
+    std::pair<uint_t, uint_t> Render(uint_t count)
     {
-      // Reuse the capacity occupied by the consumed prefix instead of growing the storage
-      if (Consumed && Frames.capacity() == Frames.size())
-      {
-        const auto pending = Frames.size() - Consumed;
-        std::move(Frames.begin() + Consumed, Frames.end(), Frames.begin());
-        Frames.resize(pending);
-        Consumed = 0;
-      }
       uint_t done = 0;
-      bool wrapped = false;
-      while (done != count && !wrapped)
+      uint_t completions = 0;
+      while (done != count && !completions)
       {
-        wrapped = Step();
-        Frames.push_back(Level);
+        completions = Step();
+        AppendSample({Level, Level});
         ++done;
       }
-      return {done, wrapped};
+      return {done, completions};
+    }
+
+    // The guest clock runs at the DMA frame rate even when the host has no PCM sample due.
+    void ClockTo(Time::AtMicrosecond target)
+    {
+      constexpr auto SECOND = Time::Microsecond::PER_SECOND;
+      while (MachineTime < target)
+      {
+        const bool active = (Regs[REG_CONTROL] & 1) != 0;
+        const auto rate = active ? STE_DAC_RATES[Regs[REG_MODE] & 3] : 0;
+        const auto untilFrame = rate ? (SECOND - MachinePhase + rate - 1) / rate : (target - MachineTime).Get();
+        const auto end = MachineTime + Time::Microseconds(std::min((target - MachineTime).Get(), untilFrame));
+        const bool stereo = (Regs[REG_MODE] & 0x80) == 0;
+        if (active && !Interp.HasCurrent())
+        {
+          Interp.Advance(FetchFrame(SamplePtr, stereo, true));
+        }
+        for (auto count = Clock.SamplesTill(end); count; --count)
+        {
+          const auto stamp = Clock.NextSampleStamp();
+          const auto offset = MachineTime < stamp ? (stamp - MachineTime).Get() : 0;
+          const auto phase = std::min(SECOND - 1, MachinePhase + offset * rate);
+          AppendSample(active ? OutputSample{Interp.Held(), Interp.Linear(uint32_t(phase * HostRate / SECOND))}
+                              : OutputSample{});
+          Clock.UpdateNextSampleTime();
+        }
+        MachinePhase += (end - MachineTime).Get() * rate;
+        MachineTime = end;
+        if (MachinePhase >= SECOND)
+        {
+          MachinePhase -= SECOND;
+          if (AdvanceFrame(stereo, true))
+          {
+            Bus.DmaBufferCompleted();
+          }
+          if (!(Regs[REG_CONTROL] & 1))
+          {
+            MachinePhase = 0;
+          }
+        }
+      }
     }
 
     //! Commit the rendered samples to the output clock. Kept separate from Render so a render
@@ -1062,7 +1215,7 @@ namespace Module::Atari
 
     //! Consume up to maxSamples of the produced samples, in the same order as the AY output; the
     //! span is valid until the next Render/Consume call
-    std::span<const Sound::Sample> Consume(std::size_t maxSamples = std::numeric_limits<std::size_t>::max())
+    std::span<const OutputSample> Consume(std::size_t maxSamples = std::numeric_limits<std::size_t>::max())
     {
       const auto avail = Frames.size() - Consumed;
       const auto result = std::span(Frames).subspan(Consumed, std::min(maxSamples, avail));
@@ -1071,6 +1224,18 @@ namespace Module::Atari
     }
 
   private:
+    void AppendSample(OutputSample sample)
+    {
+      // Reuse the capacity occupied by the consumed prefix instead of growing the storage
+      if (Consumed && Frames.capacity() == Frames.size())
+      {
+        const auto pending = Frames.size() - Consumed;
+        std::move(Frames.begin() + Consumed, Frames.end(), Frames.begin());
+        Frames.resize(pending);
+        Consumed = 0;
+      }
+      Frames.push_back(sample);
+    }
     uint8_t Read8(uint_t off) const
     {
       off &= 0xff;
@@ -1116,6 +1281,7 @@ namespace Module::Atari
         {
           FetchSamplePtr();
           Interp.Reset();
+          MachinePhase = 0;
         }
         break;
       case REG_START_LO:
@@ -1145,15 +1311,14 @@ namespace Module::Atari
 
     //! Advance the replay by one host sample, producing the stereo level at the 0 dB LMC
     //! reference. Returns true if the replay reached the buffer end during this sample.
-    bool Step()
+    uint_t Step()
     {
       if (0 == (Regs[REG_CONTROL] & 1))
       {
         Level = Sound::Sample();
-        return false;
+        return 0;
       }
       const bool stereo = 0 == (Regs[REG_MODE] & 0x80);
-      const uint_t frameSize = stereo ? 2 : 1;
       InnerClock += STE_DAC_RATES[Regs[REG_MODE] & 3];
       // After a (re)start the window is primed with the first frame; the previous frame stays silent.
       // Every later step is covered by the Advance calls that move the pointer.
@@ -1161,38 +1326,54 @@ namespace Module::Atari
       {
         Interp.Advance(FetchFrame(SamplePtr, stereo));
       }
-      bool wrapped = false;
+      uint_t completions = 0;
       while (InnerClock >= HostRate)
       {
         InnerClock -= HostRate;
-        SamplePtr += frameSize;
-        if (SamplePtr == SampleEndPtr)
+        if (AdvanceFrame(stereo))
         {
-          wrapped = true;
-          FetchSamplePtr();
-          if (0 == (Regs[REG_CONTROL] & (1 << 1)))
+          ++completions;
+          if (!(Regs[REG_CONTROL] & 1))
           {
-            // In no-loop mode the replay stops at the buffer end instead of restarting
-            Regs[REG_CONTROL] &= 0xfe;
             Level = Sound::Sample();
             InnerClock = 0;
-            return true;
+            return completions;
           }
         }
-        Interp.Advance(FetchFrame(SamplePtr, stereo));
       }
       // The mode sets the frame rate for both mono and stereo (stereo consumes two bytes per
       // frame), so the same resampling serves every mode. Interpolating from the previous frame to
       // the current one keeps the replay causal, so the buffer/loop boundary needs no look-ahead;
       // without interpolation the latest frame is held until the pointer advances.
       Level = Interp.Fetch(InnerClock);
-      return wrapped;
+      return completions;
     }
 
-    Sound::Sample FetchFrame(uint32_t addr, bool stereo) const
+    bool AdvanceFrame(bool stereo, bool completeOnCrossing = false)
     {
+      SamplePtr += stereo ? 2 : 1;
+      const bool completed = completeOnCrossing ? SamplePtr >= SampleEndPtr : SamplePtr == SampleEndPtr;
+      if (completed)
+      {
+        FetchSamplePtr();
+        if (!(Regs[REG_CONTROL] & 2))
+        {
+          Regs[REG_CONTROL] &= 0xfe;
+          return true;
+        }
+      }
+      Interp.Advance(FetchFrame(SamplePtr, stereo, completeOnCrossing));
+      return completed;
+    }
+
+    Sound::Sample FetchFrame(uint32_t addr, bool stereo, bool boundToBuffer = false) const
+    {
+      if (boundToBuffer && addr >= SampleEndPtr)
+      {
+        return {};
+      }
       const auto left = int(Fetch(addr));
-      const auto right = stereo ? int(Fetch(addr + 1)) : left;
+      const auto right = !stereo ? left : boundToBuffer && addr + 1 >= SampleEndPtr ? 0 : int(Fetch(addr + 1));
       return Sound::Sample(left, right);
     }
 
@@ -1234,6 +1415,9 @@ namespace Module::Atari
     Devices::M68K::Chip& Core;
     const uint_t HostRate;
     Interpolator<DAC_UNIT> Interp;
+    PeripheralBus& Bus;
+    Time::AtMicrosecond MachineTime;
+    uint64_t MachinePhase = 0;
     uint8_t Regs[256] = {};
     uint32_t SamplePtr = 0;
     uint32_t SampleStartPtr = 0;
@@ -1244,7 +1428,7 @@ namespace Module::Atari
     // Host-rate clock mirroring the AY chip clock so both produce the same sample count for the
     // same output stamps
     Devices::Details::ClockSource<Time::AtMicrosecond> Clock;
-    std::vector<Sound::Sample> Frames;
+    std::vector<OutputSample> Frames;
     // Index of the first frame not yet consumed by the renderer
     std::size_t Consumed = 0;
     std::optional<Time::AtMicrosecond> FirstWrite;
@@ -1403,11 +1587,11 @@ namespace Module::Atari
           int maskId = 0;
           while (XCount >= 1)
           {
-            if (0 == budget--)
+            if (!budget)
             {
-              lineCount = 0;
               break;
             }
+            --budget;
             InternalFetch();
             const uint16_t hop = 1 != Regs[REG_HOP] ? uint16_t(CurrentMotif >> shift) : uint16_t(CurrentMotif);
             const uint16_t original = Core.ReadRamWord(DstAd);
@@ -1430,7 +1614,7 @@ namespace Module::Atari
           SrcAd += YSrcInc;
           DstAd += YDstInc;
           HalfToneLine = YDstInc >= 0 ? (HalfToneLine + 1) & 15 : (HalfToneLine - 1) & 15;
-        } while (--lineCount);
+        } while (budget && --lineCount);
 
         SetReg16(REG_SRC_HI, uint16_t(SrcAd >> 16));
         SetReg16(REG_SRC_LO, uint16_t(SrcAd & 0xfffe));
@@ -1584,14 +1768,17 @@ namespace Module::Atari
   class MachineImpl final
     : public Machine
     , private Devices::M68K::Environment
+    , private PeripheralBus
   {
   public:
-    MachineImpl(Devices::AYM::Chip::Ptr ay, uint_t dacRate, Devices::M68K::ChipParameters::Ptr m68kParams)
-      : Core(Devices::M68K::CreateChip(*this, std::move(m68kParams), RAM_SIZE))
-      , MfpState(*Core)
+    MachineImpl(Devices::AYM::Chip::Ptr ay, uint_t dacRate, Devices::M68K::ChipParameters::Ptr m68kParams,
+                PeripheralTiming timing)
+      : MachineClocked(timing == PeripheralTiming::MachineClock)
+      , Core(Devices::M68K::CreateChip(*this, std::move(m68kParams), RAM_SIZE))
+      , MfpState(*Core, MachineClocked, *this)
       , ShifterState(*Core)
       , AyState(*Core, std::move(ay))
-      , DmaState(*Core, dacRate)
+      , DmaState(*Core, dacRate, *this)
       , LmcState(*Core)
       , BlitState(*Core)
     {
@@ -1611,8 +1798,9 @@ namespace Module::Atari
     void ResetHardware()
     {
       Core->Reset();
-      MfpState.Reset();
-      UpdateIrq();
+      MfpState.Reset(MachineClocked);
+      ShifterState.Set60Hz(false);
+      UpdateMfpIrq();
       PlaybackStarted = false;
 
       // Any uninstalled exception/trap vector points here and returns via RTE
@@ -1642,15 +1830,30 @@ namespace Module::Atari
       Core->Load(addr, data);
     }
 
-    bool Call(uint32_t addr, uint32_t d0, uint32_t budget) override
+    void SetRegisters(const std::array<uint32_t, 8>& data, const std::array<uint32_t, 7>& address) override
     {
-      return !Core->Faulted() && Core->ExecuteSubroutine(addr, d0, budget);
+      Core->SetRegisters(data, address);
     }
 
-    void SetTimerC(uint32_t handler, uint32_t frequency) override
+    bool Call(uint32_t addr, std::optional<uint32_t> d0, uint32_t budget, uint32_t stackReserve) override
+    {
+      return !Core->Faulted() && Core->ExecuteSubroutine(addr, d0, budget, stackReserve);
+    }
+
+    void SetTimerC(uint32_t handler, uint32_t frequency, bool hostOwned) override
     {
       Core->WriteDword(TIMER_VECTORS[Mfp::TIMER_C], handler);
-      MfpState.SetTimerC(frequency);
+      MfpState.SetTimerC(frequency, hostOwned);
+    }
+
+    void ResetMfpWithVectorRegister() override
+    {
+      MfpState.Reset(true);
+    }
+
+    void Set60Hz(bool enabled) override
+    {
+      ShifterState.Set60Hz(enabled);
     }
 
     //! The track timeline starts once the driver initialization is over: the init runs on the real
@@ -1660,15 +1863,29 @@ namespace Module::Atari
     void StartPlayback() override
     {
       const auto start = GetTime();
+      if (MachineClocked)
+      {
+        SynchronizePeripherals(start, true);
+      }
       AyState.RenderTill(start);
       DmaState.SetTimeBase(start);
       MfpState.SetTimeBase(start);
       PlaybackStarted = true;
     }
 
+    void TrackMixChanges() override
+    {
+      LmcState.StartTracking();
+    }
+
     Time::AtMicrosecond GetTime() const override
     {
       return Core->GetOscillator().GetCurrentTime();
+    }
+
+    bool HasSamplesTill(Time::AtMicrosecond target) const override
+    {
+      return AyState.HasSamplesTill(target);
     }
 
     void DiscardAudio(Time::AtMicrosecond target) override
@@ -1689,12 +1906,41 @@ namespace Module::Atari
       // Muting affects only the rendered contribution; the DMA state keeps advancing.
       for (std::size_t idx = 0; idx != frames.size(); ++idx)
       {
-        result[idx] = LmcState.MixSamples(result[idx], dmaMuted ? Sound::Sample() : frames[idx]);
+        result[idx] = LmcState.MixSamples(result[idx], dmaMuted ? Sound::Sample() : frames[idx].Held);
       }
       return result;
     }
 
+    Sound::Chunk RenderTimedAudio(Time::AtMicrosecond target, bool dmaMuted, bool interpolate) override
+    {
+      Sound::Chunk result;
+      for (;;)
+      {
+        const auto [stamp, coefs] = LmcState.NextMixSpan(target);
+        auto ay = AyState.RenderTill(stamp);
+        const auto dma = DmaState.Consume(ay.size());
+        for (std::size_t idx = 0; idx != dma.size(); ++idx)
+        {
+          const auto sample = interpolate ? dma[idx].Linear : dma[idx].Held;
+          ay[idx] = Lmc1992::MixWith(coefs, ay[idx], dmaMuted ? Sound::Sample() : sample);
+        }
+        result.insert(result.cend(), ay.begin(), ay.end());
+        if (stamp == target)
+        {
+          return result;
+        }
+      }
+    }
+
   private:
+    void SynchronizeDma(Time::AtMicrosecond stamp) override
+    {
+      if (MachineClocked)
+      {
+        ClockDac(stamp);
+      }
+    }
+
     //! Produce the DMA samples up to the given machine time, latching the interrupts of the
     //! end-of-buffer events met on the way. Re-entrant calls are ignored; the outer clocking loop
     //! continues afterwards.
@@ -1705,6 +1951,12 @@ namespace Module::Atari
         return;
       }
       DacBusy = true;
+      if (MachineClocked)
+      {
+        DmaState.ClockTo(till);
+        DacBusy = false;
+        return;
+      }
       const uint_t count = DmaState.SamplesTill(till);
       uint_t done = 0;
       do
@@ -1713,21 +1965,25 @@ namespace Module::Atari
         done += rendered.first;
         if (rendered.second)
         {
-          DispatchDmaEvent();
+          DmaBufferCompleted();
         }
       } while (done != count);
       DmaState.CommitRendered(count);
       DacBusy = false;
     }
 
+  public:
     //! Move the machine timeline to the given time, executing the CPU (main code and the interrupts
     //! it takes) and rendering the DMA stream on the way
-  public:
     void Advance(Time::AtMicrosecond target) override
     {
-      // Nothing to render when the machine already ran ahead of the output grid
       if (!(GetTime() < target))
       {
+        // A host-scheduled subroutine can leave the CPU ahead of the last peripheral observation.
+        if (MachineClocked)
+        {
+          ClockDac(target);
+        }
         return;
       }
       while (!Core->Faulted() && GetTime() < target)
@@ -1743,8 +1999,7 @@ namespace Module::Atari
           step = toEvent;
         }
         Core->RunUntil(now + step);
-        MfpState.Synchronize(GetTime());
-        UpdateIrq();
+        SynchronizeMfp(GetTime());
       }
       // A faulted engine produces silence but must not stall the output timeline
       Core->AdvanceTime(target);
@@ -1754,20 +2009,11 @@ namespace Module::Atari
     // Devices::M68K::Environment
     void OnCycles(const Devices::M68K::Oscillator& clock) override
     {
-      // The driver initialization runs before the playback timeline exists; StartPlayback rebases
-      // the sound clocks to its end, so the observations before it carry no output state
-      if (!PlaybackStarted)
+      // Only machine-clocked replays advance peripherals during initialization.
+      if (PlaybackStarted || MachineClocked)
       {
-        return;
+        SynchronizePeripherals(clock.GetCurrentTime(), !PlaybackStarted);
       }
-      // Advance the peripherals with the executed code: the DMA stream renders the samples up to
-      // the current CPU time, and the MFP latches the timer fires met on the way. The interrupt line
-      // follows immediately, so a busy main loop is preempted instead of coalescing the ticks it
-      // overruns into a single pending bit.
-      const auto now = clock.GetCurrentTime();
-      ClockDac(now);
-      MfpState.Synchronize(now);
-      UpdateIrq();
     }
 
     // Devices::M68K::Environment
@@ -1777,28 +2023,47 @@ namespace Module::Atari
     }
 
   private:
+    // Update the interrupt line as guest code runs so a busy loop can be preempted rather than
+    // coalescing its timer ticks into a single pending bit.
+    void SynchronizePeripherals(Time::AtMicrosecond stamp, bool discardDmaAudio)
+    {
+      ClockDac(stamp);
+      if (discardDmaAudio)
+      {
+        DmaState.Consume();
+      }
+      SynchronizeMfp(stamp);
+    }
+
+    void SynchronizeMfp(Time::AtMicrosecond stamp)
+    {
+      MfpState.Synchronize(stamp);
+      UpdateMfpIrq();
+    }
+
     //! Raise or release the CPU interrupt line to follow the MFP pending sources. The MFP sits on
     //! the Atari interrupt priority level 6.
-    void UpdateIrq()
+    void UpdateMfpIrq() override
     {
       Core->SetIrqLevel(MfpState.IrqPending() ? MFP_IRQ_LEVEL : 0);
     }
 
     //! Notify the machine about the DMA end-of-buffer event; the event-mode MFP sources latch their
     //! interrupts, which the CPU takes on the next execution slice
-    void DispatchDmaEvent()
+    void DmaBufferCompleted() override
     {
       MfpState.SignalExternalEvent();
       if (!Core->Faulted())
       {
         MfpState.ProcessExternalEvents();
-        UpdateIrq();
+        UpdateMfpIrq();
       }
     }
 
   private:
     static constexpr uint_t MFP_IRQ_LEVEL = 6;
 
+    const bool MachineClocked;
     Devices::M68K::Chip::Ptr Core;
     Mfp MfpState;
     Shifter ShifterState;
@@ -1810,8 +2075,14 @@ namespace Module::Atari
     bool PlaybackStarted = false;
   };
 
-  Machine::Ptr CreateMachine(Devices::AYM::Chip::Ptr ay, uint_t rate, Devices::M68K::ChipParameters::Ptr cpu)
+  bool CanLoadReplay(uint32_t address, std::size_t size)
   {
-    return std::make_unique<MachineImpl>(std::move(ay), rate, std::move(cpu));
+    return address >= 0x2000 && !(address & 1) && address < GEMDOS_ADDR && size <= GEMDOS_ADDR - address;
+  }
+
+  Machine::Ptr CreateMachine(Devices::AYM::Chip::Ptr ay, uint_t rate, Devices::M68K::ChipParameters::Ptr cpu,
+                             PeripheralTiming timing)
+  {
+    return std::make_unique<MachineImpl>(std::move(ay), rate, std::move(cpu), timing);
   }
 }  // namespace Module::Atari
