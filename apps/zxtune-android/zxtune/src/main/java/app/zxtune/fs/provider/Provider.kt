@@ -2,6 +2,7 @@ package app.zxtune.fs.provider
 
 import android.content.ContentProvider
 import android.content.ContentValues
+import android.database.Cursor
 import android.net.Uri
 import android.os.CancellationSignal
 import android.os.OperationCanceledException
@@ -10,19 +11,18 @@ import androidx.annotation.VisibleForTesting
 import app.zxtune.Logger
 import app.zxtune.MainApplication
 import java.io.FileOutputStream
-import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.cancellation.CancellationException
 
 class Provider @VisibleForTesting internal constructor(
     private val resolver: Resolver,
     private val schema: SchemaSource
 ) : ContentProvider() {
-    private val operations = ConcurrentHashMap<Uri, Operation>()
+    private val operations = mutableMapOf<Uri, Operation>()
 
     // should be initialized in main thread
     private lateinit var notifications: NotificationsSource
 
-    constructor() : this(CachingResolver(cacheSize = 10), SchemaSourceImplementation())
+    constructor() : this(CachingResolver(cacheSize = 10), SchemaSource())
 
     override fun onCreate() = context?.run {
         MainApplication.initialize(applicationContext)
@@ -50,15 +50,37 @@ class Provider @VisibleForTesting internal constructor(
         selectionArgs: Array<String>?,
         sortOrder: String?,
         signal: CancellationSignal?
-    ) = operations[uri]?.status() ?: query(uri, projection, signal)
-
-    private fun query(uri: Uri, projection: Array<String>?, signal: CancellationSignal?) =
-        runCatching {
-            if (Query.Type.NOTIFICATION == Query.getUriType(uri)) {
-                queryNotification(uri)
+    ): Cursor? {
+        val type = Query.getUriType(uri)
+        if (type == Query.Type.RESOLVE || type == Query.Type.LISTING) {
+            return if (projection.contentEquals(Schema.Status.COLUMNS)) {
+                progressStatus(uri)
             } else {
-                val op = createOperation(uri, projection, makeCallback(uri, signal))
-                Operation(uri, op).run()
+                query(uri, projection, signal)
+            }
+        }
+        return status(uri) ?: query(uri, projection, signal)
+    }
+
+    private fun status(uri: Uri) = synchronized(operations) { operations[uri] }?.status()
+
+    // Keep the selected operation visible until its progress has been read.
+    private fun progressStatus(uri: Uri) = synchronized(operations) {
+        operations[uri]?.status()
+    } ?: StatusBuilder.empty()
+
+    private fun query(uri: Uri, projection: Array<String>?, signal: CancellationSignal?): Cursor? {
+        val type = Query.getUriType(uri)
+        val browse = type == Query.Type.RESOLVE || type == Query.Type.LISTING
+        val cursor = runCatching {
+            when (type) {
+                Query.Type.NOTIFICATION -> queryNotification(uri)
+
+                else -> {
+                    val callback = makeCallback(uri, signal)
+                    val op = createOperation(uri, projection, callback)
+                    Operation(uri, op).run(signal, dropOnCancel = browse)
+                }
             }
         }.recover { error ->
             when (error) {
@@ -71,19 +93,18 @@ class Provider @VisibleForTesting internal constructor(
             signal?.throwIfCanceled()
             StatusBuilder.makeError(error)
         }.getOrThrow()
+        if (browse && signal?.isCanceled == true) {
+            cursor?.close()
+            signal.throwIfCanceled()
+        }
+        return cursor
+    }
 
     private fun queryNotification(uri: Uri) = resolver.resolve(Query.getPathFrom(uri))
         .getOrNull()?.let(notifications::getFor)
 
-    private fun makeCallback(uri: Uri, signal: CancellationSignal?): AsyncQueryOperation.Callback =
+    private fun makeCallback(uri: Uri, signal: CancellationSignal?) =
         object : AsyncQueryOperation.Callback {
-            init {
-                signal?.setOnCancelListener {
-                    LOG.d { "Canceled query for $uri" }
-                    operations[uri]?.cancel()
-                }
-            }
-
             override fun checkForCancel() {
                 signal?.throwIfCanceled()
             }
@@ -96,16 +117,32 @@ class Provider @VisibleForTesting internal constructor(
     private inner class Operation(val uri: Uri, val op: AsyncQueryOperation) {
         private val thread = Thread.currentThread()
 
-        fun run() = try {
-            operations[uri] = this
+        fun run(signal: CancellationSignal?, dropOnCancel: Boolean) = try {
+            if (!dropOnCancel) register(null)
+            signal?.setOnCancelListener {
+                LOG.d { "Canceled query for $uri" }
+                if (dropOnCancel) remove()
+                thread.interrupt()
+            }
+            if (dropOnCancel) register(signal)
             op.call()
         } finally {
-            operations.remove(uri)
+            remove()
+            signal?.setOnCancelListener(null)
+            // A cooperative check may exit before blocking I/O consumes the interrupt.
+            if (signal?.isCanceled == true) Thread.interrupted()
+        }
+
+        private fun register(signal: CancellationSignal?) = synchronized(operations) {
+            signal?.throwIfCanceled()
+            operations[uri] = this
+        }
+
+        private fun remove() = synchronized(operations) {
+            if (operations[uri] === this) operations.remove(uri)
         }
 
         fun status() = op.status()
-
-        fun cancel() = thread.interrupt()
     }
 
     private fun createOperation(
@@ -115,11 +152,15 @@ class Provider @VisibleForTesting internal constructor(
     ): AsyncQueryOperation {
         val path = Query.getPathFrom(uri)
         return when (Query.getUriType(uri)) {
-            Query.Type.RESOLVE -> ResolveOperation(path, resolver, schema, callback)
+            Query.Type.RESOLVE -> ResolveOperation(
+                path,
+                resolver,
+                schema,
+                callback,
+                projection,
+            )
 
             Query.Type.LISTING -> ListingOperation(path, resolver, schema, callback)
-
-            Query.Type.PARENTS -> ParentsOperation(path, resolver, schema)
 
             Query.Type.SEARCH -> SearchOperation(
                 path,

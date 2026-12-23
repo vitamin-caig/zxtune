@@ -6,6 +6,9 @@ import android.database.Cursor
 import android.net.Uri
 import app.zxtune.ui.utils.observeChanges
 import app.zxtune.ui.utils.query
+import java.io.IOException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 
@@ -23,50 +26,63 @@ import kotlinx.coroutines.runBlocking
 class VfsProviderClient(ctx: Context) {
     interface ListingCallback {
         fun onProgress(status: Schema.Status.Progress)
-        fun onDir(dir: Schema.Listing.Dir)
-        fun onFile(file: Schema.Listing.File)
-    }
-
-    interface ParentsCallback {
-        fun onObject(obj: Schema.Parents.Object)
+        fun onDir(dir: Schema.Content.Dir)
+        fun onFile(file: Schema.Content.File)
     }
 
     private val resolver = ctx.contentResolver
 
     suspend fun resolve(uri: Uri, cb: ListingCallback) = fetchListing(Query.resolveUriFor(uri), cb)
 
-    suspend fun list(uri: Uri, cb: ListingCallback) = fetchListing(Query.listingUriFor(uri), cb)
+    internal suspend fun resolveForBrowse(uri: Uri, cb: ListingCallback) = fetchListing(
+        Query.resolveUriFor(uri),
+        cb,
+        primaryProjection = Schema.Resolve.BROWSE_COLUMNS
+    )
 
-    suspend fun parents(uri: Uri, cb: ParentsCallback) = resolver.query(Query.parentsUriFor(uri)) {
-        getParents(it, cb)
-        Unit
-    }
+    suspend fun list(uri: Uri, cb: ListingCallback) = fetchListing(Query.listingUriFor(uri), cb)
 
     suspend fun search(uri: Uri, query: String, cb: ListingCallback) = fetchListing(
         Query.searchUriFor(uri, query),
-        cb
+        cb,
+        observerProjection = null
     )
 
-    private suspend fun fetchListing(resolverUri: Uri, cb: ListingCallback) {
+    private suspend fun fetchListing(
+        resolverUri: Uri,
+        cb: ListingCallback,
+        observerProjection: Array<String>? = Schema.Status.COLUMNS,
+        primaryProjection: Array<String>? = null,
+    ) {
         // onChange called in separate thread while main is blocked in primary call
         val observer = object : ContentObserver(null) {
             override fun onChange(selfChange: Boolean) = runBlocking {
-                fetchListingPortion(resolverUri, cb)
+                resolver.query(resolverUri, projection = observerProjection) {
+                    getListing(it, cb)
+                }
                 Unit
             }
         }
         resolver.registerContentObserver(resolverUri, false, observer)
         try {
-            fetchListingPortion(resolverUri, cb)
+            if (Query.getUriType(resolverUri) == Query.Type.SEARCH) {
+                resolver.query(resolverUri) { getListing(it, cb) }
+            } else {
+                queryRequired(resolverUri, primaryProjection) { getListing(it, cb) }
+            }
         } finally {
             resolver.unregisterContentObserver(observer)
         }
     }
 
-    private suspend fun fetchListingPortion(resolverUri: Uri, cb: ListingCallback) =
-        resolver.query(resolverUri) {
-            getListing(it, cb)
-        }
+    private suspend fun <T : Any> queryRequired(
+        uri: Uri,
+        projection: Array<String>?,
+        convert: (Cursor) -> T,
+    ): T = resolver.query(uri, projection = projection, convert = convert) ?: run {
+        currentCoroutineContext().ensureActive()
+        throw IOException("No VFS response for $uri")
+    }
 
     fun observeNotifications(uri: Uri) =
         // For some reason, notifyChange for root uri is not propagated to descendant subscribers
@@ -83,26 +99,21 @@ class VfsProviderClient(ctx: Context) {
         fun getFileUriFor(uri: Uri, size: Long) = Query.fileUriFor(uri, size)
 
         private fun getListing(cursor: Cursor, cb: ListingCallback) {
+            val browse = cursor.columnNames.contentEquals(Schema.Resolve.BROWSE_COLUMNS)
             while (cursor.moveToNext()) {
-                when (val obj = Schema.Object.parse(cursor)) {
-                    is Schema.Listing.Dir -> cb.onDir(obj)
-                    is Schema.Listing.File -> cb.onFile(obj)
+                val obj = if (browse) {
+                    Schema.Resolve.parseBrowse(cursor)
+                } else {
+                    Schema.Object.parse(cursor)
+                }
+                when (obj) {
+                    is Schema.Content.Dir -> cb.onDir(obj)
+                    is Schema.Content.File -> cb.onFile(obj)
                     is Schema.Status.Error -> throw Exception(obj.error)
                     is Schema.Status.Progress -> cb.onProgress(obj)
                     else -> Unit
                 }
             }
-        }
-
-        private fun getParents(cursor: Cursor, cb: ParentsCallback): Boolean {
-            while (cursor.moveToNext()) {
-                when (val obj = Schema.Parents.Object.parse(cursor)) {
-                    is Schema.Status.Error -> throw Exception(obj.error)
-                    is Schema.Parents.Object -> cb.onObject(obj)
-                    else -> return false
-                }
-            }
-            return true
         }
 
         private fun getNotification(cursor: Cursor) = if (cursor.moveToNext()) {

@@ -12,8 +12,10 @@ internal class ListingCursorBuilder {
 
     private val dirs = ArrayList<VfsDir>()
     private val files = ArrayList<VfsFile>()
-    private var total = 0
-    private var done = 0
+
+    // Publish both counters together so observers never see a mixed update.
+    @Volatile
+    private var progress = Schema.Status.Progress.createIntermediate()
 
     fun addDir(dir: VfsDir) {
         dirs.add(dir)
@@ -24,8 +26,11 @@ internal class ListingCursorBuilder {
     }
 
     fun setProgress(done: Int, total: Int) {
-        this.done = done
-        this.total = total
+        progress = if (total == 0) {
+            Schema.Status.Progress.createIntermediate()
+        } else {
+            Schema.Status.Progress(done, total)
+        }
     }
 
     fun sort(comparator: Comparator<VfsObject>? = null) = apply {
@@ -36,15 +41,11 @@ internal class ListingCursorBuilder {
     }
 
     fun getResult(schema: SchemaSource): Cursor =
-        MatrixCursor(Schema.Listing.COLUMNS, dirs.size + files.size).apply {
+        MatrixCursor(Schema.Content.COLUMNS, dirs.size + files.size).apply {
             schema.directories(dirs).forEach { addRow(it.serialize()) }
             schema.files(files).forEach { addRow(it.serialize()) }
         }
 
     val status: Cursor
-        get() = if (total != 0) {
-            StatusBuilder.makeProgress(done, total)
-        } else {
-            StatusBuilder.makeIntermediateProgress()
-        }
+        get() = StatusBuilder.makeProgress(progress)
 }

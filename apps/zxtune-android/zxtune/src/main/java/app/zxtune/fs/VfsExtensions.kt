@@ -84,11 +84,14 @@ val VfsFile.file
 val VfsObject.icon
     get() = getExtension(VfsExtensions.ICON) as? Int
 
-val VfsObject.iconUri
+internal val VfsObject.iconResourceUri
     get() = icon?.let {
         Uri.Builder().scheme(ContentResolver.SCHEME_ANDROID_RESOURCE).appendPath(it.toString())
             .build()
-    } ?: getExtension(VfsExtensions.ICON_URI) as? Uri
+    }
+
+val VfsObject.iconUri
+    get() = iconResourceUri ?: getExtension(VfsExtensions.ICON_URI) as? Uri
 
 val VfsObject.permissionQueryIntent
     get() = getExtension(VfsExtensions.PERMISSION_QUERY_INTENT) as? Intent

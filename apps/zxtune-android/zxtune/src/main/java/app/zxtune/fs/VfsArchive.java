@@ -132,6 +132,12 @@ public final class VfsArchive {
         return Holder.INSTANCE.resolveUri(uri, cb);
     }
 
+    // The regular parent getter is best-effort; Resolve must report a failed archive lookup.
+    @Nullable
+    public static VfsObject resolveParent(VfsObject obj) throws IOException {
+        return obj instanceof ArchiveEntry ? ((ArchiveEntry) obj).resolveParent() : obj.getParent();
+    }
+
     // TODO: clarify forced == cb != 0 semantic
     @Nullable
     private VfsObject resolveUri(Uri uri, @Nullable ProgressCallback cb) throws IOException {
@@ -247,11 +253,16 @@ public final class VfsArchive {
         @Override
         public VfsObject getParent() {
             try {
-                if (parent == null) {
-                    parent = resolveUri(entry.parent.getFullLocation(), null);
-                }
+                return resolveParent();
             } catch (IOException e) {
                 Log.w(TAG, e, "Failed to resolve");
+                return null;
+            }
+        }
+
+        private VfsObject resolveParent() throws IOException {
+            if (parent == null) {
+                parent = resolveUri(entry.parent.getFullLocation(), null);
             }
             return parent;
         }

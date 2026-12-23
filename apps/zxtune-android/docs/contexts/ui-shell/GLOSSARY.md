@@ -31,7 +31,8 @@ A Browser presentation item for a VFS Entry, with display metadata and icons.
 _Avoid_: item, row, file (when meaning presentation)
 
 **Breadcrumb**:
-A Browser path segment navigating to an ancestor VFS Entry.
+A Browser path segment navigating to an ancestor VFS Entry. Resolve supplies its name,
+URI and optional drawable icon without querying remote thumbnails.
 _Avoid_: path entry, parent link
 
 **Playlist Entry**:

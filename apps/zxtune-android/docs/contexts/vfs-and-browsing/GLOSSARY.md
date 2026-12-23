@@ -36,9 +36,8 @@ Resolution distinguishes a miss from a lookup failure and propagates cancellatio
 _Avoid_: provider, service, API
 
 **VFS Query**:
-One request to the VFS Port. Full resolve returns the target and all ancestors with file
-types and directory feed flags. Browser resolve returns lightweight rows, target first,
-with ancestors only for browsable directories.
+One request to the VFS Port. Resolve returns the target and its ancestor chain. A Resolve
+projection selects fields to read, not rows; a requested field failure fails the request.
 _Avoid_: operation, call
 
 **VFS Notification**:

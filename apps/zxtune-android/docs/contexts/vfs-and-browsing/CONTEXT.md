@@ -75,16 +75,22 @@ Playlist storage, cover-art storage, UI presentation, analytics policy.
 
 ## VFS Port
 
-- Full resolve returns the target and all ancestors, nearest first, with file types and
-  directory feed flags. `browse=1` returns lightweight breadcrumb rows instead, and only
-  the target for files, feed directories and the global root
+- Resolve walks the target and its ancestor chain, nearest first. The default projection
+  returns full rows. An explicit Resolve projection selects from `uri`, `name`, `isDir`,
+  `hasFeed`, and `iconResource`, in the requested order. Resolve reads only requested fields;
+  `iconResource` never falls back to remote thumbnails. Failure reading a requested field
+  fails the whole request; an absent value is not a failure. A failed lookup of a known
+  archive parent also fails Resolve rather than truncating the chain. Projection does not limit rows.
   (`fs/provider/ResolveOperation.kt`, `SchemaSource.kt`).
 - The Provider runs registered operations on the binder thread, keys them by URI,
   interrupts their workers on cancellation, and notifies clients of progress
   (`fs/provider/Provider.kt`).
-- Resolve and listing observers query status only. With no operation in flight, the
-  refresh returns `null` without starting one. Search observers query partial results.
-  A missing primary listing cursor is an error; an empty listing is valid
+- Resolve and listing observers request `Schema.Status.COLUMNS`. With no operation in flight,
+  the refresh returns an empty status cursor without starting work. The latest primary owns
+  progress for the query URI. Cancellation removes its slot, and an already canceled query
+  does not register. Primary queries return their own content. An empty resolve is a miss, an
+  empty listing is an empty directory, and an unavailable directory has an error row. A null
+  primary cursor is a missing response. Search observers still query partial results
   (`fs/provider/Provider.kt`, `VfsProviderClient.kt`).
 - Each feed query gets a fresh iterator and returns at most one file. Cancellation is
   checked around iterator calls without interrupting them. Failures that reach the
@@ -128,9 +134,9 @@ DDD-lite: only lifecycle-bearing objects are aggregates.
 - Every VFS Entry has a public VFS URI.
 - Content cache and Archive Index are disposable; cached content may be served stale on
   network failure.
-- VFS Port operations may return partial results. The Provider rethrows
-  `OperationCanceledException` rather than returning an error row. Resolver cancellation
-  is thrown rather than returned as a failed lookup.
+- Search may return partial results. Canceled Resolve and Listing calls throw Android's
+  `OperationCanceledException`, not an error row. The resolver propagates cancellation
+  rather than returning a failed lookup.
 
 ## Ports
 

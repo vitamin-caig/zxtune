@@ -43,8 +43,9 @@ this context only launches them.
 
 - The Browser model combines a Browse/Listing snapshot, a local filter and a dynamic
   Search result into one state (`ui/browser/Model.kt`).
-- Browse uses lightweight resolve rows. Only the target can trigger playback, if it is
-  a file or feed; an ordinary directory is listed with its breadcrumbs (`ui/browser/Model.kt`).
+- Browse resolves the target and its ancestors, requesting only navigation fields, including
+  drawable icons but not remote thumbnails. A file or feed target starts playback without
+  listing; an ordinary directory is listed with its breadcrumbs (`ui/browser/Model.kt`).
 - Parent navigation browses the global root with at most one breadcrumb. Otherwise it
   lists saved ancestors nearest first, skipping listing failures but propagating
   cancellation. An empty listing succeeds (`ui/browser/Model.kt`).

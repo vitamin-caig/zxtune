@@ -4,6 +4,7 @@ import android.content.ContentProvider
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.CancellationSignal
 import android.os.OperationCanceledException
 import android.provider.Settings
 import app.zxtune.Features
@@ -43,12 +44,15 @@ import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.inOrder
+import org.mockito.kotlin.isNull
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.reset
+import org.mockito.kotlin.spy
 import org.mockito.kotlin.stub
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoMoreInteractions
+import org.mockito.kotlin.whenever
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.android.controller.ContentProviderController
 import org.robolectric.annotation.Config
@@ -97,6 +101,13 @@ class ClientProviderTest {
     }
     private val deepUri = deepDir.uri
 
+    private val feedParent = object : TestDir(101) {
+        override val parent: VfsObject? = null
+    }
+    private val track = object : TestFile(102, "Track") {
+        override val parent = feedParent
+    }
+
     private val failedDir = object : TestDir(1000) {
         override fun enumerate(visitor: VfsDir.Visitor): Unit =
             throw IOException("Failed to enumerate")
@@ -127,10 +138,16 @@ class ClientProviderTest {
             }
             Result.success(slowDir)
         }
+        on { resolve(eq(deepUri), any()) } doReturn Result.success(deepDir)
+        on { resolve(eq(track.uri), any()) } doReturn Result.success(track)
         on { resolve(eq(failedUri), any()) } doReturn
             Result.failure(IllegalStateException("Failed to resolve"))
     }
+    private val realSchema = SchemaSource()
     private val schema = mock<SchemaSource> {
+        on { resolved(any(), any()) } doAnswer {
+            realSchema.resolved(it.getArgument(0), it.getArgument(1))
+        }
         on { resolved(any()) } doAnswer {
             when (val arg = it.getArgument<VfsObject>(0)) {
                 is VfsDir -> convert(arg)
@@ -138,54 +155,146 @@ class ClientProviderTest {
                 else -> null
             }
         }
-        on { parents(any()) } doAnswer {
-            it.getArgument<List<VfsObject>>(0).map(::convertParent)
-        }
+        on { resolved(track) } doReturn convert(track).copy(type = Schema.Content.File.Type.TRACK)
+        on { resolved(feedParent) } doReturn convert(feedParent).copy(hasFeed = true)
         on { directories(any()) } doAnswer {
-            it.getArgument<List<VfsDir>>(0).map { dir -> mock.resolved(dir) as Schema.Listing.Dir }
+            it.getArgument<List<VfsDir>>(0).map(::convert)
         }
         on { files(any()) } doAnswer {
-            it.getArgument<List<VfsFile>>(0)
-                .map { file -> mock.resolved(file) as Schema.Listing.File }
+            it.getArgument<List<VfsFile>>(0).map(::convert)
         }
     }
 
     private lateinit var provider: ContentProvider
     private lateinit var underTest: VfsProviderClient
     private val listingCallback = mock<VfsProviderClient.ListingCallback>()
-    private val parentsCallback = mock<VfsProviderClient.ParentsCallback>()
 
     private fun convert(arg: VfsDir) =
-        Schema.Listing.Dir(arg.uri, arg.name, arg.description, null, false)
+        Schema.Content.Dir(arg.uri, arg.name, arg.description, null, false)
 
-    private fun convert(arg: VfsFile) = Schema.Listing.File(
+    private fun convert(arg: VfsFile) = Schema.Content.File(
         arg.uri,
         arg.name,
         arg.description,
         null,
         arg.size,
-        Schema.Listing.File.Type.UNKNOWN
+        Schema.Content.File.Type.UNKNOWN
     )
-
-    private fun convertParent(obj: VfsObject) = Schema.Parents.Object(obj.uri, obj.name, null)
 
     @Before
     fun setUp() {
         provider = ContentProviderController.of(Provider(resolver, schema)).create().get()
         underTest = VfsProviderClient(provider.context!!)
-        reset(listingCallback, parentsCallback)
+        reset(listingCallback)
     }
 
     @After
     fun tearDown() {
         provider.shutdown()
-        verifyNoMoreInteractions(listingCallback, parentsCallback)
+        verifyNoMoreInteractions(listingCallback)
     }
 
     @Test
     fun `resolve unknown`() = runTest {
         underTest.resolve(unknownUri, listingCallback)
     }
+
+    @Test
+    fun `idle resolve and listing status requests return an empty status cursor`() {
+        for (uri in listOf(Query.resolveUriFor(fastUri), Query.listingUriFor(fastUri))) {
+            val projection = Schema.Status.COLUMNS.copyOf()
+            checkNotNull(provider.query(uri, projection, null, null, null)).use {
+                assertEquals(Schema.Status.COLUMNS.toList(), it.columnNames.toList())
+                assertEquals(0, it.count)
+            }
+        }
+    }
+
+    @Test
+    fun `already canceled resolve does not start work`() {
+        val uri = Query.resolveUriFor(fastUri)
+        var calls = 0
+        resolver.stub {
+            on { resolve(eq(fastUri), any()) } doAnswer {
+                ++calls
+                Result.success(fastDir)
+            }
+        }
+        val signal = CancellationSignal().apply { cancel() }
+        assertThrows<OperationCanceledException> {
+            provider.query(uri, null, null, null, null, signal)
+        }
+        assertEquals(0, calls)
+    }
+
+    @Test
+    fun `cancellation removes resolve progress before the worker exits`() {
+        val uri = Query.resolveUriFor(fastUri)
+        val signal = CancellationSignal()
+        resolver.stub {
+            on { resolve(eq(fastUri), any()) } doAnswer {
+                it.getArgument<ProgressCallback>(1).onProgressUpdate(1, 10)
+                assertEquals(Schema.Status.Progress(1, 10), readProgress(uri))
+                signal.cancel()
+                assertEquals(null, readProgress(uri))
+                Result.success(null)
+            }
+        }
+        assertThrows<OperationCanceledException> {
+            provider.query(uri, null, null, null, null, signal)
+        }
+    }
+
+    @Test
+    fun `cancelled listing drops the result after row conversion`() {
+        val signal = CancellationSignal()
+        schema.stub {
+            on { files(any()) } doAnswer {
+                signal.cancel()
+                it.getArgument<List<VfsFile>>(0).map(::convert)
+            }
+        }
+        assertThrows<OperationCanceledException> {
+            provider.query(Query.listingUriFor(fastUri), null, null, null, null, signal)
+        }
+    }
+
+    @Test
+    fun `resolve cancelled while detaching listener does not return a miss`() {
+        val signal = spy(CancellationSignal())
+        doAnswer {
+            signal.cancel()
+            it.callRealMethod()
+        }.whenever(signal).setOnCancelListener(isNull())
+        resolver.stub {
+            on { resolve(eq(fastUri), any()) } doReturn Result.success(null)
+        }
+        assertThrows<OperationCanceledException> {
+            provider.query(Query.resolveUriFor(fastUri), null, null, null, null, signal)
+        }
+    }
+
+    @Test
+    fun `resolve cancellation during error conversion does not return an error row`() {
+        val signal = CancellationSignal()
+        val failure = object : IOException() {
+            override val message: String
+                get() {
+                    signal.cancel()
+                    return "Failed to resolve"
+                }
+        }
+        resolver.stub { on { resolve(eq(fastUri), any()) } doReturn Result.failure(failure) }
+        val uri = Query.resolveUriFor(fastUri)
+        assertThrows<OperationCanceledException> {
+            provider.query(uri, null, null, null, null, signal)?.close()
+        }
+    }
+
+    private fun readProgress(uri: Uri) =
+        checkNotNull(provider.query(uri, Schema.Status.COLUMNS, null, null, null)).use {
+            if (it.moveToFirst()) Schema.Object.parse(it) else null
+        }
 
     @Test
     fun `resolve failed`() = runTest {
@@ -215,18 +324,120 @@ class ClientProviderTest {
     }
 
     @Test
+    fun `resolve keeps file type and feed ancestry`() = runTest {
+        underTest.resolve(track.uri, listingCallback)
+        inOrder(listingCallback) {
+            verify(
+                listingCallback
+            ).onFile(convert(track).copy(type = Schema.Content.File.Type.TRACK))
+            verify(listingCallback).onDir(convert(feedParent).copy(hasFeed = true))
+        }
+    }
+
+    @Test
+    fun `projected browse returns the playable target and parents without fetching thumbnails`() =
+        runTest {
+            val album = object : TestDir(200) {
+                override val parent = fastDir
+                override fun getExtension(id: String): Any? = when (id) {
+                    VfsExtensions.ICON_URI -> throw IOException("Thumbnail lookup failed")
+                    else -> super.getExtension(id)
+                }
+            }
+            val feed = object : TestDir(202) {
+                override val parent = album
+                override fun getExtension(id: String): Any? = when (id) {
+                    VfsExtensions.ICON -> 42
+                    VfsExtensions.FEED -> emptyList<VfsFile>().iterator()
+                    else -> super.getExtension(id)
+                }
+            }
+            val song = object : TestFile(201, "") {
+                override val parent = feed
+                override val size: String
+                    get() = error("Size was not requested")
+            }
+            doReturn(convert(track).copy(uri = song.uri)).whenever(schema).resolved(song)
+            schema.stub {
+                on { resolved(album) } doAnswer { realSchema.resolved(album) }
+            }
+            resolver.stub { on { resolve(eq(song.uri), any()) } doReturn Result.success(song) }
+
+            val fullError = assertThrows<Exception> { underTest.resolve(song.uri, listingCallback) }
+            assertEquals("Thumbnail lookup failed", fullError.message)
+            verifyNoMoreInteractions(listingCallback)
+
+            underTest.resolveForBrowse(song.uri, listingCallback)
+            inOrder(listingCallback) {
+                verify(listingCallback).onFile(
+                    Schema.Content.File(
+                        song.uri,
+                        song.name,
+                        "",
+                        null,
+                        "",
+                        Schema.Content.File.Type.UNKNOWN
+                    )
+                )
+                verify(listingCallback).onDir(
+                    convert(feed).copy(
+                        description = "",
+                        icon = Uri.parse("android.resource:/42"),
+                        hasFeed = true
+                    )
+                )
+                verify(listingCallback).onDir(convert(album).copy(description = ""))
+                verify(listingCallback).onDir(convert(fastDir).copy(description = ""))
+            }
+        }
+
+    @Test
+    fun `requested ancestor field failure rejects all projected rows`() = runTest {
+        val album = object : TestDir(200) {
+            override fun getExtension(id: String): Any? = when (id) {
+                VfsExtensions.ICON -> throw IOException("Drawable lookup failed")
+                else -> super.getExtension(id)
+            }
+        }
+        val song = object : TestFile(201, "") {
+            override val parent = album
+        }
+        resolver.stub { on { resolve(eq(song.uri), any()) } doReturn Result.success(song) }
+
+        val failure =
+            assertThrows<Exception> { underTest.resolveForBrowse(song.uri, listingCallback) }
+        assertEquals("Drawable lookup failed", failure.message)
+        verifyNoMoreInteractions(listingCallback)
+
+        val columns = arrayOf(Schema.Resolve.NAME, Schema.Resolve.URI)
+        val uri = Query.resolveUriFor(song.uri)
+        checkNotNull(provider.query(uri, columns, null, null, null)).use {
+            assertTrue(columns.contentEquals(it.columnNames))
+            assertTrue(it.moveToNext())
+            assertEquals(song.name, it.getString(0))
+            assertEquals(song.uri.toString(), it.getString(1))
+            assertTrue(it.moveToNext())
+            assertEquals(album.name, it.getString(0))
+        }
+    }
+
+    @Test
     fun `resolve slow`() = runTest {
         underTest.resolve(slowUri, listingCallback)
         inOrder(listingCallback) {
             // dump progress first
             verify(listingCallback, times(5)).onProgress(argThat { total == 50 })
             verify(listingCallback).onDir(convert(slowDir))
+            verify(listingCallback).onDir(convert(fastDir))
         }
     }
 
     @Test
     fun `list unknown`() = runTest {
-        underTest.list(unknownUri, listingCallback)
+        val ex = assertThrows<Exception> {
+            underTest.list(unknownUri, listingCallback)
+        }
+        assertEquals("Directory unavailable: $unknownUri", ex.message)
     }
 
     @Test
@@ -267,18 +478,12 @@ class ClientProviderTest {
 
     @Test
     fun `parents chain`() = runTest {
-        underTest.parents(deepUri, parentsCallback)
-        inOrder(parentsCallback) {
-            verify(parentsCallback).onObject(convertParent(fastDir))
-            verify(parentsCallback).onObject(convertParent(slowDir))
-            verify(parentsCallback).onObject(convertParent(deepDir))
+        underTest.resolve(deepUri, listingCallback)
+        inOrder(listingCallback) {
+            verify(listingCallback).onDir(convert(deepDir))
+            verify(listingCallback).onDir(convert(slowDir))
+            verify(listingCallback).onDir(convert(fastDir))
         }
-    }
-
-    @Test
-    fun `parents empty`() = runTest {
-        underTest.parents(fastUri, parentsCallback)
-        verify(parentsCallback).onObject(convertParent(fastDir))
     }
 
     @Test
