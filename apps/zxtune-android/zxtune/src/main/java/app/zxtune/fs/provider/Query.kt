@@ -47,6 +47,9 @@ internal class Query private constructor(val providerUri: Uri, val type: Type?) 
         get() = providerUri.takeIf { type == Type.FILE }?.getQueryParameter(SIZE_PARAM)
             ?.toLongOrNull() ?: throw IllegalArgumentException("Wrong file URI: $providerUri")
 
+    fun withClientId(id: String) =
+        Query(providerUri.buildUpon().appendQueryParameter("clientId", id).build(), type)
+
     companion object {
         private const val AUTHORITY = "${BuildConfig.APPLICATION_ID}.vfs"
         private const val QUERY_PARAM = "query"

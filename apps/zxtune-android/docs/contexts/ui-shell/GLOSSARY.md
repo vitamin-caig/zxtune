@@ -19,7 +19,8 @@ actions.
 _Avoid_: view model (implementation term), controller
 
 **Browser Model**:
-The presentation model for browsing, filtering and searching VFS Entries.
+The presentation model for browsing, filtering and searching VFS Entries. Its progress indicator
+belongs to the active task.
 _Avoid_: file browser, explorer
 
 **Playlist Model**:

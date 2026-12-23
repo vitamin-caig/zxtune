@@ -7,6 +7,7 @@ import android.net.Uri
 import app.zxtune.ui.utils.observeChanges
 import app.zxtune.ui.utils.query
 import java.io.IOException
+import java.util.UUID
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.map
@@ -31,6 +32,7 @@ class VfsProviderClient(ctx: Context) {
     }
 
     private val resolver = ctx.contentResolver
+    private val clientId = UUID.randomUUID().toString()
 
     suspend fun resolve(uri: Uri, cb: ListingCallback) = fetchListing(Query.forResolve(uri), cb)
 
@@ -54,19 +56,25 @@ class VfsProviderClient(ctx: Context) {
         observerProjection: Array<String>? = Schema.Status.COLUMNS,
         primaryProjection: Array<String>? = null,
     ) {
-        val resolverUri = request.providerUri
+        val isSearch = request.type == Query.Type.SEARCH
+        val resolverUri = (if (isSearch) request else request.withClientId(clientId)).providerUri
         // onChange called in separate thread while main is blocked in primary call
         val observer = object : ContentObserver(null) {
-            override fun onChange(selfChange: Boolean) = runBlocking {
-                resolver.query(resolverUri, projection = observerProjection) {
-                    getListing(it, cb)
+            override fun onChange(selfChange: Boolean) = onChange(selfChange, null)
+
+            override fun onChange(selfChange: Boolean, changedUri: Uri?) {
+                // Android matches observers by path, ignoring query parameters.
+                if (!isSearch && changedUri != resolverUri) return
+                runBlocking {
+                    resolver.query(resolverUri, projection = observerProjection) {
+                        getListing(it, cb)
+                    }
                 }
-                Unit
             }
         }
         resolver.registerContentObserver(resolverUri, false, observer)
         try {
-            if (request.type == Query.Type.SEARCH) {
+            if (isSearch) {
                 resolver.query(resolverUri) { getListing(it, cb) }
             } else {
                 queryRequired(resolverUri, primaryProjection) { getListing(it, cb) }

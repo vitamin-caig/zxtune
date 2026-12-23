@@ -38,6 +38,7 @@ _Avoid_: provider, service, API
 **VFS Query**:
 One request to the VFS Port. Resolve returns the target and its ancestor chain. A Resolve
 projection selects fields to read, not rows; a requested field failure fails the request.
+Resolve and listing progress is scoped to a client and its provider query URI.
 _Avoid_: operation, call
 
 **VFS Notification**:

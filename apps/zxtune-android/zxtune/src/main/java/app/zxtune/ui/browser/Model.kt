@@ -163,7 +163,7 @@ class Model @VisibleForTesting internal constructor(
         LOG.d { "Ignored playback of $it" }
     }
 
-    private val progressLock = Any()
+    private val taskLock = Any()
     private var activeTask: Job? = null
 
     @Suppress("UNUSED")
@@ -218,7 +218,7 @@ class Model @VisibleForTesting internal constructor(
     fun cancelSearch() = cancelSearch(owner = null)
 
     private fun cancelSearch(owner: Job?) {
-        val previous = synchronized(progressLock) {
+        val previous = synchronized(taskLock) {
             val previous = activeTask
             if (owner != null && previous !== owner) return
             activeTask = null
@@ -256,7 +256,7 @@ class Model @VisibleForTesting internal constructor(
             supervisorScope {
                 launch(ioDispatcher + exceptionHandler + CoroutineName(op.description)) {
                     val job = coroutineContext.job
-                    val previous = synchronized(progressLock) {
+                    val previous = synchronized(taskLock) {
                         val previous = activeTask
                         activeTask = job
                         _progress.value = -1
@@ -268,7 +268,7 @@ class Model @VisibleForTesting internal constructor(
                         op.execute()
                         LOG.d { "Finished ${op.description}" }
                     } finally {
-                        synchronized(progressLock) {
+                        synchronized(taskLock) {
                             if (activeTask === job) {
                                 activeTask = null
                                 _progress.value = null
@@ -280,8 +280,12 @@ class Model @VisibleForTesting internal constructor(
         }
     }
 
-    private fun updateProgress(done: Int, total: Int) {
-        _progress.value = if (done == -1 || total == 0) done else 100 * done / total
+    private fun updateProgress(job: Job, done: Int, total: Int) {
+        synchronized(taskLock) {
+            if (activeTask === job) {
+                _progress.value = if (done == -1 || total == 0) done else 100 * done / total
+            }
+        }
     }
 
     @VisibleForTesting
@@ -360,11 +364,12 @@ class Model @VisibleForTesting internal constructor(
     }
 
     private suspend fun resolveChain(uri: Uri): List<BreadcrumbsEntry>? {
+        val job = currentCoroutineContext().job
         val result = ArrayList<BreadcrumbsEntry>()
         var playable = false
         providerClient.resolveForBrowse(uri, object : VfsProviderClient.ListingCallback {
             override fun onProgress(status: Schema.Status.Progress) =
-                updateProgress(status.done, status.total)
+                updateProgress(job, status.done, status.total)
 
             override fun onDir(dir: Schema.Content.Dir) {
                 add(dir.uri, dir.name, dir.icon, dir.hasFeed)
@@ -390,9 +395,10 @@ class Model @VisibleForTesting internal constructor(
     }
 
     private suspend fun getEntries(uri: Uri) = ArrayList<ListingEntry>().apply {
+        val job = currentCoroutineContext().job
         providerClient.list(uri, object : VfsProviderClient.ListingCallback {
             override fun onProgress(status: Schema.Status.Progress) =
-                updateProgress(status.done, status.total)
+                updateProgress(job, status.done, status.total)
 
             override fun onDir(dir: Schema.Content.Dir) {
                 add(makeFolder(dir))

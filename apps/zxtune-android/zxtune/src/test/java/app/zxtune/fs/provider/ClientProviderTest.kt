@@ -212,25 +212,55 @@ class ClientProviderTest {
     }
 
     @Test
-    fun `already canceled resolve does not start work`() {
-        val uri = Query.forResolve(fastUri).providerUri
+    fun `resolve progress belongs to the latest operation for each client`() {
+        val request = Query.forResolve(fastUri)
+        val first = request.withClientId("first").providerUri
+        val second = request.withClientId("second").providerUri
         var calls = 0
+        fun resolve(request: Uri) {
+            checkNotNull(provider.query(request, null, null, null, null)).use {
+                assertTrue(it.moveToFirst())
+                assertEquals(convert(fastDir), Schema.Object.parse(it))
+            }
+        }
         resolver.stub {
             on { resolve(eq(fastUri), any()) } doAnswer {
-                ++calls
+                val call = ++calls
+                it.getArgument<ProgressCallback>(1).onProgressUpdate(call, 10)
+                when (call) {
+                    1 -> {
+                        assertEquals(Schema.Status.Progress(1, 10), readProgress(first))
+                        assertEquals(null, readProgress(second))
+                        val cancelled = CancellationSignal().apply { cancel() }
+                        assertThrows<OperationCanceledException> {
+                            provider.query(first, null, null, null, null, cancelled)
+                        }
+                        assertEquals(Schema.Status.Progress(1, 10), readProgress(first))
+                        resolve(second)
+                        assertEquals(Schema.Status.Progress(1, 10), readProgress(first))
+                        resolve(first)
+                        assertEquals(null, readProgress(first))
+                    }
+
+                    2 -> {
+                        assertEquals(Schema.Status.Progress(1, 10), readProgress(first))
+                        assertEquals(Schema.Status.Progress(2, 10), readProgress(second))
+                    }
+
+                    3 -> assertEquals(Schema.Status.Progress(3, 10), readProgress(first))
+                }
                 Result.success(fastDir)
             }
         }
-        val signal = CancellationSignal().apply { cancel() }
-        assertThrows<OperationCanceledException> {
-            provider.query(uri, null, null, null, null, signal)
-        }
-        assertEquals(0, calls)
+        resolve(first)
+        assertEquals(3, calls)
+        assertEquals(null, readProgress(first))
+        assertEquals(null, readProgress(second))
     }
 
     @Test
     fun `cancellation removes resolve progress before the worker exits`() {
-        val uri = Query.forResolve(fastUri).providerUri
+        val uri = Query.forResolve(fastUri).withClientId("client").providerUri
         val signal = CancellationSignal()
         resolver.stub {
             on { resolve(eq(fastUri), any()) } doAnswer {
