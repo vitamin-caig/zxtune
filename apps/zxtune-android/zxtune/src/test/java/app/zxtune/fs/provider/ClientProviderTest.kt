@@ -4,6 +4,8 @@ import android.content.ContentProvider
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.CancellationSignal
+import android.os.OperationCanceledException
 import android.provider.Settings
 import app.zxtune.Features
 import app.zxtune.TestUtils.flushEvents
@@ -19,6 +21,7 @@ import app.zxtune.net.NetworkManager
 import app.zxtune.ui.MainDispatcherRule
 import app.zxtune.utils.ProgressCallback
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -29,6 +32,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -94,6 +98,13 @@ class ClientProviderTest {
     }
     private val deepUri = deepDir.uri
 
+    private val feedParent = object : TestDir(101) {
+        override val parent: VfsObject? = null
+    }
+    private val track = object : TestFile(102, "Track") {
+        override val parent = feedParent
+    }
+
     private val failedDir = object : TestDir(1000) {
         override fun enumerate(visitor: VfsDir.Visitor): Unit =
             throw IOException("Failed to enumerate")
@@ -124,6 +135,8 @@ class ClientProviderTest {
             }
             Result.success(slowDir)
         }
+        on { resolve(eq(deepUri), any()) } doReturn Result.success(deepDir)
+        on { resolve(eq(track.uri), any()) } doReturn Result.success(track)
         on { resolve(eq(failedUri), any()) } doReturn
             Result.failure(IllegalStateException("Failed to resolve"))
     }
@@ -135,54 +148,102 @@ class ClientProviderTest {
                 else -> null
             }
         }
-        on { parents(any()) } doAnswer {
-            it.getArgument<List<VfsObject>>(0).map(::convertParent)
-        }
+        on { resolved(track) } doReturn convert(track).copy(type = Schema.Content.File.Type.TRACK)
+        on { resolved(feedParent) } doReturn convert(feedParent).copy(hasFeed = true)
+        on { breadcrumb(eq(track), any()) } doReturn convert(track)
         on { directories(any()) } doAnswer {
-            it.getArgument<List<VfsDir>>(0).map { dir -> mock.resolved(dir) as Schema.Listing.Dir }
+            it.getArgument<List<VfsDir>>(0).map(::convert)
         }
         on { files(any()) } doAnswer {
-            it.getArgument<List<VfsFile>>(0)
-                .map { file -> mock.resolved(file) as Schema.Listing.File }
+            it.getArgument<List<VfsFile>>(0).map(::convert)
         }
     }
 
     private lateinit var provider: ContentProvider
     private lateinit var underTest: VfsProviderClient
     private val listingCallback = mock<VfsProviderClient.ListingCallback>()
-    private val parentsCallback = mock<VfsProviderClient.ParentsCallback>()
 
     private fun convert(arg: VfsDir) =
-        Schema.Listing.Dir(arg.uri, arg.name, arg.description, null, false)
+        Schema.Content.Dir(arg.uri, arg.name, arg.description, null, false)
 
-    private fun convert(arg: VfsFile) = Schema.Listing.File(
+    private fun convert(arg: VfsFile) = Schema.Content.File(
         arg.uri,
         arg.name,
         arg.description,
         null,
         arg.size,
-        Schema.Listing.File.Type.UNKNOWN
+        Schema.Content.File.Type.UNKNOWN
     )
-
-    private fun convertParent(obj: VfsObject) = Schema.Parents.Object(obj.uri, obj.name, null)
 
     @Before
     fun setUp() {
         provider = ContentProviderController.of(Provider(resolver, schema)).create().get()
         underTest = VfsProviderClient(provider.context!!)
-        reset(listingCallback, parentsCallback)
+        reset(listingCallback)
     }
 
     @After
     fun tearDown() {
         provider.shutdown()
-        verifyNoMoreInteractions(listingCallback, parentsCallback)
+        verifyNoMoreInteractions(listingCallback)
     }
 
     @Test
     fun `resolve unknown`() = runTest {
         underTest.resolve(unknownUri, listingCallback)
     }
+
+    @Test
+    fun `idle resolve and listing status requests return an empty status cursor`() {
+        for (uri in listOf(Query.browseUriFor(fastUri), Query.listingUriFor(fastUri))) {
+            val projection = Schema.Status.COLUMNS.copyOf()
+            checkNotNull(provider.query(uri, projection, null, null, null)).use {
+                assertEquals(Schema.Status.COLUMNS.toList(), it.columnNames.toList())
+                assertEquals(0, it.count)
+            }
+        }
+    }
+
+    @Test
+    fun `already canceled resolve does not start work`() {
+        val uri = Query.resolveUriFor(fastUri)
+        var calls = 0
+        resolver.stub {
+            on { resolve(eq(fastUri), any()) } doAnswer {
+                ++calls
+                Result.success(fastDir)
+            }
+        }
+        val signal = CancellationSignal().apply { cancel() }
+        assertThrows<OperationCanceledException> {
+            provider.query(uri, null, null, null, null, signal)
+        }
+        assertEquals(0, calls)
+    }
+
+    @Test
+    fun `cancellation removes resolve progress before the worker exits`() {
+        val uri = Query.resolveUriFor(fastUri)
+        val signal = CancellationSignal()
+        resolver.stub {
+            on { resolve(eq(fastUri), any()) } doAnswer {
+                it.getArgument<ProgressCallback>(1).onProgressUpdate(1, 10)
+                assertEquals(Schema.Status.Progress(1, 10), readProgress(uri))
+                signal.cancel()
+                assertEquals(null, readProgress(uri))
+                signal.throwIfCanceled()
+                Result.success(fastDir)
+            }
+        }
+        assertThrows<OperationCanceledException> {
+            provider.query(uri, null, null, null, null, signal)
+        }
+    }
+
+    private fun readProgress(uri: Uri) =
+        checkNotNull(provider.query(uri, Schema.Status.COLUMNS, null, null, null)).use {
+            if (it.moveToFirst()) Schema.Object.parse(it) else null
+        }
 
     @Test
     fun `resolve failed`() = runTest {
@@ -193,9 +254,35 @@ class ClientProviderTest {
     }
 
     @Test
+    fun `resolve cancellation is not a result or provider error`() = runTest {
+        resolver.stub {
+            on { resolve(eq(fastUri), any()) } doThrow OperationCanceledException("Canceled")
+        }
+        val ex = assertThrows<CancellationException> {
+            underTest.resolve(fastUri, listingCallback)
+        }
+        assertTrue(generateSequence<Throwable>(ex) { it.cause }.any {
+            it is OperationCanceledException && it.message == "Canceled"
+        })
+    }
+
+    @Test
     fun `resolve fast`() = runTest {
         underTest.resolve(fastUri, listingCallback)
         verify(listingCallback).onDir(convert(fastDir))
+    }
+
+    @Test
+    fun `resolve keeps file type and feed ancestry outside the browser`() = runTest {
+        underTest.resolve(track.uri, listingCallback)
+        inOrder(listingCallback) {
+            verify(
+                listingCallback
+            ).onFile(convert(track).copy(type = Schema.Content.File.Type.TRACK))
+            verify(listingCallback).onDir(convert(feedParent).copy(hasFeed = true))
+        }
+        underTest.resolveForBrowse(track.uri, listingCallback)
+        verify(listingCallback).onFile(convert(track))
     }
 
     @Test
@@ -205,12 +292,15 @@ class ClientProviderTest {
             // dump progress first
             verify(listingCallback, times(5)).onProgress(argThat { total == 50 })
             verify(listingCallback).onDir(convert(slowDir))
+            verify(listingCallback).onDir(convert(fastDir))
         }
     }
 
     @Test
     fun `list unknown`() = runTest {
-        underTest.list(unknownUri, listingCallback)
+        assertThrows<IOException> {
+            underTest.list(unknownUri, listingCallback)
+        }
     }
 
     @Test
@@ -251,18 +341,12 @@ class ClientProviderTest {
 
     @Test
     fun `parents chain`() = runTest {
-        underTest.parents(deepUri, parentsCallback)
-        inOrder(parentsCallback) {
-            verify(parentsCallback).onObject(convertParent(fastDir))
-            verify(parentsCallback).onObject(convertParent(slowDir))
-            verify(parentsCallback).onObject(convertParent(deepDir))
+        underTest.resolve(deepUri, listingCallback)
+        inOrder(listingCallback) {
+            verify(listingCallback).onDir(convert(deepDir))
+            verify(listingCallback).onDir(convert(slowDir))
+            verify(listingCallback).onDir(convert(fastDir))
         }
-    }
-
-    @Test
-    fun `parents empty`() = runTest {
-        underTest.parents(fastUri, parentsCallback)
-        verify(parentsCallback).onObject(convertParent(fastDir))
     }
 
     @Test

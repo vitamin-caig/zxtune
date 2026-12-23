@@ -22,12 +22,24 @@ internal class ListingOperation(
                 callback.onStatusChanged()
             }
 
-            override fun onDir(dir: VfsDir) = builder.addDir(dir)
-            override fun onFile(file: VfsFile) = builder.addFile(file)
+            override fun onDir(dir: VfsDir) {
+                callback.checkForCancel()
+                builder.addDir(dir)
+            }
+
+            override fun onFile(file: VfsFile) {
+                callback.checkForCancel()
+                builder.addFile(file)
+            }
         })
         callback.checkForCancel()
         builder.sort(dir.comparator).getResult(schema)
-    }
+    } ?: StatusBuilder.makeError(
+        Schema.Status.Error(
+            "Directory unavailable: $uri",
+            Schema.Status.Error.DIRECTORY_UNAVAILABLE
+        )
+    )
 
     private fun maybeResolve() = resolver.resolve(uri).getOrThrow() as? VfsDir
 

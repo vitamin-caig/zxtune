@@ -1,32 +1,52 @@
 package app.zxtune.fs.provider
 
+import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
+import app.zxtune.fs.VfsObject
 
 internal class ResolveOperation(
     private val uri: Uri,
     private val resolver: Resolver,
     private val schema: SchemaSource,
     private val callback: AsyncQueryOperation.Callback,
+    private val browse: Boolean = false,
 ) : AsyncQueryOperation {
 
-    private var done = -1
-    private var total = 100
+    @Volatile
+    private var progress = Schema.Status.Progress.createIntermediate()
 
-    override fun call() = maybeResolve()?.let { obj ->
-        MatrixCursor(Schema.Listing.COLUMNS, 1).apply {
-            schema.resolved(obj)?.let {
-                addRow(it.serialize())
+    override fun call(): Cursor {
+        val obj = maybeResolve() ?: return MatrixCursor(Schema.Content.COLUMNS, 0)
+        callback.checkForCancel()
+        val target = row(obj, target = true)
+        val cursor = MatrixCursor(Schema.Content.COLUMNS, 10)
+        cursor.addRow(target.serialize())
+        val browsable =
+            target is Schema.Content.Dir && !target.hasFeed && target.uri != Uri.EMPTY
+        if (!browse || browsable) {
+            var current: VfsObject = obj
+            while (true) {
+                val parent = current.parent
+                callback.checkForCancel()
+                current = parent ?: break
+                cursor.addRow(row(current, target = false).serialize())
             }
         }
+        return cursor
     }
+
+    private fun row(obj: VfsObject, target: Boolean) =
+        (if (browse) schema.breadcrumb(obj, target) else schema.resolved(obj)).also {
+            // Row conversion can read the archive index.
+            callback.checkForCancel()
+        }
 
     private fun maybeResolve() = resolver.resolve(uri) { done: Int, total: Int ->
         callback.checkForCancel()
-        this.done = done
-        this.total = total
+        progress = Schema.Status.Progress(done, total)
         callback.onStatusChanged()
     }.getOrThrow()
 
-    override fun status() = StatusBuilder.makeProgress(done, total)
+    override fun status() = StatusBuilder.makeProgress(progress)
 }

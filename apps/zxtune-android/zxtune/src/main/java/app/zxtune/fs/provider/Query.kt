@@ -8,25 +8,24 @@ package app.zxtune.fs.provider
 import android.content.ContentResolver
 import android.content.UriMatcher
 import android.net.Uri
+import androidx.core.net.toUri
 import app.zxtune.BuildConfig
 
 /*
  * ${path} is full data uri (including subpath in fragment) stored as string
  *
- * content://app.zxtune.vfs/resolve/${path} - get object properties by full path
+ * content://app.zxtune.vfs/resolve/${path} - resolve the target and its parents, target first
+ * content://app.zxtune.vfs/resolve/${path}?browse=1 - resolve only what the browser needs
  * content://app.zxtune.vfs/listing/${path} - get directory content by full path
- * content://app.zxtune.vfs/parents/${path} - get object parents chain
  * content://app.zxtune.vfs/search/${path}?query=${query} - start search
  * content://app.zxtune.vfs/file/${path}?size=${size} - get information/content of track file
  * content://app.zxtune.vfs/notification/${path} - get path-related notification
  */
 internal object Query {
     enum class Type(val path: String, val mime: String) {
-        RESOLVE("resolve", MIME_ITEM),
+        RESOLVE("resolve", MIME_ITEMS_SET),
 
         LISTING("listing", MIME_ITEMS_SET),
-
-        PARENTS("parents", MIME_SIMPLE_ITEMS_SET),
 
         SEARCH("search", MIME_ITEMS_SET),
 
@@ -37,14 +36,12 @@ internal object Query {
 
     private const val AUTHORITY = "${BuildConfig.APPLICATION_ID}.vfs"
     private const val QUERY_PARAM = "query"
+    private const val BROWSE_PARAM = "browse"
     private const val SIZE_PARAM = "size"
     private const val ITEM_SUBTYPE = "vnd.$AUTHORITY.item"
-    private const val SIMPLE_ITEM_SUBTYPE = "vnd.$AUTHORITY.simple_item"
     private const val NOTIFICATION_SUBTYPE = "vnd.$AUTHORITY.notification"
     private const val MIME_ITEM = "${ContentResolver.CURSOR_ITEM_BASE_TYPE}/$ITEM_SUBTYPE"
     private const val MIME_ITEMS_SET = "${ContentResolver.CURSOR_DIR_BASE_TYPE}/$ITEM_SUBTYPE"
-    private const val MIME_SIMPLE_ITEMS_SET =
-        "${ContentResolver.CURSOR_DIR_BASE_TYPE}/$SIMPLE_ITEM_SUBTYPE"
     private const val MIME_NOTIFICATION =
         "${ContentResolver.CURSOR_ITEM_BASE_TYPE}/$NOTIFICATION_SUBTYPE"
     private val uriTemplate = UriMatcher(UriMatcher.NO_MATCH).apply {
@@ -58,8 +55,8 @@ internal object Query {
     fun getUriType(uri: Uri) = Type.entries.getOrNull(uriTemplate.match(uri))
 
     fun getPathFrom(uri: Uri): Uri = when (getUriType(uri)) {
-        Type.RESOLVE, Type.LISTING, Type.PARENTS, Type.SEARCH, Type.FILE, Type.NOTIFICATION ->
-            uri.pathSegments.getOrNull(1)?.let { Uri.parse(it) } ?: Uri.EMPTY
+        Type.RESOLVE, Type.LISTING, Type.SEARCH, Type.FILE, Type.NOTIFICATION ->
+            uri.pathSegments.getOrNull(1)?.toUri() ?: Uri.EMPTY
 
         else -> throw IllegalArgumentException("Wrong URI: $uri")
     }
@@ -74,9 +71,12 @@ internal object Query {
 
     fun resolveUriFor(uri: Uri): Uri = makeUri(Type.RESOLVE, uri).build()
 
-    fun listingUriFor(uri: Uri): Uri = makeUri(Type.LISTING, uri).build()
+    fun browseUriFor(uri: Uri): Uri =
+        makeUri(Type.RESOLVE, uri).appendQueryParameter(BROWSE_PARAM, "1").build()
 
-    fun parentsUriFor(uri: Uri): Uri = makeUri(Type.PARENTS, uri).build()
+    fun isBrowse(uri: Uri) = uri.getQueryParameter(BROWSE_PARAM) == "1"
+
+    fun listingUriFor(uri: Uri): Uri = makeUri(Type.LISTING, uri).build()
 
     fun searchUriFor(uri: Uri, query: String): Uri =
         makeUri(Type.SEARCH, uri).appendQueryParameter(QUERY_PARAM, query).build()
