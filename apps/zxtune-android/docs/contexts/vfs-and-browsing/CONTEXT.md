@@ -82,12 +82,16 @@ Playlist storage, cover-art storage, UI presentation, analytics policy.
 - The Provider runs registered operations on the binder thread, keys them by URI,
   interrupts their workers on cancellation, and notifies clients of progress
   (`fs/provider/Provider.kt`).
-- Resolve and listing observers request `Schema.Status.COLUMNS`. With no operation in flight,
-  the refresh returns an empty status cursor without starting work. The latest primary owns
-  progress for the query URI. Cancellation removes its slot, and an already canceled query
-  does not register. Primary queries return their own content. An empty resolve is a miss, an
-  empty listing is an empty directory, and an unavailable directory has an error row. A null
-  primary cursor is a missing response. Search observers still query partial results
+- Resolve and listing observers query status only. With no operation in flight, the
+   refresh returns an empty status cursor without starting one. Resolve and listing observers
+   request `Schema.Status.COLUMNS`. Each client adds a stable `clientId` query parameter to
+   its progress-reporting requests and filters notifications by the full URI. The newest
+   primary query owns the progress slot for that client and query URI. Cancellation removes
+   its slot immediately; a replaced operation is never restored. Primary queries still return
+   their own content: an empty resolve
+  is a miss, and an empty listing is an empty directory. An unavailable directory has an error
+  row; a null primary cursor is a missing response. Search observers query partial results.
+  A missing primary listing cursor is an error; an empty listing is valid
   (`fs/provider/Provider.kt`, `VfsProviderClient.kt`).
 - Each feed query gets a fresh iterator and returns at most one file. Cancellation is
   checked around iterator calls without interrupting them. Failures that reach the

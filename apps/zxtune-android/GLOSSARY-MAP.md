@@ -10,7 +10,8 @@ relationships; contexts are not packages or processes.
   C++ engine to app-facing Track, Renderer, Pattern Presentation, Tracking State,
   Properties, Detection and Plugin contracts.
 - [VFS & Browsing](./docs/contexts/vfs-and-browsing/GLOSSARY.md): virtual file tree,
-  roots, archive overlay/index, content cache, VFS Port, full and browser resolve, misses and failures.
+  roots, archive overlay/index, content cache, VFS Port, full and browser resolve, misses and
+  failures, client-scoped progress.
 - [Remote Catalogs](./docs/contexts/remote-catalogs/GLOSSARY.md): per-source remote
   metadata, cached catalogs, fetch/refresh.
 - [Playlist](./docs/contexts/playlist/GLOSSARY.md): durable ordered Playlist, Playlist
@@ -21,7 +22,7 @@ relationships; contexts are not packages or processes.
   MediaSession, Visualizer Port (matching 32-bit Playback Generation wire formats required;
   Binder read failures propagate), notifications, widget, audio focus.
 - [UI Shell](./docs/contexts/ui-shell/GLOSSARY.md): activities, pages, presentation
-  models, selection, navigation, presentation state, Visualizer Poller, Visual Frame
+  models, selection, navigation, active-task Browser progress, Visualizer Poller, Visual Frame
   (Tracker can retain the previous frame while loading), Tracker Mode.
 - [Cover Art](./docs/contexts/cover-art/GLOSSARY.md): Picture storage, resolution and
   bitmap-loading primitives; consumers own caches.
