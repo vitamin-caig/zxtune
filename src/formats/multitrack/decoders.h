@@ -25,4 +25,5 @@ namespace Formats::Multitrack
   using HESTrackBoundLookup = std::optional<uint_t> (*)(Binary::View);
   Decoder::Ptr CreateHESDecoder(HESTrackBoundLookup lookup);
   Decoder::Ptr CreateSNDHDecoder();
+  Decoder::Ptr CreateSC68Decoder();
 }  // namespace Formats::Multitrack
