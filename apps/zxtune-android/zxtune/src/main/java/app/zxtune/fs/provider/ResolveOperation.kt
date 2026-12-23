@@ -22,23 +22,18 @@ internal class ResolveOperation(
         val target = row(obj, target = true)
         callback.checkForCancel()
         val cursor = MatrixCursor(Schema.Content.COLUMNS, 10)
-        try {
-            cursor.addRow(target.serialize())
-            val browsable =
-                target is Schema.Content.Dir && !target.hasFeed && target.uri != Uri.EMPTY
-            if (!browse || browsable) {
-                var current: VfsObject = obj
-                while (true) {
-                    val parent = current.parent
-                    callback.checkForCancel()
-                    current = parent ?: break
-                    cursor.addRow(row(current, target = false).serialize())
-                    callback.checkForCancel()
-                }
+        cursor.addRow(target.serialize())
+        val browsable =
+            target is Schema.Content.Dir && !target.hasFeed && target.uri != Uri.EMPTY
+        if (!browse || browsable) {
+            var current: VfsObject = obj
+            while (true) {
+                val parent = current.parent
+                callback.checkForCancel()
+                current = parent ?: break
+                cursor.addRow(row(current, target = false).serialize())
+                callback.checkForCancel()
             }
-        } catch (e: Throwable) {
-            cursor.close()
-            throw e
         }
         return cursor
     }
@@ -46,12 +41,11 @@ internal class ResolveOperation(
     private fun row(obj: VfsObject, target: Boolean) =
         if (browse) schema.breadcrumb(obj, target) else schema.resolved(obj)
 
-    private fun maybeResolve() =
-        resolver.resolve(uri) { done: Int, total: Int ->
-            callback.checkForCancel()
-            progress = Schema.Status.Progress(done, total)
-            callback.onStatusChanged()
-        }.getOrThrow()
+    private fun maybeResolve() = resolver.resolve(uri) { done: Int, total: Int ->
+        callback.checkForCancel()
+        progress = Schema.Status.Progress(done, total)
+        callback.onStatusChanged()
+    }.getOrThrow()
 
     override fun status() = StatusBuilder.makeProgress(progress)
 }
