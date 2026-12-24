@@ -8,7 +8,6 @@
  */
 package app.zxtune.playback.stubs
 
-import app.zxtune.playback.PlaybackGeneration
 import app.zxtune.playback.TrackingState
 import app.zxtune.playback.Visualizer
 
@@ -17,8 +16,10 @@ object VisualizerStub : Visualizer {
 
     override fun getTrackingState(): TrackingState? = null
 
-    override fun getPatternPresentation(generation: PlaybackGeneration, pattern: Int): String? =
-        null
+    override fun getPatternPresentation(
+        generation: TrackingState.Generation,
+        pattern: Int
+    ): String? = null
 
     // TODO: remove
     @JvmStatic

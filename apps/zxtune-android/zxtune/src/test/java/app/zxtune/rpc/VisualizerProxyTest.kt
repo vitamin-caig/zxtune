@@ -6,7 +6,6 @@ import android.os.IBinder
 import android.os.Parcel
 import android.os.RemoteException
 import app.zxtune.core.Player
-import app.zxtune.playback.PlaybackGeneration
 import app.zxtune.playback.TrackingState
 import app.zxtune.playback.Visualizer
 import app.zxtune.playback.stubs.VisualizerStub
@@ -44,19 +43,21 @@ class VisualizerProxyTest {
     @Test
     fun `tracking data uses the remote parcel path`() {
         val position = Player.TrackPosition(1, 2, 3, 4, 5, 6)
-        val state = TrackingState(PlaybackGeneration(Int.MIN_VALUE), position)
+        val state = TrackingState(TrackingState.Generation(Int.MIN_VALUE), position)
         var current: TrackingState? = state
         val server = VisualizerProxy.getServer(object : Visualizer {
             override fun getSpectrum(levels: ByteArray) = levels.fill(42)
 
             override fun getTrackingState() = current
 
-            override fun getPatternPresentation(generation: PlaybackGeneration, pattern: Int) =
-                when {
-                    generation != current?.generation -> null
-                    pattern == position.pattern -> "00 row\n01 row"
-                    else -> ""
-                }
+            override fun getPatternPresentation(
+                generation: TrackingState.Generation,
+                pattern: Int
+            ) = when {
+                generation != current?.generation -> null
+                pattern == position.pattern -> "00 row\n01 row"
+                else -> ""
+            }
         })
         val client = remoteClient(server)
 
@@ -68,7 +69,7 @@ class VisualizerProxyTest {
         val text = client.getPatternPresentation(tracking.generation, tracking.position.pattern)
         assertEquals("00 row\n01 row", text)
         assertEquals("", client.getPatternPresentation(state.generation, 3))
-        assertNull(client.getPatternPresentation(PlaybackGeneration(Int.MAX_VALUE), 2))
+        assertNull(client.getPatternPresentation(TrackingState.Generation(Int.MAX_VALUE), 2))
         current = null
         assertNull(client.getTrackingState())
         assertNull(client.getPatternPresentation(state.generation, 2))
@@ -120,7 +121,7 @@ class VisualizerProxyTest {
             }
         })
         assertThrows(IllegalArgumentException::class.java) {
-            remoteError.getPatternPresentation(PlaybackGeneration(1), -1)
+            remoteError.getPatternPresentation(TrackingState.Generation(1), -1)
         }
     }
 
@@ -142,7 +143,7 @@ class VisualizerProxyTest {
                 client.getTrackingState()
             })
             assertSame(failure, assertThrows(RemoteException::class.java) {
-                client.getPatternPresentation(PlaybackGeneration(1), 0)
+                client.getPatternPresentation(TrackingState.Generation(1), 0)
             })
         }
     }

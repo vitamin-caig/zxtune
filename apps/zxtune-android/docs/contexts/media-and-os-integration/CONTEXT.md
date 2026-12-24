@@ -64,7 +64,7 @@ content (VFS), cover-art storage (Cover Art), UI presentation (UI Shell).
 ### UI-facing model
 
 - The Media Model is the activity-scoped client model. It connects to the Media Browser
-  Service, exposes the controller, playback state, metadata, Visualizer and cover-art
+  Service, exposes the controller, playback state, metadata, synchronous `Visualizer` and cover-art
   flows, and interpolates Playback Position client-side while playing
   (`device/media/MediaModel.kt`).
 - It owns a two-entry cover-art bitmap cache and publishes analytics for image loads
@@ -74,15 +74,15 @@ content (VFS), cover-art storage (Cover Art), UI presentation (UI Shell).
 
 - The Visualizer binder is published in MediaSession extras
   (`device/media/MediaSessionControl.java`).
-- Visualizer clients compare by Binder endpoint, so separate wrappers share the UI's per-endpoint
-  read locks without a proxy cache.
+- Visualizer clients compare by Binder endpoint, so separate wrappers can share read locks
+  without a proxy cache.
 - AIDL `IVisualizer` fills the caller's spectrum buffer without returning a count. It returns
   optional Tracking State and optional Pattern
   Presentation addressed by Playback Generation and pattern index. The proxy maps the
   tracking parcel to a typed Playback value. Binder read failures propagate unchanged to
   the caller for all three reads; the Display Visualizer handles failed polls and retries.
-- Playback Generation is a signed 32-bit token on the wire. This differs from the earlier
-  64-bit format; both processes must use the same format.
+- Playback Generation (`TrackingState.Generation`) is signed 32-bit on the wire. Both
+  processes must use the same format.
 - Request Pattern Presentation only with the generation and pattern from a Tracking State snapshot.
 - A presentation above 64 Ki UTF-16 code units is returned as empty text (unavailable),
   not truncated or sent over Binder.

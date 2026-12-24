@@ -2,7 +2,6 @@ package app.zxtune.rpc
 
 import android.os.IBinder
 import app.zxtune.core.Player
-import app.zxtune.playback.PlaybackGeneration
 import app.zxtune.playback.TrackingState
 import app.zxtune.playback.Visualizer
 
@@ -25,7 +24,7 @@ object VisualizerProxy {
 
         override fun getTrackingState() = delegate.trackingState?.let { state ->
             TrackingState(
-                PlaybackGeneration(state.generation),
+                TrackingState.Generation(state.generation),
                 Player.TrackPosition(
                     state.position,
                     state.pattern,
@@ -37,7 +36,7 @@ object VisualizerProxy {
             )
         }
 
-        override fun getPatternPresentation(generation: PlaybackGeneration, pattern: Int) =
+        override fun getPatternPresentation(generation: TrackingState.Generation, pattern: Int) =
             delegate.getPatternPresentation(generation.value, pattern)
     }
 
@@ -58,6 +57,6 @@ object VisualizerProxy {
         }
 
         override fun getPatternPresentation(generation: Int, pattern: Int) =
-            delegate.getPatternPresentation(PlaybackGeneration(generation), pattern)
+            delegate.getPatternPresentation(TrackingState.Generation(generation), pattern)
     }
 }

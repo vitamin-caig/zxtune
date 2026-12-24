@@ -2,12 +2,15 @@ package app.zxtune.playback.service
 
 import app.zxtune.core.Module
 import app.zxtune.core.Player
-import app.zxtune.playback.PlaybackGeneration
 import app.zxtune.playback.TrackingState
 import app.zxtune.playback.Visualizer
 
 internal class PlaybackVisualizer : Visualizer {
-    private class Source(val generation: PlaybackGeneration, val module: Module, val player: Player)
+    private class Source(
+        val generation: TrackingState.Generation,
+        val module: Module,
+        val player: Player
+    )
 
     @Volatile
     private var current: Source? = null
@@ -15,7 +18,7 @@ internal class PlaybackVisualizer : Visualizer {
 
     // PlaybackServiceLocal serializes source changes with holder installation and release.
     fun setSource(module: Module, player: Player) {
-        current = Source(PlaybackGeneration(++generation), module, player)
+        current = Source(TrackingState.Generation(++generation), module, player)
     }
 
     fun clearSource() {
@@ -34,7 +37,10 @@ internal class PlaybackVisualizer : Visualizer {
         return if (current === source) TrackingState(source.generation, position) else null
     }
 
-    override fun getPatternPresentation(generation: PlaybackGeneration, pattern: Int): String? {
+    override fun getPatternPresentation(
+        generation: TrackingState.Generation,
+        pattern: Int
+    ): String? {
         val source = current?.takeIf { it.generation == generation } ?: return null
         if (source.player.trackPosition == null) return null
         val text = source.module.getPatternPresentation(pattern) ?: return null

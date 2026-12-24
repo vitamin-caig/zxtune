@@ -9,6 +9,7 @@ import android.view.View
 import androidx.fragment.app.FragmentFactory
 import androidx.fragment.app.testing.FragmentScenario
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
@@ -16,7 +17,6 @@ import app.zxtune.R
 import app.zxtune.TestUtils.construct
 import app.zxtune.core.Player
 import app.zxtune.device.media.MediaModel
-import app.zxtune.playback.PlaybackGeneration
 import app.zxtune.playback.TrackingState
 import app.zxtune.playback.Visualizer
 import app.zxtune.playback.stubs.VisualizerStub
@@ -105,15 +105,11 @@ class VisualizerFragmentTest {
         val oldMode = prefs.getInt("ui.visualizer", -1)
         prefs.putInt("ui.visualizer", VisualizerMode.TRACKER.ordinal)
         val oldRead = CountDownLatch(1)
-        val initialSpectrum = CountDownLatch(1)
         val newRead = CountDownLatch(1)
         val releaseReads = CountDownLatch(1)
         val releaseSpectrum = CountDownLatch(1)
         val nextPattern = CountDownLatch(1)
         val oldSource = Source(
-            spectrum = {
-                initialSpectrum.countDown()
-            },
             pattern = {
                 oldRead.countDown()
                 check(releaseReads.await(15, SECONDS))
@@ -137,7 +133,7 @@ class VisualizerFragmentTest {
                 "00"
             },
         ).apply { state = null }
-        val source = MutableStateFlow<Visualizer?>(oldSource)
+        val source = MutableStateFlow<Visualizer?>(oldSource.client())
         val playing = MutableStateFlow<PlaybackStateCompat?>(
             PlaybackStateCompat.Builder().setState(PlaybackStateCompat.STATE_PLAYING, 0, 1f).build()
         )
@@ -162,8 +158,16 @@ class VisualizerFragmentTest {
                             )
                             val spectrum = view.findViewById<View>(R.id.spectrum)
                             stoppedSpectrum = spectrum
-                            await { oldRead.count == 0L && initialSpectrum.count == 0L }
-                            source.value = replacement
+                            await { oldRead.count == 0L }
+                            // Stop the same view lifecycle without destroying the fragment view.
+                            val owner = fragment.viewLifecycleOwner
+                            val lifecycle = owner.lifecycle as LifecycleRegistry
+                            lifecycle.currentState = Lifecycle.State.CREATED
+                            assertEquals(View.GONE, spectrum.visibility)
+                            assertEquals(View.GONE, tracker.visibility)
+                            source.value = replacement.client()
+                            lifecycle.currentState = Lifecycle.State.RESUMED
+                            assertSame(owner, fragment.viewLifecycleOwner)
                             await { newRead.count == 0L }
 
                             replacement.state = POSITION
@@ -197,7 +201,9 @@ class VisualizerFragmentTest {
                             replacement.state =
                                 POSITION.copy(position = POSITION.position.copy(pattern = 1))
                             await { nextPattern.count == 0L }
-                            await { tracker.visibility == View.GONE }
+                            // Keep the last valid view while waiting for new rows.
+                            assertEquals(View.VISIBLE, tracker.visibility)
+                            assertEquals(View.GONE, spectrum.visibility)
                             assertEquals("VisualizerMode: TRACKER", view.contentDescription)
 
                             view.performClick() // Tracker -> Off
@@ -208,7 +214,7 @@ class VisualizerFragmentTest {
                             val directReads = AtomicInteger()
                             source.value = Source(spectrum = {
                                 directReads.incrementAndGet()
-                            })
+                            }).client()
                             view.performClick() // Off -> Spectrum
                             await { directReads.get() >= 2 }
                             await { spectrum.visibility == View.VISIBLE }
@@ -280,6 +286,8 @@ class VisualizerFragmentTest {
         private val spectrum: () -> Unit = {},
         private val pattern: (Int) -> String = { "00" },
     ) : Visualizer {
+        fun client() = VisualizerProxy.getClient(VisualizerProxy.getServer(this))
+
         @Volatile
         var state: TrackingState? = POSITION
 
@@ -288,11 +296,12 @@ class VisualizerFragmentTest {
             levels.fill(0)
         }
         override fun getTrackingState() = state
-        override fun getPatternPresentation(generation: PlaybackGeneration, pattern: Int) =
+        override fun getPatternPresentation(generation: TrackingState.Generation, pattern: Int) =
             this.pattern(pattern)
     }
 
     private companion object {
-        val POSITION = TrackingState(PlaybackGeneration(1), Player.TrackPosition(0, 0, 0, 6, 0, 3))
+        val POSITION =
+            TrackingState(TrackingState.Generation(1), Player.TrackPosition(0, 0, 0, 6, 0, 3))
     }
 }

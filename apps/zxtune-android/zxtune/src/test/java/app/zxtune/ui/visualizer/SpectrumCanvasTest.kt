@@ -4,7 +4,6 @@ import android.graphics.Canvas
 import android.view.SurfaceHolder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -19,7 +18,7 @@ class SpectrumCanvasTest {
     fun `statistics accumulate successful posts and keep the latest applied geometry`() {
         val statistics = SpectrumAnalyzerView.FrameStatistics()
         statistics.record(47, 100, 50, posted = false, intervalUs = null)
-        assertNull(statistics.snapshot())
+        statistics.send(false) { _, _ -> error("No successful frames") }
 
         statistics.record(47, 100, 50, posted = true, intervalUs = null)
         statistics.record(47, 100, 50, posted = true, intervalUs = 20_001)
@@ -27,10 +26,24 @@ class SpectrumCanvasTest {
         statistics.record(47, 100, 50, posted = true, intervalUs = 33_334)
         statistics.record(48, 120, 60, posted = false, intervalUs = null)
 
-        assertEquals(
-            SpectrumAnalyzerView.Statistics(48, 120, 60, 4, 1, 26_667),
-            statistics.snapshot()
-        )
+        var sent = 0
+        statistics.send(true) { id, args ->
+            assertEquals("ui/visualizer", id)
+            assertEquals(
+                listOf<Pair<String, Any?>>(
+                    "bars" to 48,
+                    "w" to 120,
+                    "h" to 60,
+                    "frames" to 4,
+                    "resync" to 1,
+                    "avg" to 26_667L,
+                    "hw" to true,
+                ),
+                args.toList(),
+            )
+            ++sent
+        }
+        assertEquals(1, sent)
     }
 
     @Test

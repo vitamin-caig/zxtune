@@ -1,7 +1,5 @@
 package app.zxtune.ui.visualizer
 
-import app.zxtune.playback.PlaybackGeneration
-
 internal sealed interface VisualFrame {
     data object Clear : VisualFrame
 
@@ -15,7 +13,5 @@ internal sealed interface VisualFrame {
         }
     }
 
-    data class Tracker(val rows: List<String>, val line: Int, val key: PatternKey) : VisualFrame
+    data class Tracker(val rows: List<String>, val line: Int) : VisualFrame
 }
-
-internal data class PatternKey(val generation: PlaybackGeneration, val pattern: Int)

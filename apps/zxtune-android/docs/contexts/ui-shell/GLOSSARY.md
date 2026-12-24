@@ -63,12 +63,17 @@ Now Playing visualizer that highlights a render row in the current pattern. Spec
 fallback, not a change to the selected mode.
 
 **Display Visualizer**:
-Controller that polls the selected mode, handles Tracker fallback, and publishes the latest Visual
-Frame. Tracker caches rows for the current playback generation.
+Controller that samples Spectrum or awaits Track View changes, handles Tracker fallback, and
+publishes the latest Visual Frame.
+
+**Track View**:
+Snapshot from the UI's Visualizer Feed: parsed rows, the highlighted row index, and an opaque
+token identifying visible content. It is not a Binder parcel or a renderer snapshot.
 
 **Visual Frame**:
 Latest data for one overlay, or Clear to hide both. Spectrum animates decay locally;
-Tracker positions confirmed rows without interpolation.
+Tracker positions confirmed rows without interpolation. A previous Tracker frame can stay visible
+while new pattern rows load.
 
 **Playback Controls**:
 The persistent transport bar outside the pager.

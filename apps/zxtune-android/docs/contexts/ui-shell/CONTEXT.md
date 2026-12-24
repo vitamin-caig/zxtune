@@ -85,28 +85,36 @@ this context only launches them.
   band stays centered vertically even at pattern boundaries. The layout uses the theme's
   primary text color. Only the selected row is opaque: it reverses the theme's text and
   background colors. Both overlays poll only on the visible, started Now Playing page during
-  playback and hide immediately when playback stops. Tracker caches rows by
-  connection, holder generation and pattern (indices 0–255; other indices are unavailable).
-  The row cache evicts least recently used patterns to fit a 512 KiB estimated memory budget.
-  The Display Visualizer keeps Spectrum polling when switching between direct Spectrum
-  and Tracker fallback on the same endpoint. Tracker falls back to Spectrum after 200 ms
-  without a valid frame. It clears a known-stale pattern immediately and never changes the
-  saved mode. On a cache miss the controller compares the requested generation and pattern with
-  the displayed frame before fetching text, and clears only a stale Tracker frame. Tracker draws
+  playback and hide immediately when playback stops. The Display Visualizer adapts the Media
+  Model's synchronous `Visualizer` into a Main-safe `ui.visualizer.VisualizerFeed` and keeps
+  Spectrum polling when switching from Tracker fallback to direct Spectrum on the same endpoint.
+  Tracker falls back immediately only when a successful read confirms no Track View. A failed or
+  pending read leaves the current display alone; failed reads retry. Fallback never changes
+  the saved mode. Tracker draws
   nothing if its padded viewport cannot fit one minimum-size row and column; this does not
   trigger fallback. Both views handle their own drawing size. The fragment
   owns view lifetime and hides overlays on view stop, even after frame collection is cancelled.
-  Each overlay shows itself on render and hides itself on request. Endpoint reads are serialized
-  separately for Tracker and Spectrum (`ui/visualizer/`). Polling jobs share the endpoint's locks until
-  the last job exits, including canceled jobs waiting for a blocking read to return.
-  A latest-frame flow selects the overlay.
+  Each overlay shows itself on render and hides itself on request.
+  The feed uses IO and serializes Spectrum and Tracker separately per Binder endpoint.
+  Cancellation holds the lane until a blocking read returns; retry delays hold neither lane.
+  `VisualizerClient` owns the feed's parsed-row cache: a 512 KiB estimated LRU keyed by
+  generation and pattern (0–255).
+  It confirms generation and pattern after a text lookup before using the latest position.
+  The display reuses the feed for equal endpoints until selection changes endpoints or the
+  view stops. Feed reads return failures as results without converting cancellation into a failure.
+  `getTrack` waits after a matching token and returns a successful null when data is unavailable.
+  A generation change alone does not change the token if rows and position stay the same.
+  A cold frame flow transforms display requests. Collection starts polling and cancellation
+  cancels the pollers without waiting for in-flight Binder reads. Pollers belong to the view
+  lifecycle scope, so an old blocked read does not delay restarting collection.
   Spectrum immediately decays between samples by elapsed time. Tracker places each confirmed
   row under the selection band immediately, without interpolating between rows.
   Changing the media item or endpoint, leaving Tracker mode, or losing visibility clears
   the displayed pattern.
   Each overlay reports rendering metrics on view lifecycle destruction, not detachment,
   and skips the report if it never drew a frame. Spectrum keeps `ui/visualizer`: it accumulates
-  counters across animation runs and takes one statistics snapshot at view destruction.
+  counters across animation runs and sends one analytics event at view destruction if any frame
+  was posted.
   Tracker emits `ui/visualizer/tracker`:
   `w`/`h` are the latest padded drawing dimensions in pixels, `frames` counts draws,
   `resync` counts draws over the refresh interval sampled at attachment (60 Hz fallback),

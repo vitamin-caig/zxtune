@@ -19,7 +19,6 @@ import androidx.test.core.app.ApplicationProvider
 import app.zxtune.R
 import app.zxtune.analytics.Analytics
 import app.zxtune.analytics.Sink
-import app.zxtune.playback.PlaybackGeneration
 import java.time.Duration
 import kotlin.math.ceil
 import org.junit.Assert.assertEquals
@@ -39,8 +38,6 @@ import org.robolectric.util.ReflectionHelpers
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TrackerPatternViewTest {
-    private val key = PatternKey(PlaybackGeneration(1), 0)
-
     @Test
     fun `only overlays that drew report once on lifecycle destruction`() {
         val sink = mock<Sink>()
@@ -66,7 +63,7 @@ class TrackerPatternViewTest {
                 host.addView(layout)
                 tracker.setPadding(6, 7, 6, 7)
                 tracker.layout(0, 0, 200, 100)
-                tracker.render(VisualFrame.Tracker(listOf("00 ---"), 0, key))
+                tracker.render(VisualFrame.Tracker(listOf("00 ---"), 0))
                 tracker.draw(TextCanvas(200, drawTimeMs = 10)) // Over budget at 120 Hz.
                 host.removeView(layout)
                 display.setRefreshRate(0f)
@@ -117,7 +114,7 @@ class TrackerPatternViewTest {
         view.visibility = View.VISIBLE
         view.layout(0, 0, 200, 100)
         val rows = listOf("00 ---", "01 ---")
-        view.render(VisualFrame.Tracker(rows, 0, key))
+        view.render(VisualFrame.Tracker(rows, 0))
         val canvas = TextCanvas(200)
         view.draw(canvas)
 
@@ -127,7 +124,7 @@ class TrackerPatternViewTest {
             val background = it.getColor(1, Color.TRANSPARENT)
             assertEquals(listOf(background, text), canvas.textColors)
             assertEquals(listOf(text or Color.BLACK), canvas.rectangleColors)
-            view.render(VisualFrame.Tracker(rows, 1, key))
+            view.render(VisualFrame.Tracker(rows, 1))
             val next = TextCanvas(200)
             view.draw(next)
             assertEquals(listOf(text, background), next.textColors)
@@ -155,7 +152,7 @@ class TrackerPatternViewTest {
             return canvas
         }
 
-        val first = VisualFrame.Tracker(rows, 0, key)
+        val first = VisualFrame.Tracker(rows, 0)
         view.render(first)
         val start = draw()
         assertEquals(46f, start.centers[0], 0.5f)
@@ -187,7 +184,7 @@ class TrackerPatternViewTest {
             view.resources.displayMetrics
         )
         val rows = listOf("Short", "Full tracker line ".repeat(5))
-        val first = VisualFrame.Tracker(rows, 0, key)
+        val first = VisualFrame.Tracker(rows, 0)
         view.render(first)
 
         fun drawAtWidth(width: Int, trimmed: Boolean, centered: Boolean = false): Float {

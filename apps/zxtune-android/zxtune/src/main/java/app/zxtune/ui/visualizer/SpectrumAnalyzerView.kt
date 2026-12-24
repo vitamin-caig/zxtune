@@ -58,7 +58,7 @@ class SpectrumAnalyzerView @JvmOverloads constructor(
     private val pendingSize = AtomicReference<Rect?>()
     private var animation: Animation? = null
     private val reporter = object : DefaultLifecycleObserver {
-        override fun onDestroy(owner: LifecycleOwner) = reportStatistics()
+        override fun onDestroy(owner: LifecycleOwner) = statistics.send(useHardwareCanvas)
     }
 
     private val statistics = FrameStatistics()
@@ -241,24 +241,8 @@ class SpectrumAnalyzerView @JvmOverloads constructor(
         }
     }
 
-    private fun reportStatistics() {
-        val (bars, width, height, frames, resync, avgDuration) = statistics.snapshot() ?: return
-        LOG.d {
-            "$frames@${avgDuration}uS done, $resync lost"
-        }
-        Analytics.sendEvent(
-            "ui/visualizer",
-            "bars" to bars,
-            "w" to width,
-            "h" to height,
-            "frames" to frames,
-            "resync" to resync,
-            "avg" to avgDuration,
-            "hw" to useHardwareCanvas,
-        )
-    }
-
     internal class FrameStatistics {
+        private val lock = Any()
         private var bars = 0
         private var width = 0
         private var height = 0
@@ -267,46 +251,45 @@ class SpectrumAnalyzerView @JvmOverloads constructor(
         private var totalDuration = 0L
         private var measuredFrames = 0
 
-        @Synchronized
-        fun record(bars: Int, width: Int, height: Int, posted: Boolean, intervalUs: Long?) {
-            this.bars = bars
-            this.width = width
-            this.height = height
-            if (!posted) return
-            ++frames
-            if (intervalUs != null) {
-                if (intervalUs > FRAME_BUDGET_US) {
-                    ++resync
-                } else {
-                    totalDuration += intervalUs
-                    ++measuredFrames
+        fun record(bars: Int, width: Int, height: Int, posted: Boolean, intervalUs: Long?) =
+            synchronized(lock) {
+                this.bars = bars
+                this.width = width
+                this.height = height
+                if (!posted) return
+                ++frames
+                if (intervalUs != null) {
+                    if (intervalUs > FRAME_BUDGET_US) {
+                        ++resync
+                    } else {
+                        totalDuration += intervalUs
+                        ++measuredFrames
+                    }
                 }
             }
-        }
 
-        @Synchronized
-        fun snapshot() = if (frames == 0) {
-            null
-        } else {
-            Statistics(
-                bars,
-                width,
-                height,
-                frames,
-                resync,
-                totalDuration / measuredFrames.coerceAtLeast(1),
-            )
+        fun send(
+            hardware: Boolean,
+            sendEvent: (String, Array<out Pair<String, Any?>>) -> Unit = { id, args ->
+                Analytics.sendEvent(id, *args)
+            },
+        ) {
+            val args = synchronized(lock) {
+                if (frames == 0) return
+                val avg = totalDuration / measuredFrames.coerceAtLeast(1)
+                arrayOf(
+                    "bars" to bars,
+                    "w" to width,
+                    "h" to height,
+                    "frames" to frames,
+                    "resync" to resync,
+                    "avg" to avg,
+                    "hw" to hardware,
+                )
+            }
+            sendEvent("ui/visualizer", args)
         }
     }
-
-    internal data class Statistics(
-        val bars: Int,
-        val width: Int,
-        val height: Int,
-        val frames: Int,
-        val resync: Int,
-        val avgDuration: Long,
-    )
 
     companion object {
         const val UPDATE_FPS = 30

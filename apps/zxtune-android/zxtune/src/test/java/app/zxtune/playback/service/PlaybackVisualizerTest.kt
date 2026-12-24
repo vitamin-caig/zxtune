@@ -2,7 +2,6 @@ package app.zxtune.playback.service
 
 import app.zxtune.core.Module
 import app.zxtune.core.Player
-import app.zxtune.playback.PlaybackGeneration
 import app.zxtune.playback.TrackingState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -14,8 +13,8 @@ import org.mockito.kotlin.verifyNoInteractions
 
 class PlaybackVisualizerTest {
     private val visualizer = PlaybackVisualizer()
-    private val first = PlaybackGeneration(1)
-    private val second = PlaybackGeneration(2)
+    private val first = TrackingState.Generation(1)
+    private val second = TrackingState.Generation(2)
     private val position = Player.TrackPosition(1, 0, 3, 4, 5, 6)
     private val trackingPlayer = mock<Player> {
         on { trackPosition } doReturn position

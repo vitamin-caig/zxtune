@@ -63,45 +63,38 @@ class VisualizerFragment : Fragment() {
             })
             viewLifecycleOwner.whenLifecycleStarted {
                 launch {
-                    display.display.collect(::render)
-                }
-                launch {
                     modes.mode.filterNotNull().collect {
                         view.contentDescription = it.label
                     }
                 }
                 launch {
-                    try {
-                        combine(
-                            visualizer,
-                            playbackState,
-                            metadata,
-                            modes.mode.filterNotNull(),
-                            tabVisible,
+                    val requests = combine(
+                        visualizer,
+                        playbackState,
+                        metadata,
+                        modes.mode.filterNotNull(),
+                        tabVisible,
+                    ) {
+                            source,
+                            playback,
+                            item,
+                            mode,
+                            visible
+                        ->
+                        val effectiveMode = if (visible &&
+                            playback?.state == PlaybackStateCompat.STATE_PLAYING
                         ) {
-                                source,
-                                playback,
-                                item,
-                                mode,
-                                visible
-                            ->
-                            val effectiveMode = if (visible &&
-                                playback?.state == PlaybackStateCompat.STATE_PLAYING
-                            ) {
-                                mode
-                            } else {
-                                VisualizerMode.OFF
-                            }
-                            DisplayVisualizer.Request(
-                                source,
-                                effectiveMode,
-                                item?.getString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID),
-                            )
-                        }.collect(display::select)
-                    } finally {
-                        // Stop on Main before repeatOnLifecycle can start a new collection.
-                        display.stop()
+                            mode
+                        } else {
+                            VisualizerMode.OFF
+                        }
+                        DisplayVisualizer.Request(
+                            source,
+                            effectiveMode,
+                            item?.getString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID),
+                        )
                     }
+                    display.frames(requests).collect(::render)
                 }
                 launch {
                     val imageView = view.findViewById<ImageView>(R.id.coverart)
