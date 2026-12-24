@@ -107,7 +107,7 @@ Not contexts:
 | Plugins Port | System Services | Native Engine Gateway | `content://${applicationId}.plugins` | `:service`, non-exported; lossy display catalog |
 | Analytics Port | Telemetry | Telemetry | `content://${applicationId}.analytics.internal` | `:analytics`, non-exported; `push` only |
 | Media Browser Service | Media & OS Integration | Playback | `MediaBrowserServiceCompat` | exported but package-restricted |
-| Visualizer Port | Media & OS Integration | Playback | AIDL `IVisualizer` | binder in MediaSession extras |
+| Visualizer Port | Media & OS Integration | Playback | AIDL `IVisualizer`; fills the requested bands without returning a count | binder in MediaSession extras |
 
 ## Simplification candidates
 

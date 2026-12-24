@@ -10,10 +10,9 @@ package app.zxtune.playback
 
 interface Visualizer {
     /**
-     * Get currently playing spectrum
-     * @param levels array of current spectrum levels playing (96 max)
-     * @return count of actually stored values in bands/levels (less or equal to levels.length)
+     * Fills [levels] with logarithmic spectrum levels (0..100), lowest frequency first.
+     * A gap fills the array with zeros. Entries beyond 1023 are always zero.
      */
     @Throws(Exception::class)
-    fun getSpectrum(levels: ByteArray): Int
+    fun getSpectrum(levels: ByteArray)
 }

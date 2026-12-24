@@ -18,7 +18,7 @@ internal class JniPlayer(handleVal: Int) : Player {
 
     external override fun render(result: ShortArray): Boolean
 
-    external override fun analyze(levels: ByteArray): Int
+    external override fun analyze(levels: ByteArray)
 
     override var position: TimeStamp
         get() = TimeStamp.fromMilliseconds(positionMs.toLong())

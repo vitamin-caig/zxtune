@@ -55,7 +55,7 @@ The text sent to VFS Search to find entries under the current directory.
 _Avoid_: filter, lookup
 
 **Now Playing**:
-The page combining visualizer, brief track information and seek controls.
+The page combining a logarithmic spectrum display, brief track information and seek controls.
 _Avoid_: main screen, player
 
 **Playback Controls**:

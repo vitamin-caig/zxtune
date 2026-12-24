@@ -17,7 +17,7 @@ relationships; contexts are not packages or processes.
 - [Playback](./docs/contexts/playback/GLOSSARY.md): Playback Session, Transport,
   iteration, Navigation Mode.
 - [Media & OS Integration](./docs/contexts/media-and-os-integration/GLOSSARY.md):
-  MediaSession, notifications, widget, audio focus.
+   MediaSession, Visualizer Port, notifications, widget, audio focus.
 - [UI Shell](./docs/contexts/ui-shell/GLOSSARY.md): activities, pages, presentation
   models, selection, navigation, presentation state.
 - [Cover Art](./docs/contexts/cover-art/GLOSSARY.md): Picture storage, resolution and

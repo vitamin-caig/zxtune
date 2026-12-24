@@ -22,6 +22,7 @@ import app.zxtune.Logger
 import app.zxtune.R
 import app.zxtune.analytics.Analytics
 import app.zxtune.playback.Visualizer
+import app.zxtune.playback.stubs.VisualizerStub
 import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
@@ -164,7 +165,7 @@ class SpectrumAnalyzerView @JvmOverloads constructor(
     }
 }
 
-private class SpectrumVisualizer(
+internal class SpectrumVisualizer(
     @ColorInt barColor: Int,
     private val maxBarsCount: Int,
     private val minBarWidth: Int
@@ -203,15 +204,10 @@ private class SpectrumVisualizer(
     }
 
     fun update(src: Visualizer): Boolean {
-        val bars = runCatching {
-            src.getSpectrum(levels)
-        }.getOrNull() ?: return false
-        return if (bars != 0) {
-            update(bars)
-            true
-        } else {
-            update()
-        }
+        if (src === VisualizerStub) return update()
+        if (runCatching { src.getSpectrum(levels) }.isFailure) return false
+        update(levels.size)
+        return true
     }
 
     private fun update(channels: Int) {

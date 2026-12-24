@@ -83,9 +83,9 @@ Not responsibilities: MediaSession, notifications, widgets, audio focus and OS p
 
 - `SeekControl` exposes Track duration and Playback Position (`playback/SeekControl.kt`);
   Position is the Transport position (`playback/service/PlaybackServiceLocal.java`).
-- `Visualizer` returns up to 96 spectrum levels (`playback/Visualizer.kt`);
-  `PlaybackVisualizer` delegates to Engine analysis
-  (`playback/service/PlaybackVisualizer.kt`).
+- `Visualizer` fills the requested spectrum bands without returning a count
+  (`playback/Visualizer.kt`). `PlaybackVisualizer` delegates to Engine analysis;
+  the idle provider fills the buffer with zeros.
 
 ### Session restore
 

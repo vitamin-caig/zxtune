@@ -42,5 +42,5 @@ The sample sink writing stereophonic signed 16-bit data to the device.
 _Avoid_: target, backend, output device
 
 **Visualizer**:
-A provider of spectrum levels derived from the current Renderer.
+A provider that fills a buffer with spectrum levels derived from the current Renderer.
 _Avoid_: analyzer, spectrum view

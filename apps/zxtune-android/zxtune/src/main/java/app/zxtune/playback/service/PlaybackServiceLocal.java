@@ -439,8 +439,8 @@ public class PlaybackServiceLocal implements PlaybackService, Releaseable {
     private final class DispatchedVisualizer implements Visualizer {
 
         @Override
-        public int getSpectrum(byte[] levels) throws Exception {
-            return holder.get().visualizer.getSpectrum(levels);
+        public void getSpectrum(byte[] levels) throws Exception {
+            holder.get().visualizer.getSpectrum(levels);
         }
     }
 }

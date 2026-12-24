@@ -6,6 +6,8 @@ import android.os.RemoteException;
 import app.zxtune.Log;
 import app.zxtune.playback.Visualizer;
 
+import java.util.Arrays;
+
 public final class VisualizerProxy {
 
     private static final String TAG = VisualizerProxy.class.getName();
@@ -27,14 +29,14 @@ public final class VisualizerProxy {
         }
 
         @Override
-        public int getSpectrum(byte[] levels) {
+        public void getSpectrum(byte[] levels) {
             try {
-                return delegate.getSpectrum(levels);
+                delegate.getSpectrum(levels);
             } catch (DeadObjectException e) {
                 throw new IllegalStateException(e);
             } catch (RemoteException e) {
                 Log.w(TAG, e, "getSpectrum()");
-                return 0;
+                Arrays.fill(levels, (byte) 0);
             }
         }
     }
@@ -48,13 +50,13 @@ public final class VisualizerProxy {
         }
 
         @Override
-        public int getSpectrum(byte[] levels) {
+        public void getSpectrum(byte[] levels) {
             try {
-                return delegate.getSpectrum(levels);
+                delegate.getSpectrum(levels);
             } catch (Exception e) {
                 Log.w(TAG, e, "getSpectrum()");
+                Arrays.fill(levels, (byte) 0);
             }
-            return 0;
         }
     }
 }

@@ -8,5 +8,5 @@
 package app.zxtune.rpc;
 
 interface IVisualizer {
-  int getSpectrum(out byte[] levels);
+  void getSpectrum(out byte[] levels);
 }

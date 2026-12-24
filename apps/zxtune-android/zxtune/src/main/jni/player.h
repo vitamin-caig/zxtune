@@ -17,6 +17,8 @@
 
 #include <jni.h>
 
+#include <span>
+
 namespace Player
 {
   using TimeBase = Time::Millisecond;
@@ -30,7 +32,7 @@ namespace Player
     virtual Parameters::Container& GetParameters() const = 0;
 
     virtual uint_t GetPosition() const = 0;
-    virtual uint_t Analyze(uint_t maxEntries, uint8_t* levels) const = 0;
+    virtual void Analyze(std::span<uint8_t> levels) const = 0;
 
     virtual bool Render(uint_t samples, int16_t* buffer) = 0;
     virtual void Seek(uint_t frame) = 0;

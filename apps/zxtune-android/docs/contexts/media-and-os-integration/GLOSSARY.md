@@ -38,7 +38,7 @@ A hardware or software transport input delivered through the OS.
 _Avoid_: key, control
 
 **Visualizer Port**:
-The cross-process AIDL contract for spectrum levels.
+The cross-process AIDL contract that fills requested spectrum levels without returning a count.
 _Avoid_: visualizer service, analyzer
 
 **Persistent Storage**:

@@ -27,10 +27,14 @@
 
 #include "contract.h"
 #include "make_ptr.h"
-#include "pointers.h"
 
+#include <algorithm>
+#include <array>
 #include <atomic>
+#include <cmath>
+#include <cstring>
 #include <deque>
+#include <mutex>
 
 namespace
 {
@@ -162,10 +166,16 @@ namespace
 
   class AnalyzerControl
   {
+    using LinearSpectrum = std::array<Sound::Analyzer::LevelType, 2048 / 2 - 1>;
+
   public:
     AnalyzerControl()
       : Delegate(Sound::FFTAnalyzer::Create())
-    {}
+    {
+      // Select the window before FeedPart supplies the first samples.
+      LinearSpectrum linear;
+      Delegate->GetSpectrum(linear.data(), linear.size());
+    }
 
     void FrameStarted()
     {
@@ -186,16 +196,39 @@ namespace
       }
     }
 
-    uint_t Analyze(uint_t maxEntries, uint8_t* levels) const
+    void Analyze(std::span<uint8_t> levels) const
     {
+      LinearSpectrum linear;
       IdleFrames = 0;
-      const std::scoped_lock guard(Lock);
-      FeedPart();
-      Delegate->GetSpectrum(safe_ptr_cast<Sound::Analyzer::LevelType*>(levels), maxEntries);
-      return maxEntries;
+      {
+        const std::scoped_lock guard(Lock);
+        FeedPart();
+        Delegate->GetSpectrum(linear.data(), linear.size());
+      }
+      MakeLogSpectrum(linear, levels);
     }
 
   private:
+    static void MakeLogSpectrum(const LinearSpectrum& linear, std::span<uint8_t> output)
+    {
+      const auto bands = std::min(linear.size(), output.size());
+      const auto logMax = std::log(double(linear.size()));
+      std::size_t lo = 0;
+      for (std::size_t band = 0; band < bands; ++band)
+      {
+        const auto edge = band + 1 == bands ? linear.size() : std::size_t(std::exp(logMax * (band + 1) / bands));
+        const auto hi = std::min(linear.size(), std::max(edge, lo + 1));
+        uint8_t peak = 0;
+        for (; lo < hi; ++lo)
+        {
+          peak = std::max(peak, linear[lo].Raw());
+        }
+        output[band] = peak;
+      }
+      const auto tail = output.subspan(bands);
+      std::fill(tail.begin(), tail.end(), 0);
+    }
+
     struct State
     {
       Sound::Chunk Buffer;
@@ -250,9 +283,9 @@ namespace
       return Renderer->GetState().At.CastTo<Player::TimeBase>().Get();
     }
 
-    uint_t Analyze(uint_t maxEntries, uint8_t* levels) const override
+    void Analyze(std::span<uint8_t> levels) const override
     {
-      return Analyzer.Analyze(maxEntries, levels);
+      Analyzer.Analyze(levels);
     }
 
     bool Render(uint_t samples, int16_t* buffer) override
@@ -367,20 +400,16 @@ EXPORTED jboolean JNICALL Java_app_zxtune_core_jni_JniPlayer_render(JNIEnv* env,
   });
 }
 
-EXPORTED jint JNICALL Java_app_zxtune_core_jni_JniPlayer_analyze(JNIEnv* env, jobject self, jbyteArray levels)
+EXPORTED void JNICALL Java_app_zxtune_core_jni_JniPlayer_analyze(JNIEnv* env, jobject self, jbyteArray levels)
 {
-  return Jni::Call(env, [=]() {
-    // Should be before AutoArray calls - else causes 'using JNI after critical get' error
+  Jni::Call(env, [=]() {
+    // Resolve the JNI handle before pinning the array.
     const auto playerHandle = NativePlayerJni::GetHandle(env, self);
     const auto player = Player::Storage::Instance().Find(playerHandle);
     const Jni::AutoByteArray rawLevels(env, levels);
-    if (rawLevels && player)
+    if (player && rawLevels)
     {
-      return player->Analyze(rawLevels.Size(), rawLevels.Data());
-    }
-    else
-    {
-      return uint_t(0);
+      player->Analyze({rawLevels.Data(), rawLevels.Size()});
     }
   });
 }

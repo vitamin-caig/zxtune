@@ -76,9 +76,9 @@ content (VFS), cover-art storage (Cover Art), UI presentation (UI Shell).
   (`device/media/MediaSessionControl.java`).
 - `IVisualizer.getSpectrum` is the AIDL contract
   (`apps/zxtune-android/zxtune/src/main/aidl/app/zxtune/rpc/IVisualizer.aidl`); a proxy
-  adapts client and server. Server failures and most client `RemoteException`s return
-  zero; `DeadObjectException` is rethrown as `IllegalStateException`
-  (`rpc/VisualizerProxy.java`).
+  adapts client and server. The call fills the caller's buffer without returning a count.
+  Missing data, provider failures and most `RemoteException`s zero-fill the buffer.
+  `DeadObjectException` is rethrown as `IllegalStateException` (`rpc/VisualizerProxy.java`).
 
 ### Device capabilities
 

@@ -81,7 +81,7 @@ format.
 _Avoid_: PCM, audio buffer
 
 **Engine Spectrum**:
-Analyzer levels in the 0..100 range derived from rendered samples.
+Logarithmic peak levels in the 0..100 range, filled into a caller-owned array.
 _Avoid_: visualization data, levels
 
 **Detection**:

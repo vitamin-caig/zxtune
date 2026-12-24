@@ -85,7 +85,10 @@ app-facing models; the gaps below are what consumers must account for.
 - If C++ detects a module but Additional Files resolution leaves a null holder, JNI
   rejects the null handle as `IllegalArgumentException`, not `ResolvingException`;
   Scanner's archive fallback catches only `ResolvingException`.
-- Renderer output is stereophonic signed 16-bit; analyzer levels are 0..100. The app caps
+- `Player.analyze` fills the caller's array with logarithmic peak levels in 0..100 from a
+  fixed 2048-frame FFT. It returns no count, zero-fills entries past the 1023 usable bins,
+  and leaves the array unchanged for an invalid or released handle.
+- Renderer output is stereophonic signed 16-bit. The app caps
   system output at 48 kHz and the engine resamples fixed-rate plugins. Android does not
   use `src/sound/backends`: the app owns Transport and system audio output while native
   creates modules and renderers.
