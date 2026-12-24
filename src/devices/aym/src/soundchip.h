@@ -67,6 +67,11 @@ namespace Devices::AYM
       PSG.SetNewData(src.Data);
     }
 
+    bool HasSamplesTill(Stamp till) const
+    {
+      return Clock.SamplesTill(till) != 0;
+    }
+
   private:
     void SynchronizeParameters()
     {

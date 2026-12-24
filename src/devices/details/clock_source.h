@@ -75,6 +75,11 @@ namespace Devices::Details
       NextSampleTime += SamplePeriod;
     }
 
+    StampType NextSampleStamp() const
+    {
+      return StampType(NextSampleTime.Integer());
+    }
+
     uint_t AllocateSample()
     {
       TicksDelta += TicksPerSample;
