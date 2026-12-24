@@ -8,9 +8,11 @@ package app.zxtune.playlist;
 import android.content.ContentValues;
 import android.content.Context;
 import android.database.Cursor;
+import android.database.MatrixCursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteException;
 import android.database.sqlite.SQLiteOpenHelper;
+import android.os.CancellationSignal;
 import android.util.SparseIntArray;
 import androidx.annotation.Nullable;
 import app.zxtune.Log;
@@ -182,16 +184,79 @@ public class Database {
             @Nullable String selection,
             @Nullable String[] selectionArgs,
             @Nullable String orderBy) {
+        return queryPlaylistItems(columns, selection, selectionArgs, orderBy, null);
+    }
+
+    final Cursor queryPlaylistItems(
+            @Nullable String[] columns,
+            @Nullable String selection,
+            @Nullable String[] selectionArgs,
+            @Nullable String orderBy,
+            @Nullable CancellationSignal signal) {
         Log.d(TAG, "queryPlaylistItems(%s) called", selection);
+        if (signal != null) {
+            signal.throwIfCanceled();
+        }
         final SQLiteDatabase db = dbHelper.getReadableDatabase();
         return db.query(
+                false,
                 Tables.Playlist.NAME,
                 columns,
                 selection,
                 selectionArgs,
                 null /* groupBy */,
                 null /* having */,
-                orderBy);
+                orderBy,
+                null,
+                signal);
+    }
+
+    final Cursor queryPlaylistSnapshot(@Nullable CancellationSignal signal) {
+        if (signal != null) {
+            signal.throwIfCanceled();
+        }
+        final SQLiteDatabase db = dbHelper.getReadableDatabase();
+        // Keep all SQLite cursor windows on the same read transaction.
+        if (signal != null) {
+            signal.throwIfCanceled();
+        }
+        db.beginTransactionNonExclusive();
+        try (Cursor rows =
+                db.query(
+                        false,
+                        Tables.Playlist.NAME,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        Tables.Playlist.Fields.pos + " ASC",
+                        null,
+                        signal)) {
+            final MatrixCursor snapshot = new MatrixCursor(rows.getColumnNames());
+            while (true) {
+                if (signal != null) {
+                    signal.throwIfCanceled();
+                }
+                if (!rows.moveToNext()) {
+                    break;
+                }
+                snapshot.addRow(
+                        new Object[] {
+                            rows.getLong(0),
+                            rows.getLong(1),
+                            rows.getString(2),
+                            rows.getString(3),
+                            rows.getString(4),
+                            rows.getLong(5),
+                            rows.getBlob(6)
+                        });
+            }
+            db.setTransactionSuccessful();
+            return snapshot;
+        } finally {
+            db.endTransaction();
+        }
     }
 
     // ! @return new item id

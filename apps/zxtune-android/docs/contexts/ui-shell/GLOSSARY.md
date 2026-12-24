@@ -19,7 +19,8 @@ actions.
 _Avoid_: view model (implementation term), controller
 
 **Browser Model**:
-The presentation model for browsing, filtering and searching VFS Entries.
+The presentation model for browsing, filtering and searching VFS Entries. Its progress indicator
+belongs to the active task.
 _Avoid_: file browser, explorer
 
 **Playlist Model**:
@@ -56,10 +57,21 @@ _Avoid_: filter, lookup
 
 **Now Playing**:
 The page combining visualizer, brief track information and seek controls.
+Its Track Loop button displays Repeat Mode from the Media Model.
 _Avoid_: main screen, player
+
+**Seek Control**:
+The duration and position display and scrubber, enabled only with a matching Seek Projection.
+A touch drag stops sending seeks once the displayed occurrence or controller changes, and
+resets the thumb to the current projection on release.
+
+**Spectrum Display**:
+The Now Playing view that polls for played spectrum while visible and playing, including
+through gaps before a captured window reaches the output head.
 
 **Playback Controls**:
 The persistent transport bar outside the pager.
+Its Shuffle button displays Shuffle Mode from the Media Model.
 _Avoid_: controls (bare), player bar
 
 **Application Menu**:

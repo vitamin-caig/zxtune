@@ -10,20 +10,21 @@ import android.widget.ImageView
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import app.zxtune.Logger
 import app.zxtune.R
 import app.zxtune.coverart.withFadeout
 import app.zxtune.device.media.MediaModel
+import app.zxtune.playback.Visualizer
 import app.zxtune.playback.stubs.VisualizerStub
 import app.zxtune.preferences.Preferences
 import app.zxtune.ui.utils.whenLifecycleStarted
 import app.zxtune.ui.views.SpectrumAnalyzerView
-import app.zxtune.utils.ifNotNulls
-import kotlin.concurrent.atomics.AtomicReference
-import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.channels.onSuccess
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.collectIndexed
@@ -34,10 +35,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalAtomicApi::class)
 class VisualizerFragment : Fragment() {
     private lateinit var analyzer: SpectrumAnalyzerView
-    private val setVisibilityJob = AtomicReference<Job?>(null)
+    private val tabVisible = MutableStateFlow(true)
 
     private val scope
         get() = viewLifecycleOwner.lifecycleScope
@@ -53,6 +53,7 @@ class VisualizerFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) =
         MediaModel.of(requireActivity()).run {
             analyzer = view.findViewById(R.id.spectrum)
+            analyzer.isVisible = false
             // TODO: use clicks stream, state may switch different modes
             val state = callbackFlow {
                 val storage = StateStorage(requireContext())
@@ -71,20 +72,22 @@ class VisualizerFragment : Fragment() {
                 awaitClose {
                     view.setOnClickListener(null)
                 }
-            }.stateIn(scope, SharingStarted.WhileSubscribed(1000), DEFAULT_STATE)
+            }.stateIn(scope, SharingStarted.WhileSubscribed(1000), State.OFF)
             viewLifecycleOwner.whenLifecycleStarted {
                 launch {
-                    visualizer.combine(playbackState) { visualizer, playbackState ->
-                        ifNotNulls(visualizer, playbackState?.state) { src, state ->
-                            if (PlaybackStateCompat.STATE_PLAYING == state) {
-                                src
-                            } else {
-                                VisualizerStub
+                    val visible = combine(state, tabVisible) { mode, tab -> mode.isVisible && tab }
+                    visualizerSources(visualizer, playbackState, visible).collectLatest { source ->
+                        if (source != null) {
+                            try {
+                                analyzer.drawFrom(source) {
+                                    tabVisible.value &&
+                                        state.value.isVisible
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                LOG.w(e) { "Failed to draw spectrum" }
                             }
-                        }
-                    }.distinctUntilChanged { old, new -> old === new }.collectLatest { src ->
-                        src?.let {
-                            analyzer.drawFrom(it)
                         }
                     }
                 }
@@ -109,11 +112,9 @@ class VisualizerFragment : Fragment() {
         }
 
     // Show/hide tab
-    fun setIsVisible(isVisible: Boolean) = setVisibilityJob.exchange(
-        scope.launch {
-            analyzer.setIsUpdating(isVisible)
-        }
-    )?.cancel() ?: Unit
+    fun setIsVisible(isVisible: Boolean) {
+        tabVisible.value = isVisible
+    }
 
     override fun onDestroy() {
         super.onDestroy()
@@ -151,5 +152,18 @@ class VisualizerFragment : Fragment() {
     companion object {
         private const val PREF_KEY = "ui.visualizer"
         private val DEFAULT_STATE = State.SPECTRUM
+        private val LOG = Logger(VisualizerFragment::class.java.name)
     }
 }
+
+internal fun visualizerSources(
+    visualizers: Flow<Visualizer?>,
+    playback: Flow<PlaybackStateCompat?>,
+    visible: Flow<Boolean>,
+) = combine(visualizers, playback, visible) { source, state, show ->
+    when {
+        !show || source == null || state == null -> null
+        state.state == PlaybackStateCompat.STATE_PLAYING -> source
+        else -> VisualizerStub
+    }
+}.distinctUntilChanged { old, new -> old === new }

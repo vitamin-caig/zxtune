@@ -50,9 +50,26 @@ app-facing models; the gaps below are what consumers must account for.
 
 - `core.Module` exposes duration only; loop duration and track layout are unavailable to
   Playlist, Playback and UI.
-- `core.Player` exposes position, render, analyze, performance and progress. Loop count
-  and track state are unavailable; progress derives from rendered sample count and may
-  exceed 100%.
+- `core.Player` exposes position, a frame-limited render (`offset`, `size`), spectrum capture,
+  performance and progress. `position` is the first sample of the current chunk/frame and
+  the seek target; mid-frame position is interpolated by the caller from returned sample
+  counts. `render` writes at most the current native chunk and never advances to the next
+  chunk; zero for a positive request means end of stream, and a short positive return is a
+  chunk boundary. A zero-`size` render stages the next chunk without consuming it or
+  changing the reported position or loop marker, and returns the staged sample count; a seek
+  drops the staged chunk. `renderedLoop` is the chunk's native loop marker. The legacy
+  full-buffer adapter loops renders until the buffer is full or the stream ends. Rewind is a
+  position seek to zero. Track state is unavailable; progress derives from rendered sample
+  count and may exceed 100%.
+- `render` never analyzes PCM. `analyze(levels)` handles the last returned PCM batch once, before
+  another render (including priming) or seek. It writes only the latest completed window from that
+  batch, with one log band per byte (1–96), and does not report the exact window end. The first
+  window ends at frame 2,048, then windows follow at 25 per second of PCM. Seek, loop, skipped PCM
+  and analysis failures restart the window and cadence. Band-count changes do not. Zero means no
+  new snapshot; `-1` means analysis failed without affecting the PCM already returned. An invalid
+  array size leaves the batch available for retry.
+  The Engine stages the pre-render state with each chunk, including on priming; tracker state is
+  not exposed to the app yet.
 - Track metadata is read-only; a Renderer is single-owner.
 - Refs: `core/Module.kt`, `core/Player.kt`, `core/jni/JniPlayer.kt`; upstream
   `src/module/information.h`, `src/module/renderer.h`, `src/module/state.h`.
@@ -64,9 +81,10 @@ app-facing models; the gaps below are what consumers must account for.
   modelled; settings duplicate the catalogue in XML and code.
 - The channels mask is `int` in the UI but `uint64_t` upstream; binary reads for player
   and options return defaults.
-- Engine Options are process-global and mutable. `MainService` seeds them asynchronously,
-  one key at a time, after library load; other entry points may see defaults, partial or
-  stale values. The container is unsynchronized, so concurrent access is a data race.
+- Engine Options are process-global and mutable. Android's accessor wrapper serializes
+  `Version`, lookups, `Process` and mutations; `Process` visits a cloned snapshot outside
+  the lock. `MainService` seeds them asynchronously, one key at a time, after library load;
+  other entry points may see defaults, partial or stale values, but not a data race.
 - Renderer parameter precedence: module/holder properties, then player-local parameters,
   then process-global Options.
 - Refs: `core/Properties.kt`, `preferences/RawPropertiesAdapter.kt`,
@@ -82,6 +100,9 @@ app-facing models; the gaps below are what consumers must account for.
 - Every `core.Module` implements Additional Files; `Core` resolves names through VFS. JNI
   returns `null` for both "unsupported" and "nothing unresolved", so the resolution loop
   and top-level heuristic are reimplemented in the app.
+- `Scanner.loadExact` opens one concrete Location without Detection. It reuses the
+  archive cache only for nonempty Subpaths. `Core` owns the Module until it resolves
+  root Additional Files and registers embedded artwork; failures release the Module.
 - If C++ detects a module but Additional Files resolution leaves a null holder, JNI
   rejects the null handle as `IllegalArgumentException`, not `ResolvingException`;
   Scanner's archive fallback catches only `ResolvingException`.
@@ -97,7 +118,7 @@ app-facing models; the gaps below are what consumers must account for.
   unknown data. The app branches on an empty Subpath and builds its own archive index.
 - Refs: `core/jni/Plugins.kt`, `PluginsProvider.java`, `core/AdditionalFiles.kt`,
   `core/Core.java`, `core/Player.kt`, `core/jni/JniPlayer.kt`,
-  `device/sound/SoundOutputSamplesTarget.kt`, `core/jni/DetectCallback.kt`,
+  `device/sound/SoundOutputPcmTarget.kt`, `core/jni/DetectCallback.kt`,
   `coverart/CoverartService.kt`; upstream `src/core/plugin_attrs.h`,
   `src/module/additional_files.h`, `src/core/additional_files_resolve.h`,
   `src/sound/sample.h`, `src/sound/analyzer.h`, `src/sound/parameters.h`,
@@ -107,6 +128,8 @@ app-facing models; the gaps below are what consumers must account for.
   `fs/archives/ArchivesService.java`; upstream `src/core/module_detect.h`,
   `src/core/plugins/player_plugin.h`; JNI
   `apps/zxtune-android/zxtune/src/main/jni/module.cpp`.
+- A `Scanner.Callback` can end directory and playlist expansion between entries. The
+  current native scan still finishes; the callback owns every Module delivered to it.
 
 ## Entities
 

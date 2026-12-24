@@ -4,15 +4,17 @@ import android.database.Cursor
 import android.database.MatrixCursor
 
 internal object StatusBuilder {
-    fun makeError(e: Throwable): Cursor = MatrixCursor(Schema.Status.COLUMNS, 1).apply {
-        addRow(Schema.Status.Error(e).serialize())
-    }
+    fun empty(): Cursor = MatrixCursor(Schema.Status.COLUMNS, 0)
 
-    fun makeProgress(done: Int, total: Int): Cursor = MatrixCursor(Schema.Status.COLUMNS, 1).apply {
-        addRow(Schema.Status.Progress(done, total).serialize())
-    }
+    fun makeError(e: Throwable): Cursor = makeError(Schema.Status.Error(e))
 
-    fun makeIntermediateProgress(): Cursor = MatrixCursor(Schema.Status.COLUMNS, 1).apply {
-        addRow(Schema.Status.Progress.createIntermediate().serialize())
-    }
+    fun makeError(error: Schema.Status.Error): Cursor =
+        MatrixCursor(Schema.Status.COLUMNS, 1).apply {
+            addRow(error.serialize())
+        }
+
+    fun makeProgress(progress: Schema.Status.Progress): Cursor =
+        MatrixCursor(Schema.Status.COLUMNS, 1).apply {
+            addRow(progress.serialize())
+        }
 }

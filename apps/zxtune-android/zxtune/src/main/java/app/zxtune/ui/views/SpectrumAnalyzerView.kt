@@ -21,11 +21,13 @@ import androidx.core.content.res.use
 import app.zxtune.Logger
 import app.zxtune.R
 import app.zxtune.analytics.Analytics
+import app.zxtune.playback.MAX_SPECTRUM_BANDS
 import app.zxtune.playback.Visualizer
+import app.zxtune.playback.stubs.VisualizerStub
 import kotlin.math.max
-import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -47,7 +49,6 @@ class SpectrumAnalyzerView @JvmOverloads constructor(
         createSpectrumVisualizer(it)
     }
     private val surfaceLock = Mutex(true)
-    private val visibilityLock = Mutex(false)
     private val callback = object : SurfaceHolder.Callback {
         override fun surfaceChanged(holder: SurfaceHolder, format: Int, w: Int, h: Int) {
             val padLeft = paddingLeft
@@ -112,16 +113,24 @@ class SpectrumAnalyzerView @JvmOverloads constructor(
 
     private fun createSpectrumVisualizer(a: TypedArray) = SpectrumVisualizer(
         barColor = a.getColor(R.styleable.AnalyzerView_spectrumBarsColor, 0xffffff),
-        maxBarsCount = a.getInteger(R.styleable.AnalyzerView_spectrumMaxBarsCount, 48),
+        maxBarsCount = a.getInteger(R.styleable.AnalyzerView_spectrumMaxBarsCount, 63)
+            .coerceIn(1, MAX_SPECTRUM_BANDS),
         minBarWidth = a.getDimensionPixelSize(R.styleable.AnalyzerView_spectrumMinBarWidth, 3)
     )
 
-    suspend fun drawFrom(src: Visualizer) = withContext(Dispatchers.Default) {
+    suspend fun drawFrom(src: Visualizer, visible: () -> Boolean) = withContext(Dispatchers.IO) {
         LOG.d { "drawFrom($src)" }
-        while (visualizer.update(src)) {
+        while (isActive) {
+            // A quick hide/show can be conflated; the source collector owns cancellation.
+            if (!visible()) {
+                vblank.sync()
+                continue
+            }
+            if (!visualizer.update(src)) break
             vblank.sync()
-            visibilityLock.withLock {
-                surfaceLock.withLock {
+            if (!visible()) continue
+            surfaceLock.withLock {
+                if (visible()) {
                     holder.onCanvas { canvas ->
                         canvas.drawColor(0, PorterDuff.Mode.CLEAR)
                         visualizer.draw(canvas)
@@ -130,16 +139,6 @@ class SpectrumAnalyzerView @JvmOverloads constructor(
             }
         }
         LOG.d { "drawFrom finished" }
-    }
-
-    suspend fun setIsUpdating(isUpdating: Boolean) {
-        if (isUpdating == visibilityLock.holdsLock(this)) {
-            if (isUpdating) {
-                visibilityLock.unlock(this)
-            } else {
-                visibilityLock.lock(this)
-            }
-        }
     }
 
     fun reportStatistics() {
@@ -164,14 +163,14 @@ class SpectrumAnalyzerView @JvmOverloads constructor(
     }
 }
 
-private class SpectrumVisualizer(
+internal class SpectrumVisualizer(
     @ColorInt barColor: Int,
     private val maxBarsCount: Int,
     private val minBarWidth: Int
 ) {
     var bars = maxBarsCount
         private set
-    private val levels = ByteArray(maxBarsCount)
+    private var levels = ByteArray(1)
     val visibleRect = Rect()
     private val barRect = Rect()
     private val paint = Paint().apply {
@@ -185,8 +184,9 @@ private class SpectrumVisualizer(
         barRect.bottom = visibleRect.bottom
         val width = visibleRect.width()
         barWidth = max(width / maxBarsCount, minBarWidth)
-        bars = max(width / barWidth, 1)
+        bars = (width / barWidth).coerceIn(1, maxBarsCount)
         values = IntArray(bars)
+        levels = ByteArray(bars)
     }
 
     fun draw(canvas: Canvas) {
@@ -203,27 +203,19 @@ private class SpectrumVisualizer(
     }
 
     fun update(src: Visualizer): Boolean {
-        val bars = runCatching {
-            src.getSpectrum(levels)
-        }.getOrNull() ?: return false
-        return if (bars != 0) {
-            update(bars)
-            true
-        } else {
-            update()
-        }
+        if (src === VisualizerStub) return fade()
+        src.getSpectrum(levels)
+        updateLevels()
+        return true
     }
 
-    private fun update(channels: Int) {
-        var band = 0
-        val lim = min(channels, values.size)
-        while (band < lim) {
+    private fun updateLevels() {
+        for (band in values.indices) {
             values[band] = max(values[band] - FALL_SPEED, levels[band].toInt())
-            ++band
         }
     }
 
-    private fun update(): Boolean {
+    private fun fade(): Boolean {
         var result = false
         for (band in values.indices) {
             if (values[band] >= FALL_SPEED) {

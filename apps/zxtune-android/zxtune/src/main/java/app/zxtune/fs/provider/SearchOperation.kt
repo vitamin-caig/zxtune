@@ -23,7 +23,7 @@ internal class SearchOperation(
         return convert(result.getAndSet(null)!!)
     }
 
-    private fun maybeResolve() = resolver.resolve(uri) as? VfsDir
+    private fun maybeResolve() = resolver.resolve(uri).getOrNull() as? VfsDir
 
     private fun search(dir: VfsDir) = search(dir) { obj ->
         synchronized(result) { result.get()!!.add(obj) }
@@ -61,7 +61,7 @@ internal class SearchOperation(
     }
 
     private fun convert(found: ArrayList<VfsFile>) =
-        MatrixCursor(Schema.Listing.COLUMNS, found.size).apply {
+        MatrixCursor(Schema.Content.COLUMNS, found.size).apply {
             schema.files(found).forEach { addRow(it.serialize()) }
         }
 

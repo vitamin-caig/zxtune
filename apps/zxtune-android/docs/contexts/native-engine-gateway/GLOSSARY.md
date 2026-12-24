@@ -29,8 +29,17 @@ The engine handle for a Track; it exposes read-only properties and creates Rende
 _Avoid_: module object, holder
 
 **Renderer**:
-A stateful engine object that renders one Track at a requested sample rate.
+A stateful engine object that renders one Track at a requested sample rate. Renders are
+counted, staged and frame-limited: one call returns at most the current chunk. Rewind is a
+position seek to zero.
 _Avoid_: Player, module player
+
+**Renderer Priming**:
+Staging PCM in a Renderer without consuming samples or advancing its reported position.
+
+**Rendered Loop**:
+The engine loop iteration marker of the current chunk/frame.
+_Avoid_: loop count, repeat index
 
 **Location**:
 The address of engine data: a data source plus an optional Subpath.
@@ -53,9 +62,9 @@ The read-only typed key/value view of a Track or Renderer.
 _Avoid_: parameters, settings
 
 **Engine Options**:
-Process-global mutable typed settings that affect Detection and rendering. `MainService`
-seeds them asynchronously and non-atomically; other entry points may use defaults, partial
-values or stale values.
+Process-global mutable typed settings that affect Detection and rendering. Android's
+accessor wrapper serializes access; `MainService` still seeds them asynchronously and
+non-atomically, so other entry points may use defaults, partial values or stale values.
 _Avoid_: global parameters, global options
 
 **Plugin**:
@@ -80,10 +89,14 @@ Stereophonic signed 16-bit sample data produced by a Renderer; the only renderin
 format.
 _Avoid_: PCM, audio buffer
 
-**Engine Spectrum**:
-Analyzer levels in the 0..100 range derived from rendered samples.
-_Avoid_: visualization data, levels
+**Spectrum Snapshot**:
+1–96 log-spaced FFT levels (0..100) from the last 2,048-frame window completed in a PCM
+batch. `analyze` returns levels without a frame offset.
 
 **Detection**:
-The engine operation that enumerates Tracks and Pictures in data.
+The engine operation that enumerates Tracks and Pictures in data. Scanner may stop
+opening directory or playlist entries between native Detection calls.
 _Avoid_: scan (for engine detection), indexing
+
+**Exact Load**:
+Opening a concrete Location without Detection. The returned Module is owned by the caller.

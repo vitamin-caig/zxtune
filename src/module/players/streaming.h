@@ -198,7 +198,12 @@ namespace Module
 
     void Seek(Time::AtMillisecond request)
     {
-      SeekAtSample(uint64_t(Samplerate) * request.Get() / request.PER_SECOND);
+      const auto sample = uint64_t(Samplerate) * request.Get() / request.PER_SECOND;
+      if (sample < TotalSamples)
+      {
+        Loops = 0;
+      }
+      SeekAtSample(sample);
     }
 
     void SeekAtSample(uint64_t samples)

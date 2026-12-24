@@ -20,18 +20,36 @@ import android.widget.Toast
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import app.zxtune.analytics.Analytics
-import app.zxtune.core.Module
+import app.zxtune.core.Identifier
 import app.zxtune.core.Properties
+import app.zxtune.core.render
 import app.zxtune.device.ui.Notifications
-import app.zxtune.playback.FileIterator
 import app.zxtune.playback.PlayableItem
+import app.zxtune.sound.Frequency
 import app.zxtune.sound.SamplesSource
+import app.zxtune.sound.SamplesTarget
 import app.zxtune.sound.WaveWriteSamplesTarget
 import app.zxtune.utils.getParcelableExtraCompat
+import app.zxtune.utils.runCatchingCancellable
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+internal fun renderFullDuration(
+    player: app.zxtune.core.Player,
+    target: SamplesTarget,
+    seconds: Int
+) {
+    val buffer = ShortArray(target.sampleRate * SamplesSource.Channels.COUNT)
+    repeat(seconds) {
+        val rendered = player.render(buffer)
+        if (rendered < buffer.size) {
+            buffer.fill(0, rendered)
+        }
+        target.writeSamples(buffer)
+    }
+}
 
 class RingtoneService : LifecycleService() {
 
@@ -51,21 +69,24 @@ class RingtoneService : LifecycleService() {
         }
     }
 
-    private suspend fun createRingtone(source: Uri, seconds: Int) = runCatching {
-        val item = load(source)
-        item.module.use {
-            val target = getTargetLocation(getModuleId(item), seconds)
-            convert(item.module, seconds, target)
-            setAsRingtone(item, seconds, target)
+    private suspend fun createRingtone(source: Uri, seconds: Int) {
+        runCatchingCancellable {
+            withRingtoneItem(Identifier(source)) { item ->
+                val target = getTargetLocation(getModuleId(item), seconds)
+                convert(item, seconds, target)
+                val title = withContext(Dispatchers.IO) { setAsRingtone(item, seconds, target) }
+                Notifications.sendEvent(
+                    applicationContext,
+                    R.drawable.ic_stat_notify_ringtone,
+                    R.string.ringtone_changed,
+                    title
+                )
+            }
+            Analytics.sendSocialEvent(source, "app.zxtune", Analytics.SocialAction.RINGTONE)
+        }.onFailure {
+            if (it !is Exception) throw it
+            makeToast(it)
         }
-        Analytics.sendSocialEvent(source, "app.zxtune", Analytics.SocialAction.RINGTONE)
-    }.onFailure {
-        LOG.w(it) { "Failed to create ringtone" }
-        makeToast(it)
-    }
-
-    private suspend fun load(uri: Uri) = withContext(Dispatchers.IO) {
-        FileIterator.create(applicationContext, uri).item
     }
 
     private suspend fun getTargetLocation(moduleId: Long, seconds: Int) =
@@ -92,30 +113,24 @@ class RingtoneService : LifecycleService() {
         Toast.makeText(applicationContext, text, duration).show()
     }
 
-    private suspend fun convert(module: Module, limit: Int, location: File) =
-        withContext(Dispatchers.Default) {
+    private suspend fun convert(item: PlayableItem, limit: Int, location: File) =
+        withContext(Dispatchers.IO) {
             makeToast(getString(R.string.ringtone_create_started), Toast.LENGTH_SHORT)
             val target = WaveWriteSamplesTarget(location.absolutePath)
 
             target.use {
                 val sampleRate = target.sampleRate
-                val player = module.createPlayer(sampleRate).apply {
+                item.createPlayer(Frequency(sampleRate)).use {
                     position = TimeStamp.EMPTY
                     setProperty(Properties.Sound.LOOPED, 1)
-                }
-                player.use {
-                    val buffer = ShortArray(sampleRate * SamplesSource.Channels.COUNT)
                     target.start()
-                    repeat(limit) {
-                        player.render(buffer)
-                        target.writeSamples(buffer)
-                    }
+                    renderFullDuration(this, target, limit)
                     target.stop()
                 }
             }
         }
 
-    private fun setAsRingtone(item: PlayableItem, limit: Int, path: File) {
+    private fun setAsRingtone(item: PlayableItem, limit: Int, path: File): String {
         val values = createRingtoneData(item, limit, path)
         val ringtoneUri = createOrUpdateRingtone(values)
         RingtoneManager.setActualDefaultRingtoneUri(
@@ -123,13 +138,7 @@ class RingtoneService : LifecycleService() {
             RingtoneManager.TYPE_RINGTONE,
             ringtoneUri
         )
-        val title = values.getAsString(MediaStore.MediaColumns.TITLE)
-        Notifications.sendEvent(
-            applicationContext,
-            R.drawable.ic_stat_notify_ringtone,
-            R.string.ringtone_changed,
-            title
-        )
+        return values.getAsString(MediaStore.MediaColumns.TITLE)
     }
 
     private fun createOrUpdateRingtone(values: ContentValues): Uri {
@@ -172,18 +181,18 @@ class RingtoneService : LifecycleService() {
             context.startService(intent)
         }
 
-        private fun getModuleId(item: PlayableItem) = item.module.getProperty(
+        private fun getModuleId(item: PlayableItem) = item.properties.getProperty(
             "CRC" /*ZXTune.Module.Attributes.CRC*/,
-            item.dataId.hashCode().toLong()
+            item.track.dataId.hashCode().toLong()
         )
 
         private fun createRingtoneData(item: PlayableItem, seconds: Int, path: File) =
             ContentValues().apply {
                 put(MediaStore.MediaColumns.DATA, path.absolutePath)
-                val filename = item.dataId.displayFilename
+                val filename = item.track.dataId.displayFilename
                 put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
                 put(MediaStore.Audio.Media.DURATION, seconds * 1000)
-                val title = Util.formatTrackTitle(item.author, item.title, filename)
+                val title = Util.formatTrackTitle(item.track.author, item.track.title, filename)
                 put(MediaStore.MediaColumns.TITLE, "$title ($seconds)")
                 put(MediaStore.Audio.Media.IS_RINGTONE, true)
                 put(MediaStore.Audio.Media.IS_NOTIFICATION, false)

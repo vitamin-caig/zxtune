@@ -34,7 +34,7 @@ class SchemaTest {
             DESCRIPTION1,
             null,
             DETAILS2,
-            Schema.Listing.File.Type.REMOTE
+            Schema.Content.File.Type.REMOTE
         )
         testListingFile(
             URI2,
@@ -42,7 +42,7 @@ class SchemaTest {
             DESCRIPTION2,
             null,
             DETAILS1,
-            Schema.Listing.File.Type.UNKNOWN
+            Schema.Content.File.Type.UNKNOWN
         )
         testListingFile(
             URI1,
@@ -50,7 +50,7 @@ class SchemaTest {
             DESCRIPTION1,
             ICON_URI1,
             DETAILS2,
-            Schema.Listing.File.Type.TRACK
+            Schema.Content.File.Type.TRACK
         )
         testListingFile(
             URI2,
@@ -58,7 +58,7 @@ class SchemaTest {
             DESCRIPTION2,
             ICON_URI1,
             DETAILS1,
-            Schema.Listing.File.Type.ARCHIVE
+            Schema.Content.File.Type.ARCHIVE
         )
         testListingFile(
             URI1,
@@ -66,17 +66,11 @@ class SchemaTest {
             DESCRIPTION1,
             ICON_URI1,
             DETAILS2,
-            Schema.Listing.File.Type.UNSUPPORTED
+            Schema.Content.File.Type.UNSUPPORTED
         )
         testListingError(Exception("Some message"))
         testListingError(Exception("Topmost", Exception("Nested")))
         testListingProgress()
-    }
-
-    @Test
-    fun `test parents schema`() {
-        testParent(URI1, NAME2, 123)
-        testParent(URI2, NAME1, null)
     }
 
     @Test
@@ -95,11 +89,11 @@ private fun testListingDir(
     description: String,
     icon: Uri?,
     hasFeed: Boolean
-) = MatrixCursor(Schema.Listing.COLUMNS).apply {
-    addRow(Schema.Listing.Dir(uri, name, description, icon, hasFeed).serialize())
+) = MatrixCursor(Schema.Content.COLUMNS).apply {
+    addRow(Schema.Content.Dir(uri, name, description, icon, hasFeed).serialize())
 }.use { cursor ->
     cursor.moveToFirst()
-    (Schema.Object.parse(cursor) as Schema.Listing.Dir).let { dir ->
+    (Schema.Object.parse(cursor) as Schema.Content.Dir).let { dir ->
         assertEquals(uri, dir.uri)
         assertEquals(name, dir.name)
         assertEquals(description, dir.description)
@@ -114,12 +108,12 @@ private fun testListingFile(
     description: String,
     icon: Uri?,
     details: String,
-    type: Schema.Listing.File.Type,
-) = MatrixCursor(Schema.Listing.COLUMNS).apply {
-    addRow(Schema.Listing.File(uri, name, description, icon, details, type).serialize())
+    type: Schema.Content.File.Type,
+) = MatrixCursor(Schema.Content.COLUMNS).apply {
+    addRow(Schema.Content.File(uri, name, description, icon, details, type).serialize())
 }.use { cursor ->
     cursor.moveToFirst()
-    (Schema.Object.parse(cursor) as Schema.Listing.File).let { file ->
+    (Schema.Object.parse(cursor) as Schema.Content.File).let { file ->
         assertEquals(uri, file.uri)
         assertEquals(name, file.name)
         assertEquals(description, file.description)
@@ -160,18 +154,6 @@ private fun testListingProgress() = MatrixCursor(Schema.Status.COLUMNS).apply {
         assertEquals(3, it.total)
     }
 }
-
-private fun testParent(uri: Uri, name: String, icon: Int?) =
-    MatrixCursor(Schema.Parents.COLUMNS).apply {
-        addRow(Schema.Parents.Object(uri, name, icon).serialize())
-    }.use { cursor ->
-        cursor.moveToFirst()
-        (Schema.Parents.Object.parse(cursor) as Schema.Parents.Object).let { parent ->
-            assertEquals(uri, parent.uri)
-            assertEquals(name, parent.name)
-            assertEquals(icon, parent.icon)
-        }
-    }
 
 private fun testNotification(message: String, action: Intent?) =
     MatrixCursor(Schema.Notifications.COLUMNS).apply {

@@ -8,12 +8,13 @@
  */
 package app.zxtune.playback
 
+internal const val MAX_SPECTRUM_BANDS = 96
+
 interface Visualizer {
     /**
-     * Get currently playing spectrum
-     * @param levels array of current spectrum levels playing (96 max)
-     * @return count of actually stored values in bands/levels (less or equal to levels.length)
+     * Fills [levels] with up to 96 spectrum bands for the audio being played, zeroing any
+     * remaining entries. A gap fills the whole array with zeros; a failed request throws.
      */
     @Throws(Exception::class)
-    fun getSpectrum(levels: ByteArray): Int
+    fun getSpectrum(levels: ByteArray)
 }

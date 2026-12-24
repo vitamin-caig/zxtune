@@ -26,6 +26,7 @@
     <string name="scanning_started">Scannen begonnen</string>
     <string name="scanning_stopped">Scannen fertig</string>
     <string name="scanning_failed">Fehler beim Scannen: %s</string>
+    <string name="playback_failed">Wiedergabe fehlgeschlagen</string>
     <string name="scanning_title">Scannen.</string>
     <string name="scanning_text">Klicken Sie zum Abbrechen</string>
     <!-- other -->

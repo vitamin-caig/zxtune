@@ -28,6 +28,7 @@ _Avoid_: source, value
 
 **Direct Picture**:
 A Picture stored for the exact object.
+For media lookup, the requested URI takes priority over a resolved URI alias.
 _Avoid_: embedded art, local art
 
 **Bound Picture**:

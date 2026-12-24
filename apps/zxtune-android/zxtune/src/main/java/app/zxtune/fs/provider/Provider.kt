@@ -2,25 +2,28 @@ package app.zxtune.fs.provider
 
 import android.content.ContentProvider
 import android.content.ContentValues
+import android.database.Cursor
 import android.net.Uri
 import android.os.CancellationSignal
+import android.os.OperationCanceledException
 import android.os.ParcelFileDescriptor
 import androidx.annotation.VisibleForTesting
 import app.zxtune.Logger
 import app.zxtune.MainApplication
+import app.zxtune.fs.feed
+import app.zxtune.utils.rethrowCancellation
 import java.io.FileOutputStream
-import java.util.concurrent.ConcurrentHashMap
 
 class Provider @VisibleForTesting internal constructor(
     private val resolver: Resolver,
     private val schema: SchemaSource
 ) : ContentProvider() {
-    private val operations = ConcurrentHashMap<Uri, Operation>()
+    private val operations = mutableMapOf<Uri, Operation>()
 
     // should be initialized in main thread
     private lateinit var notifications: NotificationsSource
 
-    constructor() : this(CachingResolver(cacheSize = 10), SchemaSourceImplementation())
+    constructor() : this(CachingResolver(cacheSize = 10), SchemaSource())
 
     override fun onCreate() = context?.run {
         MainApplication.initialize(applicationContext)
@@ -48,53 +51,124 @@ class Provider @VisibleForTesting internal constructor(
         selectionArgs: Array<String>?,
         sortOrder: String?,
         signal: CancellationSignal?
-    ) = operations[uri]?.status() ?: query(uri, projection, signal)
+    ): Cursor? {
+        val type = Query.getUriType(uri)
+        if (type == Query.Type.RESOLVE || type == Query.Type.LISTING) {
+            return if (projection.contentEquals(Schema.Status.COLUMNS)) {
+                progressStatus(uri)
+            } else {
+                query(uri, projection, signal)
+            }
+        }
+        return status(uri) ?: query(uri, projection, signal)
+    }
+
+    private fun status(uri: Uri) = synchronized(operations) { operations[uri] }?.status()
+
+    // Keep the selected operation visible until its progress has been read.
+    private fun progressStatus(uri: Uri) = synchronized(operations) {
+        operations[uri]?.status()
+    } ?: StatusBuilder.empty()
 
     private fun query(uri: Uri, projection: Array<String>?, signal: CancellationSignal?) =
         runCatching {
-            if (Query.Type.NOTIFICATION == Query.getUriType(uri)) {
-                queryNotification(uri)
-            } else {
-                val op = createOperation(uri, projection, makeCallback(uri, signal))
-                Operation(uri, op).run()
-            }
-        }.recover(StatusBuilder::makeError).getOrNull()
+            when (val type = Query.getUriType(uri)) {
+                Query.Type.NOTIFICATION -> queryNotification(uri)
 
-    private fun queryNotification(uri: Uri) = resolver.resolve(Query.getPathFrom(uri))?.let {
-        notifications.getFor(it)
-    }
+                Query.Type.FEED -> queryFeed(uri, signal)
 
-    private fun makeCallback(uri: Uri, signal: CancellationSignal?): AsyncQueryOperation.Callback =
-        object : AsyncQueryOperation.Callback {
-            init {
-                signal?.setOnCancelListener {
-                    LOG.d { "Canceled query for $uri" }
-                    operations[uri]?.cancel()
+                else -> {
+                    val resultOnly = Query.isResultOnly(uri)
+                    require(!resultOnly || type == Query.Type.RESOLVE || type == Query.Type.LISTING)
+                    val callback = makeCallback(uri, signal, reportProgress = !resultOnly)
+                    val op = createOperation(uri, projection, callback)
+                    if (resultOnly) {
+                        callback.checkForCancel()
+                        op.call().also { cursor ->
+                            if (signal?.isCanceled == true) {
+                                cursor?.close()
+                                signal.throwIfCanceled()
+                            }
+                        }
+                    } else {
+                        Operation(uri, op).run(
+                            signal,
+                            dropOnCancel = type == Query.Type.RESOLVE || type == Query.Type.LISTING
+                        )
+                    }
                 }
             }
+        }.recover { error ->
+            error.rethrowCancellation { cancellation ->
+                OperationCanceledException(cancellation.message).apply { initCause(cancellation) }
+            }
+            signal?.throwIfCanceled()
+            StatusBuilder.makeError(error)
+        }.getOrThrow()
 
+    private fun queryNotification(uri: Uri) = resolver.resolve(Query.getPathFrom(uri))
+        .getOrNull()?.let(notifications::getFor)
+
+    private fun queryFeed(uri: Uri, signal: CancellationSignal?): Cursor? {
+        signal?.throwIfCanceled()
+        val source = resolver.resolve(Query.getPathFrom(uri)).getOrThrow()
+        signal?.throwIfCanceled()
+        val feed = source?.feed
+        signal?.throwIfCanceled()
+        feed ?: return null
+        val available = feed.hasNext()
+        signal?.throwIfCanceled()
+        if (!available) return null
+        val file = feed.next()
+        signal?.throwIfCanceled()
+        return ListingCursorBuilder().apply { addFile(file) }.getResult(schema).also { cursor ->
+            if (signal?.isCanceled == true) {
+                cursor.close()
+                signal.throwIfCanceled()
+            }
+        }
+    }
+
+    private fun makeCallback(uri: Uri, signal: CancellationSignal?, reportProgress: Boolean) =
+        object : AsyncQueryOperation.Callback {
             override fun checkForCancel() {
                 signal?.throwIfCanceled()
             }
 
             override fun onStatusChanged() {
-                context?.contentResolver?.notifyChange(uri, null)
+                if (reportProgress) context?.contentResolver?.notifyChange(uri, null)
             }
         }
 
     private inner class Operation(val uri: Uri, val op: AsyncQueryOperation) {
         private val thread = Thread.currentThread()
 
-        fun run() = try {
-            operations[uri] = this
+        fun run(signal: CancellationSignal?, dropOnCancel: Boolean) = try {
+            if (!dropOnCancel) register(null)
+            signal?.setOnCancelListener {
+                LOG.d { "Canceled query for $uri" }
+                if (dropOnCancel) remove()
+                thread.interrupt()
+            }
+            if (dropOnCancel) register(signal)
             op.call()
         } finally {
-            operations.remove(uri)
+            remove()
+            signal?.setOnCancelListener(null)
+            // A cooperative check may exit before blocking I/O consumes the interrupt.
+            if (signal?.isCanceled == true) Thread.interrupted()
+        }
+
+        private fun register(signal: CancellationSignal?) = synchronized(operations) {
+            signal?.throwIfCanceled()
+            operations[uri] = this
+        }
+
+        private fun remove() = synchronized(operations) {
+            if (operations[uri] === this) operations.remove(uri)
         }
 
         fun status() = op.status()
-
-        fun cancel() = thread.interrupt()
     }
 
     private fun createOperation(
@@ -104,11 +178,16 @@ class Provider @VisibleForTesting internal constructor(
     ): AsyncQueryOperation {
         val path = Query.getPathFrom(uri)
         return when (Query.getUriType(uri)) {
-            Query.Type.RESOLVE -> ResolveOperation(path, resolver, schema, callback)
+            Query.Type.RESOLVE -> ResolveOperation(
+                path,
+                resolver,
+                schema,
+                callback,
+                browse = Query.isBrowse(uri),
+                allowIndexing = Query.allowsIndexing(uri)
+            )
 
             Query.Type.LISTING -> ListingOperation(path, resolver, schema, callback)
-
-            Query.Type.PARENTS -> ParentsOperation(path, resolver, schema)
 
             Query.Type.SEARCH -> SearchOperation(
                 path,

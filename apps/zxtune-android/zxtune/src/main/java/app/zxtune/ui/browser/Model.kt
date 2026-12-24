@@ -13,9 +13,8 @@ import app.zxtune.R
 import app.zxtune.analytics.Analytics
 import app.zxtune.fs.provider.Schema
 import app.zxtune.fs.provider.VfsProviderClient
-import app.zxtune.fs.provider.VfsProviderClient.ParentsCallback
 import app.zxtune.ui.utils.FilteredListState
-import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineName
@@ -23,10 +22,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -165,7 +163,8 @@ class Model @VisibleForTesting internal constructor(
         LOG.d { "Ignored playback of $it" }
     }
 
-    private val activeTask = AtomicReference<Job>()
+    private val progressLock = Any()
+    private var activeTask: Job? = null
 
     @Suppress("UNUSED")
     constructor(application: Application) : this(
@@ -217,8 +216,13 @@ class Model @VisibleForTesting internal constructor(
     }
 
     fun cancelSearch() {
-        activeTask.getAndSet(null)?.cancel()
-        _progress.value = null
+        val previous = synchronized(progressLock) {
+            val previous = activeTask
+            activeTask = null
+            _progress.value = null
+            previous
+        }
+        previous?.cancel()
         val content = _content.replayCache.lastOrNull() ?: ListingContent(emptyList(), emptyList())
         _content.tryEmit(content)
     }
@@ -236,7 +240,6 @@ class Model @VisibleForTesting internal constructor(
 
     private val exceptionHandler = CoroutineExceptionHandler { ctx, e ->
         LOG.w(e) { "Failed ${ctx[CoroutineName]?.name}" }
-        _progress.value = null
         if (e !is OperationCanceledException) {
             with((e.cause ?: e).message ?: e.javaClass.name) {
                 _errors.trySend(this)
@@ -248,23 +251,37 @@ class Model @VisibleForTesting internal constructor(
         viewModelScope.launch {
             supervisorScope {
                 launch(ioDispatcher + exceptionHandler + CoroutineName(op.description)) {
-                    val job = coroutineContext.job.also {
-                        activeTask.getAndSet(it)?.cancel()
+                    val job = coroutineContext.job
+                    val previous = synchronized(progressLock) {
+                        val previous = activeTask
+                        activeTask = job
+                        _progress.value = -1
+                        previous
                     }
+                    previous?.cancel()
                     LOG.d { "Started ${op.description}" }
-                    _progress.value = -1
-                    op.execute()
-                    if (activeTask.compareAndSet(job, null)) {
-                        _progress.value = null
+                    try {
+                        op.execute()
                         LOG.d { "Finished ${op.description}" }
+                    } finally {
+                        synchronized(progressLock) {
+                            if (activeTask === job) {
+                                activeTask = null
+                                _progress.value = null
+                            }
+                        }
                     }
                 }
             }
         }
     }
 
-    private fun updateProgress(done: Int, total: Int) {
-        _progress.value = if (done == -1 || total == 0) done else 100 * done / total
+    private fun updateProgress(job: Job, done: Int, total: Int) {
+        synchronized(progressLock) {
+            if (activeTask === job) {
+                _progress.value = if (done == -1 || total == 0) done else 100 * done / total
+            }
+        }
     }
 
     @VisibleForTesting
@@ -276,25 +293,11 @@ class Model @VisibleForTesting internal constructor(
         override val description
             get() = "browse ${uri.takeUnless { it == Uri.EMPTY }?.toString() ?: "root"}"
 
-        override suspend fun execute() = when (resolve(uri)) {
-            ObjectType.FILE, ObjectType.DIR_WITH_FEED -> coroutineScope { _toPlay.send(uri) }
-
-            ObjectType.DIR -> coroutineScope {
-                val entries = async { getEntries(uri) }
-                val parents = getParents()
-                updateContent(parents, entries.await())
+        override suspend fun execute() = resolveChain(uri)?.let { chain ->
+            if (chain.isNotEmpty()) {
+                updateContent(chain.filterNot { it.uri == Uri.EMPTY }, getEntries(uri))
             }
-
-            else -> Unit
-        }
-
-        private suspend fun getParents() = ArrayList<BreadcrumbsEntry>().apply {
-            providerClient.parents(uri, object : ParentsCallback {
-                override fun onObject(obj: Schema.Parents.Object) {
-                    add(BreadcrumbsEntry(obj.uri, obj.name, obj.icon))
-                }
-            })
-        }
+        } ?: _toPlay.send(uri)
     }
 
     private inner class BrowseParentTask(private val items: List<BreadcrumbsEntry>) :
@@ -314,15 +317,14 @@ class Model @VisibleForTesting internal constructor(
         private suspend fun tryBrowseAt(idx: Int): Boolean {
             val uri = items[idx].uri
             try {
-                val type = resolve(uri)
-                if (ObjectType.DIR == type || ObjectType.DIR_WITH_FEED == type) {
-                    updateContent(items.subList(0, idx + 1), getEntries(uri))
-                    return true
-                }
+                updateContent(items.subList(0, idx + 1), getEntries(uri))
+                return true
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: OperationCanceledException) {
                 throw e
             } catch (e: Exception) {
-                LOG.d { "Skipping $uri while navigating up" }
+                LOG.w(e) { "Skipping $uri while navigating up" }
             }
             return false
         }
@@ -341,8 +343,8 @@ class Model @VisibleForTesting internal constructor(
             // assume already resolved
             providerClient.search(uri, query, object : VfsProviderClient.ListingCallback {
                 override fun onProgress(status: Schema.Status.Progress) = Unit
-                override fun onDir(dir: Schema.Listing.Dir) = Unit
-                override fun onFile(file: Schema.Listing.File) {
+                override fun onDir(dir: Schema.Content.Dir) = Unit
+                override fun onFile(file: Schema.Content.File) {
                     content.add(makeFile(file))
                     publishState()
                 }
@@ -357,39 +359,48 @@ class Model @VisibleForTesting internal constructor(
         }
     }
 
-    internal enum class ObjectType {
-        DIR,
-        DIR_WITH_FEED,
-        FILE
-    }
-
-    private suspend fun resolve(uri: Uri): ObjectType? {
-        var result: ObjectType? = null
-        providerClient.resolve(uri, object : VfsProviderClient.ListingCallback {
+    private suspend fun resolveChain(uri: Uri): List<BreadcrumbsEntry>? {
+        val job = currentCoroutineContext().job
+        val result = ArrayList<BreadcrumbsEntry>()
+        var playable = false
+        providerClient.resolveForBrowse(uri, object : VfsProviderClient.ListingCallback {
             override fun onProgress(status: Schema.Status.Progress) =
-                updateProgress(status.done, status.total)
+                updateProgress(job, status.done, status.total)
 
-            override fun onDir(dir: Schema.Listing.Dir) {
-                result = if (dir.hasFeed) ObjectType.DIR_WITH_FEED else ObjectType.DIR
+            override fun onDir(dir: Schema.Content.Dir) {
+                add(dir.uri, dir.name, dir.icon, dir.hasFeed)
             }
 
-            override fun onFile(file: Schema.Listing.File) {
-                result = ObjectType.FILE
+            override fun onFile(file: Schema.Content.File) {
+                add(file.uri, file.name, file.icon, true)
+            }
+
+            private fun add(uri: Uri, name: String, icon: Uri?, canPlay: Boolean) {
+                if (result.isEmpty() && canPlay) playable = true
+                if (!playable) {
+                    val iconRes = icon?.takeIf {
+                        it.scheme ==
+                            ContentResolver.SCHEME_ANDROID_RESOURCE
+                    }
+                        ?.lastPathSegment?.toIntOrNull()
+                    result.add(BreadcrumbsEntry(uri, name, iconRes))
+                }
             }
         })
-        return result
+        return result.asReversed().takeUnless { playable }
     }
 
     private suspend fun getEntries(uri: Uri) = ArrayList<ListingEntry>().apply {
+        val job = currentCoroutineContext().job
         providerClient.list(uri, object : VfsProviderClient.ListingCallback {
             override fun onProgress(status: Schema.Status.Progress) =
-                updateProgress(status.done, status.total)
+                updateProgress(job, status.done, status.total)
 
-            override fun onDir(dir: Schema.Listing.Dir) {
+            override fun onDir(dir: Schema.Content.Dir) {
                 add(makeFolder(dir))
             }
 
-            override fun onFile(file: Schema.Listing.File) {
+            override fun onFile(file: Schema.Content.File) {
                 add(makeFile(file))
             }
         })
@@ -403,11 +414,11 @@ class Model @VisibleForTesting internal constructor(
         private fun matchEntry(entry: ListingEntry, filter: String) =
             entry.title.contains(filter, true) || entry.description.contains(filter, true)
 
-        private fun makeFolder(dir: Schema.Listing.Dir) = dir.run {
+        private fun makeFolder(dir: Schema.Content.Dir) = dir.run {
             ListingEntry.makeFolder(uri, name, description, icon?.asListingEntryIcon())
         }
 
-        private fun makeFile(file: Schema.Listing.File) = file.run {
+        private fun makeFile(file: Schema.Content.File) = file.run {
             ListingEntry.makeFile(
                 uri,
                 name,
@@ -426,12 +437,12 @@ class Model @VisibleForTesting internal constructor(
             else -> ListingEntry.LoadableIcon(this)
         }
 
-        private fun Schema.Listing.File.Type.asIcon() = when (this) {
-            Schema.Listing.File.Type.REMOTE -> R.drawable.ic_browser_file_remote
-            Schema.Listing.File.Type.UNKNOWN -> R.drawable.ic_browser_file_unknown
-            Schema.Listing.File.Type.TRACK -> R.drawable.ic_browser_file_track
-            Schema.Listing.File.Type.ARCHIVE -> R.drawable.ic_browser_file_archive
-            Schema.Listing.File.Type.UNSUPPORTED -> null
+        private fun Schema.Content.File.Type.asIcon() = when (this) {
+            Schema.Content.File.Type.REMOTE -> R.drawable.ic_browser_file_remote
+            Schema.Content.File.Type.UNKNOWN -> R.drawable.ic_browser_file_unknown
+            Schema.Content.File.Type.TRACK -> R.drawable.ic_browser_file_track
+            Schema.Content.File.Type.ARCHIVE -> R.drawable.ic_browser_file_archive
+            Schema.Content.File.Type.UNSUPPORTED -> null
         }
     }
 }

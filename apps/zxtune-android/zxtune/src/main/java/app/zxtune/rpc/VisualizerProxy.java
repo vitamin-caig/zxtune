@@ -1,6 +1,5 @@
 package app.zxtune.rpc;
 
-import android.os.DeadObjectException;
 import android.os.IBinder;
 import android.os.RemoteException;
 import app.zxtune.Log;
@@ -27,14 +26,12 @@ public final class VisualizerProxy {
         }
 
         @Override
-        public int getSpectrum(byte[] levels) {
+        public void getSpectrum(byte[] levels) {
             try {
-                return delegate.getSpectrum(levels);
-            } catch (DeadObjectException e) {
-                throw new IllegalStateException(e);
+                delegate.getSpectrum(levels);
             } catch (RemoteException e) {
                 Log.w(TAG, e, "getSpectrum()");
-                return 0;
+                throw new IllegalStateException(e);
             }
         }
     }
@@ -48,13 +45,13 @@ public final class VisualizerProxy {
         }
 
         @Override
-        public int getSpectrum(byte[] levels) {
+        public void getSpectrum(byte[] levels) {
             try {
-                return delegate.getSpectrum(levels);
+                delegate.getSpectrum(levels);
             } catch (Exception e) {
                 Log.w(TAG, e, "getSpectrum()");
+                throw new IllegalStateException("Spectrum request failed", e);
             }
-            return 0;
         }
     }
 }

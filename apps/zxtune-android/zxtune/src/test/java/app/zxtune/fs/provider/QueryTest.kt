@@ -18,7 +18,6 @@ private const val AUTHORITY = "content://app.zxtune.vfs"
 
 private const val MIME_ITEM = "vnd.android.cursor.item/vnd.app.zxtune.vfs.item"
 private const val MIME_GROUP = "vnd.android.cursor.dir/vnd.app.zxtune.vfs.item"
-private const val MIME_SIMPLEITEMS = "vnd.android.cursor.dir/vnd.app.zxtune.vfs.simple_item"
 private const val MIME_NOTIFICATION = "vnd.android.cursor.item/vnd.app.zxtune.vfs.notification"
 
 @RunWith(RobolectricTestRunner::class)
@@ -26,7 +25,7 @@ class QueryTest {
 
     @Test
     fun `test resolve uri`() {
-        assertEquals(MIME_ITEM, Query.Type.RESOLVE.mime)
+        assertEquals(MIME_GROUP, Query.Type.RESOLVE.mime)
         Uri.parse("$AUTHORITY/resolve/${ENCODED_PATH}").let { uri ->
             assertEquals(Uri.parse(PATH), Query.getPathFrom(uri))
             assertThrowsIllegalArgumentException { Query.getQueryFrom(uri) }
@@ -40,6 +39,16 @@ class QueryTest {
             assertThrowsIllegalArgumentException { Query.getSizeFrom(uri) }
             assertEquals(Query.Type.RESOLVE, Query.getUriType(uri))
         }
+    }
+
+    @Test
+    fun `browse resolve keeps the full nested uri`() {
+        val target = Uri.parse("$PATH#track")
+        val browse = Query.browseUriFor(target)
+        assertEquals(Query.Type.RESOLVE, Query.getUriType(browse))
+        assertEquals(target, Query.getPathFrom(browse))
+        assertEquals(true, Query.isBrowse(browse))
+        assertEquals(false, Query.isBrowse(Query.resolveUriFor(target)))
     }
 
     @Test
@@ -61,20 +70,20 @@ class QueryTest {
     }
 
     @Test
-    fun `test parents uri`() {
-        assertEquals(MIME_SIMPLEITEMS, Query.Type.PARENTS.mime)
-        Uri.parse("$AUTHORITY/parents/${ENCODED_PATH}").let { uri ->
+    fun `test feed uri`() {
+        assertEquals(MIME_GROUP, Query.Type.FEED.mime)
+        Uri.parse("$AUTHORITY/feed/${ENCODED_PATH}").let { uri ->
             assertEquals(Uri.parse(PATH), Query.getPathFrom(uri))
             assertThrowsIllegalArgumentException { Query.getQueryFrom(uri) }
             assertThrowsIllegalArgumentException { Query.getSizeFrom(uri) }
-            assertEquals(Query.Type.PARENTS, Query.getUriType(uri))
-            assertEquals(uri, Query.parentsUriFor(Uri.parse(PATH)))
+            assertEquals(Query.Type.FEED, Query.getUriType(uri))
+            assertEquals(uri, Query.feedUriFor(Uri.parse(PATH)))
         }
-        Uri.parse("$AUTHORITY/parents").let { uri ->
+        Uri.parse("$AUTHORITY/feed").let { uri ->
             assertEquals(Uri.EMPTY, Query.getPathFrom(uri))
             assertThrowsIllegalArgumentException { Query.getQueryFrom(uri) }
             assertThrowsIllegalArgumentException { Query.getSizeFrom(uri) }
-            assertEquals(Query.Type.PARENTS, Query.getUriType(uri))
+            assertEquals(Query.Type.FEED, Query.getUriType(uri))
         }
     }
 

@@ -59,7 +59,7 @@ class Provider @VisibleForTesting internal constructor(private val resolve: (Uri
     // uri may be:
     // - raw blob id (if cached or coverart)
     // - vfs entity's coverart url
-    // this is guaranteed by CoverartService.coverArtOf/albumArtOf queried in StatusCallback
+    // this is guaranteed by CoverartService.coverArtOf/albumArtOf queried in StatusPublisher
     private fun loadImageFile(uri: Uri, size: Point?): ByteBuffer? {
         svc.imageFor(uri)?.run {
             pic?.data?.let {
@@ -132,12 +132,15 @@ class Provider @VisibleForTesting internal constructor(private val resolve: (Uri
 
     private fun getMediaUris(id: Identifier) = resolve(id.dataLocation)?.let { obj ->
         Bundle().apply {
-            svc.coverArtUriOf(id)?.let {
+            val resolvedId = Identifier(obj.uri, id.subPath)
+            val embedded = svc.coverArtUriOf(id)
+                ?: resolvedId.takeIf { it != id }?.let(svc::coverArtUriOf)
+            embedded?.let {
                 putParcelable(
                     MediaMetadataCompat.METADATA_KEY_ART_URI,
                     it
                 )
-            } ?: svc.albumArtUriOf(id, obj)?.let {
+            } ?: svc.albumArtUriOf(resolvedId, obj)?.let {
                 putParcelable(
                     MediaMetadataCompat.METADATA_KEY_ALBUM_ART_URI,
                     it

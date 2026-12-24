@@ -10,26 +10,43 @@ interface Player :
     PropertiesContainer,
     Releaseable {
     /**
-     * @return Position
-     */
-    /**
-     * @param pos Position
+     * Position of the first sample of the current chunk/frame. Setting it seeks; the value
+     * read back after a seek is the actual landing. Intra-frame offsets are not included:
+     * callers add returned sample counts to this value.
      */
     var position: TimeStamp
 
     /**
-     * @param levels Array of levels to store
-     * @return Count of actually stored entries
+     * Render at most the current native chunk into result[offset, offset + size)
+     *
+     * A call never advances to the next native chunk. A positive short return means the
+     * chunk boundary was reached; zero on a positive request means end of stream.
+     *
+     * A zero [size] stages the next native chunk without consuming it or changing [position]
+     * or [renderedLoop], and returns the count of staged samples. Setting [position] drops the
+     * staged chunk. A positive request delivers at most that staged chunk.
+     *
+     * @param result Buffer to put interleaved stereo samples to
+     * @param offset First sample index to write
+     * @param size Count of samples to write; must be stereo-aligned
+     * @return Count of rendered interleaved stereo samples; zero on end for positive request
+     */
+    fun render(result: ShortArray, offset: Int, size: Int): Int
+
+    /**
+     * Analyze the PCM returned by the last positive-size [render] once, before another render
+     * (including priming) or seek. Rendering alone never runs analysis.
+     * Writes only the last spectrum snapshot from that batch, with one band per byte of
+     * [levels] (1–96). Returns the number of levels written, 0 if no new snapshot, or -1 on
+     * analysis failure.
+     * Seek, loop and PCM rendered without analysis break continuity.
      */
     fun analyze(levels: ByteArray): Int
 
     /**
-     * Render next result.length bytes of sound data
-     *
-     * @param result Buffer to put data
-     * @return Is there more data to render
+     * Native loop iteration marker of the current chunk/frame
      */
-    fun render(result: ShortArray): Boolean
+    val renderedLoop: Long
 
     /**
      * @return Rendering performance in percents
@@ -40,4 +57,18 @@ interface Player :
      * @return Playback progress in percents (may be >100!!!)
      */
     val progress: Int
+}
+
+/**
+ * Legacy full-buffer adapter over the frame-limited [Player.render].
+ * Returns the count written; short only at end of stream.
+ */
+fun Player.render(result: ShortArray): Int {
+    var done = 0
+    while (done < result.size) {
+        val got = render(result, done, result.size - done)
+        if (got <= 0) break
+        done += got
+    }
+    return done
 }

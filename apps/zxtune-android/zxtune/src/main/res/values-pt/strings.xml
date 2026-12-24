@@ -26,6 +26,7 @@
     <string name="scanning_started">Procura iniciada</string>
     <string name="scanning_stopped">Procura parada</string>
     <string name="scanning_failed">Falha ao procurar: %s</string>
+    <string name="playback_failed">Falha na reprodução</string>
     <string name="scanning_title">Procurando.</string>
     <string name="scanning_text">Clique para cancelar</string>
     <!-- other -->
