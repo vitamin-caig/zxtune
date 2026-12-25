@@ -24,6 +24,19 @@
 
 namespace Module
 {
+  enum TrackCommand
+  {
+    // Channel-level tempo is rendered in its cell; playback uses Line's tempo instead
+    TEMPO_COMMAND = 0xfe,
+    // Pattern terminator marker used only for presentation
+    PATTERN_END_COMMAND = 0xfd
+  };
+
+  constexpr bool IsPresentationOnlyCommand(uint_t type)
+  {
+    return type == TEMPO_COMMAND || type == PATTERN_END_COMMAND;
+  }
+
   struct Command
   {
     Command() = default;
@@ -133,6 +146,13 @@ namespace Module
     bool HasData() const
     {
       return 0 != Mask || !CommandsData.empty();
+    }
+
+    bool HasPlaybackData() const
+    {
+      return 0 != Mask
+             || std::any_of(CommandsData.begin(), CommandsData.end(),
+                            [](const Command& cmd) { return !IsPresentationOnlyCommand(cmd.Type); });
     }
 
     const bool* GetEnabled() const
@@ -294,7 +314,9 @@ namespace Module
 
     uint_t CountActiveChannels() const
     {
-      return Channels.Count();
+      uint_t result = 0;
+      Channels.ForEach([&result](uint_t, const Cell& cell) { result += cell.HasPlaybackData(); });
+      return result;
     }
 
     uint_t GetTempo() const

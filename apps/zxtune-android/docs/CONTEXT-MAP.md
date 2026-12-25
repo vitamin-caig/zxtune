@@ -15,13 +15,13 @@ open questions; target architecture is out of scope.
 
 | Context | Responsibility |
 | --- | --- |
-| [Native Engine Gateway](./contexts/native-engine-gateway/CONTEXT.md) | Loads the C++ engine and adapts Track, Renderer, Properties, Detection, Plugin and Picture contracts. |
+| [Native Engine Gateway](./contexts/native-engine-gateway/CONTEXT.md) | Loads the C++ engine and adapts Track, Renderer, Pattern Presentation, Tracking State, Properties, Detection, Plugin and Picture contracts. |
 | [VFS & Browsing](./contexts/vfs-and-browsing/CONTEXT.md) | Owns the virtual file tree: roots, archive overlay and index, content cache, VFS Port and browsing. |
 | [Remote Catalogs](./contexts/remote-catalogs/CONTEXT.md) | Owns per-source remote metadata models, cached catalogs, fetch/refresh and TTL. |
 | [Playlist](./contexts/playlist/CONTEXT.md) | Owns the durable ordered Playlist, Playlist Port, Saved Playlist export/parsing and statistics. |
 | [Playback](./contexts/playback/CONTEXT.md) | Owns the Playback Session, Transport, iterators, Navigation Mode and current item. |
 | [Media & OS Integration](./contexts/media-and-os-integration/CONTEXT.md) | Owns MediaSession, media buttons, notifications, widget, audio focus, noisy-audio and persistent storage capability. |
-| [UI Shell](./contexts/ui-shell/CONTEXT.md) | Owns activities, pages, presentation models, selection, navigation and presentation state. |
+| [UI Shell](./contexts/ui-shell/CONTEXT.md) | Owns activities, pages, presentation models, selection, navigation, and the Visualizer Poller that produces Tracker and Spectrum frames. |
 | [Cover Art](./contexts/cover-art/CONTEXT.md) | Owns Picture storage, image resolution, cover selection and the Cover Art Port; consumers own bitmap caches. |
 | [Preferences & Settings](./contexts/preferences-and-settings/CONTEXT.md) | Owns the typed preference store, Port, settings catalogue and Engine Options bridge. |
 | [Telemetry](./contexts/telemetry/CONTEXT.md) | Owns telemetry events, traces, URL encoding, dispatch and the in-memory offline buffer. |
@@ -107,7 +107,7 @@ Not contexts:
 | Plugins Port | System Services | Native Engine Gateway | `content://${applicationId}.plugins` | `:service`, non-exported; lossy display catalog |
 | Analytics Port | Telemetry | Telemetry | `content://${applicationId}.analytics.internal` | `:analytics`, non-exported; `push` only |
 | Media Browser Service | Media & OS Integration | Playback | `MediaBrowserServiceCompat` | exported but package-restricted |
-| Visualizer Port | Media & OS Integration | Playback | AIDL `IVisualizer`; fills the requested bands without returning a count | binder in MediaSession extras |
+| Visualizer Port | Media & OS Integration | Playback | AIDL `IVisualizer`: fills spectrum buffer without a count; Tracking State, Pattern Presentation, signed 32-bit Playback Generation | Binder in MediaSession extras; UI Shell adapts the synchronous client into a Main-safe feed |
 
 ## Simplification candidates
 

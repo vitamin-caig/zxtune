@@ -78,9 +78,50 @@ this context only launches them.
 
 - Now Playing composes the Visualizer, Brief and Seek fragments
   (`res/layout/now_playing.xml`).
-- The Visualizer fragment combines Playback state and Visualizer data, switches to a stub
-  when not playing, applies cover art, and persists a `ui.visualizer` on/off preference
-  (`ui/VisualizerFragment.kt`).
+- `ui.visualizer` stores Off, Spectrum or Tracker; Tracker is the default. Tracker
+  shows monospaced rows over cover art with a transparent background. The font scales down
+  to fit, but never below the layout minimum; remaining overflow is trimmed at the right.
+  At full font size the pattern pane is centered horizontally. The selection
+  band stays centered vertically even at pattern boundaries. The layout uses the theme's
+  primary text color. Only the selected row is opaque: it reverses the theme's text and
+  background colors. Both overlays poll only on the visible, started Now Playing page during
+  playback and hide immediately when playback stops. The Visualizer Poller adapts the Media
+  Model's synchronous `Visualizer` into a Main-safe `ui.visualizer.VisualizerFeed` and keeps
+  Spectrum polling when switching from Tracker fallback to direct Spectrum on the same endpoint.
+  Tracker falls back immediately only when a successful read confirms no Track View. A failed or
+  pending read leaves the current display alone; failed reads retry. Fallback never changes
+  the saved mode. Tracker draws
+  nothing if its padded viewport cannot fit one minimum-size row and column; this does not
+  trigger fallback. Both views handle their own drawing size. The fragment
+  owns view lifetime and hides overlays on view stop, even after frame collection is cancelled.
+  Each overlay shows itself on render and hides itself on request.
+  The feed uses IO and serializes Spectrum and Tracker separately per Binder endpoint.
+  Cancellation holds the lane until a blocking read returns; retry delays hold neither lane.
+  `VisualizerClient` owns the feed's parsed-row cache: a 512 KiB estimated LRU keyed by
+  generation and pattern (0–255).
+  It confirms generation and pattern after a text lookup before using the latest position.
+  The poller reuses the feed for equal endpoints until selection changes endpoints or the
+  view stops. Feed reads return failures as results without converting cancellation into a failure.
+  `getTrack` waits after a matching token and returns a successful null when data is unavailable.
+  A generation change alone does not change the token if rows and position stay the same.
+  Each display request can produce multiple frames. The fragment collects one cold frame flow and
+  routes frames to the views. Polling is paced separately from drawing. Cancelling collection
+  retires view-scoped polling jobs without waiting for in-flight Binder reads, so an old read
+  does not delay restarting collection.
+  Spectrum immediately decays between samples by elapsed time. Tracker places each confirmed
+  row under the selection band immediately, without interpolating between rows.
+  Changing the media item or endpoint, leaving Tracker mode, or losing visibility clears
+  the displayed pattern.
+  Each overlay reports rendering metrics on view lifecycle destruction, not detachment,
+  and skips the report if it never drew a frame. Spectrum keeps `ui/visualizer`: it accumulates
+  counters across animation runs and sends one analytics event at view destruction if any frame
+  was posted.
+  Tracker emits `ui/visualizer/tracker`:
+  `w`/`h` are the latest padded drawing dimensions in pixels, `frames` counts draws,
+  `resync` counts draws over the refresh interval sampled at attachment (60 Hz fallback),
+  and `avg` is mean draw time in microseconds. `cols`/`rows` are the latest whole-cell
+  capacity and `fontsize` is rounded
+  pixels. Draw time includes text fitting when needed, not the interval between draws.
 - The Brief fragment presents title, subtitle, strings or comment from MediaMetadata
   (`ui/BriefFragment.kt`). The Information fragment presents location, title, author,
   program, comment and strings (`ui/InformationFragment.kt`).
@@ -155,7 +196,8 @@ UI Shell owns no IPC port. It consumes:
 - `ui/playlist/` — PlaylistFragment, Model, Entry, ViewAdapter, Save/Statistics dialogs.
 - `ui/NowPlayingFragment.kt`, `PlaybackControlsFragment.kt`, `SeekControlFragment.kt`,
   `SoundControlFragment.kt`, `BriefFragment.kt`, `InformationFragment.kt`.
-- `ui/VisualizerFragment.kt`, `ui/views/SpectrumAnalyzerView.kt`.
+- `ui/VisualizerFragment.kt` — visualizer lifecycle and overlay selection.
+- `ui/visualizer/` — mode model, display data selection and rendering.
 - `ui/RingtoneFragment.kt`, `ui/PersistentStorageSetupFragment.kt`, `ui/AboutFragment.kt`.
 
 ## Seams and simplification candidates

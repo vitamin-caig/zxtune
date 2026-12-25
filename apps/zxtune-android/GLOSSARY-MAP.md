@@ -7,7 +7,8 @@ relationships; contexts are not packages or processes.
 ## Contexts
 
 - [Native Engine Gateway](./docs/contexts/native-engine-gateway/GLOSSARY.md): adapts the
-  C++ engine to app-facing Track, Renderer, Properties, Detection and Plugin contracts.
+  C++ engine to app-facing Track, Renderer, Pattern Presentation, Tracking State,
+  Properties, Detection and Plugin contracts.
 - [VFS & Browsing](./docs/contexts/vfs-and-browsing/GLOSSARY.md): virtual file tree,
   roots, archive overlay/index, content cache, VFS Port, full and browser resolve.
 - [Remote Catalogs](./docs/contexts/remote-catalogs/GLOSSARY.md): per-source remote
@@ -15,11 +16,13 @@ relationships; contexts are not packages or processes.
 - [Playlist](./docs/contexts/playlist/GLOSSARY.md): durable ordered Playlist, Playlist
   Port, Saved Playlist files.
 - [Playback](./docs/contexts/playback/GLOSSARY.md): Playback Session, Transport,
-  iteration, Navigation Mode.
+  iteration, Navigation Mode, Playback Generation.
 - [Media & OS Integration](./docs/contexts/media-and-os-integration/GLOSSARY.md):
-   MediaSession, Visualizer Port, notifications, widget, audio focus.
+  MediaSession, Visualizer Port (matching 32-bit Playback Generation wire formats required;
+  Binder read failures propagate), notifications, widget, audio focus.
 - [UI Shell](./docs/contexts/ui-shell/GLOSSARY.md): activities, pages, presentation
-  models, selection, navigation, presentation state.
+  models, selection, navigation, presentation state, Visualizer Poller, Track View, Visual Frame
+  (Tracker can retain the previous frame while loading), Tracker Mode.
 - [Cover Art](./docs/contexts/cover-art/GLOSSARY.md): Picture storage, resolution and
   bitmap-loading primitives; consumers own caches.
 - [Preferences & Settings](./docs/contexts/preferences-and-settings/GLOSSARY.md): typed

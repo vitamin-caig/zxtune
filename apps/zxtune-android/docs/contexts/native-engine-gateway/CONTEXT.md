@@ -48,11 +48,16 @@ app-facing models; the gaps below are what consumers must account for.
 
 ### Metadata and state
 
-- `core.Module` exposes duration only; loop duration and track layout are unavailable to
-  Playlist, Playback and UI.
+- `core.Module` exposes duration but not loop duration or track layout. Its `PatternPresentation`
+  interface returns text on demand: null if unsupported or released, empty if the pattern is
+  unavailable. The lookup retains the native holder for the duration of a request.
 - `core.Player` exposes position, render, analyze, performance and progress. Loop count
-  and track state are unavailable; progress derives from rendered sample count and may
-  exceed 100%.
+  is unavailable; progress derives from rendered sample count and may exceed 100%.
+- `core.Player.trackPosition` returns a Tracking State snapshot or null. Only the JNI bridge
+  uses an array to copy its six fields. JNI writes as many of those fields as fit and leaves
+  any remaining slots untouched. The Kotlin caller requires all six fields. JNI queries the
+  renderer directly for the state at
+  the start of its next block, regardless of buffered PCM or audible playback.
 - Track metadata is read-only; a Renderer is single-owner.
 - Refs: `core/Module.kt`, `core/Player.kt`, `core/jni/JniPlayer.kt`; upstream
   `src/module/information.h`, `src/module/renderer.h`, `src/module/state.h`.
