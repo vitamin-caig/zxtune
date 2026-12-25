@@ -80,14 +80,14 @@ content (VFS), cover-art storage (Cover Art), UI presentation (UI Shell).
   optional Tracking State and optional Pattern
   Presentation addressed by Playback Generation and pattern index. The proxy maps the
   tracking parcel to a typed Playback value. Binder read failures propagate unchanged to
-  the caller for all three reads; the Display Visualizer handles failed polls and retries.
+  the caller for all three reads; the Visualizer Poller handles failed polls and retries.
 - Playback Generation (`TrackingState.Generation`) is signed 32-bit on the wire. Both
   processes must use the same format.
 - Request Pattern Presentation only with the generation and pattern from a Tracking State snapshot.
 - A presentation above 64 Ki UTF-16 code units is returned as empty text (unavailable),
   not truncated or sent over Binder.
 - The server does not turn provider failures into data. After a failed Spectrum poll the
-  Display Visualizer clears its buffer before publishing and retrying.
+  Visualizer Poller clears its buffer before publishing and retrying.
 
 ### Device capabilities
 

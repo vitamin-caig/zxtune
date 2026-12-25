@@ -7,17 +7,17 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /** Collect on Main. Pollers use the view scope so a blocked read cannot delay a STARTED restart. */
-internal class DisplayVisualizer(
+internal class VisualizerPoller(
     private val scope: CoroutineScope,
     private val spectrumCapacity: Int,
     private val io: CoroutineDispatcher = Dispatchers.IO,
@@ -91,27 +91,13 @@ internal class DisplayVisualizer(
 
         private fun startTracker(source: VisualizerFeed) {
             trackerJob = scope.launch {
-                var token: TrackView.Token? = null
-                while (isActive) {
-                    val result = source.getTrack(token)
-                    ensureActive()
-                    val error = result.exceptionOrNull()
-                    if (error != null) {
-                        LOG.w(error) { "Tracker connection failed" }
-                        delay(RETRY_MS)
-                        continue
-                    }
-                    val tracker = result.getOrThrow()
-                    if (tracker == null) {
+                trackerFrames(source).collect { frame ->
+                    if (frame == null) {
                         clearTracker()
-                        token = null
                         startSpectrum(source)
-                        delay(TRACKER_POLL_MS)
                     } else {
-                        token = tracker.token
                         stopSpectrum()
                         showingTracker = true
-                        val frame = VisualFrame.Tracker(tracker.presentation, tracker.position)
                         emit(continuity, frame)
                     }
                 }
@@ -125,18 +111,9 @@ internal class DisplayVisualizer(
 
         private fun startSpectrum(source: VisualizerFeed) {
             if (spectrumJob != null) return
+            val sequence = continuity
             spectrumJob = scope.launch {
-                val levels = ByteArray(spectrumCapacity)
-                while (isActive) {
-                    val result = source.getSpectrum(levels)
-                    ensureActive()
-                    result.onFailure {
-                        LOG.w(it) { "Spectrum connection failed" }
-                        levels.fill(0)
-                    }
-                    emit(continuity, VisualFrame.Spectrum(levels, continuity))
-                    delay(if (result.isFailure) RETRY_MS else SPECTRUM_POLL_MS)
-                }
+                spectrumFrames(source, sequence).collect { emit(sequence, it) }
             }
         }
 
@@ -155,10 +132,42 @@ internal class DisplayVisualizer(
         }
     }
 
+    private fun trackerFrames(source: VisualizerFeed): Flow<VisualFrame.Tracker?> = flow {
+        var token: TrackView.Token? = null
+        while (true) {
+            val result = source.getTrack(token)
+            currentCoroutineContext().ensureActive()
+            val error = result.exceptionOrNull()
+            if (error != null) {
+                LOG.w(error) { "Tracker connection failed" }
+                delay(RETRY_MS)
+                continue
+            }
+            val track = result.getOrThrow()
+            token = track?.token
+            emit(track?.let { VisualFrame.Tracker(it.presentation, it.position) })
+            if (track == null) delay(TRACKER_POLL_MS)
+        }
+    }
+
+    private fun spectrumFrames(source: VisualizerFeed, continuity: Long): Flow<VisualFrame> = flow {
+        val levels = ByteArray(spectrumCapacity)
+        while (true) {
+            val result = source.getSpectrum(levels)
+            currentCoroutineContext().ensureActive()
+            result.onFailure {
+                LOG.w(it) { "Spectrum connection failed" }
+                levels.fill(0)
+            }
+            emit(VisualFrame.Spectrum(levels, continuity))
+            delay(if (result.isFailure) RETRY_MS else SPECTRUM_POLL_MS)
+        }
+    }
+
     data class Request(val endpoint: Visualizer?, val mode: VisualizerMode, val mediaId: String?)
 
     private companion object {
-        val LOG = Logger("DisplayVisualizer")
+        val LOG = Logger("VisualizerPoller")
         const val TRACKER_POLL_MS = 50L
         const val SPECTRUM_POLL_MS = 33L
         const val RETRY_MS = 500L

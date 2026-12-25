@@ -16,12 +16,12 @@ import app.zxtune.R
 import app.zxtune.coverart.withFadeout
 import app.zxtune.device.media.MediaModel
 import app.zxtune.ui.utils.whenLifecycleStarted
-import app.zxtune.ui.visualizer.DisplayVisualizer
 import app.zxtune.ui.visualizer.SpectrumAnalyzerView
 import app.zxtune.ui.visualizer.TrackerPatternView
 import app.zxtune.ui.visualizer.VisualFrame
 import app.zxtune.ui.visualizer.VisualizerMode
 import app.zxtune.ui.visualizer.VisualizerModeModel
+import app.zxtune.ui.visualizer.VisualizerPoller
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectIndexed
 import kotlinx.coroutines.flow.combine
@@ -47,7 +47,7 @@ class VisualizerFragment : Fragment() {
             pattern.bindLifecycle(viewLifecycleOwner)
             val modes = ViewModelProvider(requireActivity())[VisualizerModeModel::class.java]
             view.setOnClickListener { modes.selectNext() }
-            val display = DisplayVisualizer(
+            val poller = VisualizerPoller(
                 viewLifecycleOwner.lifecycleScope,
                 spectrum.spectrumCapacity,
             )
@@ -88,13 +88,13 @@ class VisualizerFragment : Fragment() {
                         } else {
                             VisualizerMode.OFF
                         }
-                        DisplayVisualizer.Request(
+                        VisualizerPoller.Request(
                             source,
                             effectiveMode,
                             item?.getString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID),
                         )
                     }
-                    display.frames(requests).collect(::render)
+                    poller.frames(requests).collect(::render)
                 }
                 launch {
                     val imageView = view.findViewById<ImageView>(R.id.coverart)

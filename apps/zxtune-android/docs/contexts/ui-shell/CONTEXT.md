@@ -85,7 +85,7 @@ this context only launches them.
   band stays centered vertically even at pattern boundaries. The layout uses the theme's
   primary text color. Only the selected row is opaque: it reverses the theme's text and
   background colors. Both overlays poll only on the visible, started Now Playing page during
-  playback and hide immediately when playback stops. The Display Visualizer adapts the Media
+  playback and hide immediately when playback stops. The Visualizer Poller adapts the Media
   Model's synchronous `Visualizer` into a Main-safe `ui.visualizer.VisualizerFeed` and keeps
   Spectrum polling when switching from Tracker fallback to direct Spectrum on the same endpoint.
   Tracker falls back immediately only when a successful read confirms no Track View. A failed or
@@ -100,13 +100,14 @@ this context only launches them.
   `VisualizerClient` owns the feed's parsed-row cache: a 512 KiB estimated LRU keyed by
   generation and pattern (0–255).
   It confirms generation and pattern after a text lookup before using the latest position.
-  The display reuses the feed for equal endpoints until selection changes endpoints or the
+  The poller reuses the feed for equal endpoints until selection changes endpoints or the
   view stops. Feed reads return failures as results without converting cancellation into a failure.
   `getTrack` waits after a matching token and returns a successful null when data is unavailable.
   A generation change alone does not change the token if rows and position stay the same.
-  A cold frame flow transforms display requests. Collection starts polling and cancellation
-  cancels the pollers without waiting for in-flight Binder reads. Pollers belong to the view
-  lifecycle scope, so an old blocked read does not delay restarting collection.
+  Each display request can produce multiple frames. The fragment collects one cold frame flow and
+  routes frames to the views. Polling is paced separately from drawing. Cancelling collection
+  retires view-scoped polling jobs without waiting for in-flight Binder reads, so an old read
+  does not delay restarting collection.
   Spectrum immediately decays between samples by elapsed time. Tracker places each confirmed
   row under the selection band immediately, without interpolating between rows.
   Changing the media item or endpoint, leaving Tracker mode, or losing visibility clears

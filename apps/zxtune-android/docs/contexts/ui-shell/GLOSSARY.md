@@ -62,9 +62,9 @@ _Avoid_: main screen, player
 Now Playing visualizer that highlights a render row in the current pattern. Spectrum is its
 fallback, not a change to the selected mode.
 
-**Display Visualizer**:
-Controller that samples Spectrum or awaits Track View changes, handles Tracker fallback, and
-publishes the latest Visual Frame.
+**Visualizer Poller**:
+Turns display requests into a cold stream of Visual Frames. Samples Spectrum or awaits Track View
+changes and handles Tracker fallback. Views own drawing cadence.
 
 **Track View**:
 Snapshot from the UI's Visualizer Feed: parsed rows, the highlighted row index, and an opaque

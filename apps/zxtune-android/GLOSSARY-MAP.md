@@ -21,7 +21,7 @@ relationships; contexts are not packages or processes.
   MediaSession, Visualizer Port (matching 32-bit Playback Generation wire formats required;
   Binder read failures propagate), notifications, widget, audio focus.
 - [UI Shell](./docs/contexts/ui-shell/GLOSSARY.md): activities, pages, presentation
-  models, selection, navigation, presentation state, Display Visualizer, Track View, Visual Frame
+  models, selection, navigation, presentation state, Visualizer Poller, Track View, Visual Frame
   (Tracker can retain the previous frame while loading), Tracker Mode.
 - [Cover Art](./docs/contexts/cover-art/GLOSSARY.md): Picture storage, resolution and
   bitmap-loading primitives; consumers own caches.

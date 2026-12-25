@@ -33,12 +33,12 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 @OptIn(ExperimentalCoroutinesApi::class)
-class DisplayVisualizerTest {
+class VisualizerPollerTest {
     @Test
     fun `a suspended clear does not deliver superseded Spectrum fallback`() = runTest {
         val source = Source().apply { tracking = POSITION }
         val visualizer =
-            DisplayVisualizer(backgroundScope, 1, StandardTestDispatcher(testScheduler))
+            VisualizerPoller(backgroundScope, 1, StandardTestDispatcher(testScheduler))
         val requests = MutableStateFlow(tracker(source))
         val resumeTracker = CompletableDeferred<Unit>()
         val resumeClear = CompletableDeferred<Unit>()
@@ -501,9 +501,9 @@ class DisplayVisualizerTest {
             TrackingState(TrackingState.Generation(1), Player.TrackPosition(0, 0, 0, 6, 0, 3))
 
         fun TestScope.display(io: CoroutineDispatcher = StandardTestDispatcher(testScheduler)) =
-            Harness(backgroundScope, DisplayVisualizer(backgroundScope, 1, io))
+            Harness(backgroundScope, VisualizerPoller(backgroundScope, 1, io))
 
-        fun tracker(source: Visualizer) = DisplayVisualizer.Request(
+        fun tracker(source: Visualizer) = VisualizerPoller.Request(
             source,
             VisualizerMode.TRACKER,
             mediaId = null,
@@ -512,17 +512,17 @@ class DisplayVisualizerTest {
 
     private class Harness(
         private val scope: CoroutineScope,
-        private val visualizer: DisplayVisualizer,
+        private val visualizer: VisualizerPoller,
     ) {
         private val requests =
-            MutableStateFlow(DisplayVisualizer.Request(null, VisualizerMode.OFF, null))
+            MutableStateFlow(VisualizerPoller.Request(null, VisualizerMode.OFF, null))
         val display = MutableStateFlow<VisualFrame>(VisualFrame.Clear)
         val received = mutableListOf<VisualFrame>()
         var previousFrame: VisualFrame = VisualFrame.Clear
             private set
         private var collection: Job? = null
 
-        fun select(request: DisplayVisualizer.Request) {
+        fun select(request: VisualizerPoller.Request) {
             requests.value = request
             if (collection == null) {
                 collection = scope.launch {
