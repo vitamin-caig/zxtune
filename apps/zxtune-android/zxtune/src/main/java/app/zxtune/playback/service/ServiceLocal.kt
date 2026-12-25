@@ -23,6 +23,7 @@ import app.zxtune.playback.PlaybackControl
 import app.zxtune.playback.PlaybackControl.State
 import app.zxtune.playback.PlaybackService
 import app.zxtune.playback.PlaybackSnapshot
+import app.zxtune.playback.SearchSelection
 import app.zxtune.playback.SeekControl
 import app.zxtune.playback.Visualizer
 import app.zxtune.playback.service.SourceToken.playbackId
@@ -256,10 +257,16 @@ internal class ServiceLocal(
         }
     }
 
-    override fun setNowPlaying(uri: Uri) = post {
+    override fun setNowPlaying(uri: Uri) = select(uri, null)
+
+    override fun setNowPlaying(uri: Uri, search: SearchSelection) = select(uri, search)
+
+    private fun select(uri: Uri, search: SearchSelection?) = post {
         val before = playbackSession.playbackSnapshot.token
         val selection = Work(Kind.SELECT, before.sequenceId)
-        launchWork(Kind.SELECT, { task -> open(task, uri) }, prepared = selection) { _, failure ->
+        launchWork(Kind.SELECT, { task ->
+            open(task, uri, search = search)
+        }, prepared = selection) { _, failure ->
             if (failure == null || selection.playRequested) {
                 wanted = true
             } else if (!samePlayback(before, playbackSession.token)) {
@@ -269,9 +276,14 @@ internal class ServiceLocal(
         }
     }
 
-    private suspend fun open(task: Work, uri: Uri, position: TimeStamp? = null) {
+    private suspend fun open(
+        task: Work,
+        uri: Uri,
+        position: TimeStamp? = null,
+        search: SearchSelection? = null
+    ) {
         val queue = createQueue?.invoke(uri, session)
-            ?: QueueFactory.create(context, uri, session, loadSlot)
+            ?: QueueFactory.create(context, uri, session, loadSlot, search)
         playbackSession.open(queue, uri, position) {
             awaitHalt(task)
         }.getOrThrow()

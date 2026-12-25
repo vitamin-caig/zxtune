@@ -280,8 +280,6 @@ class JniPlayerRenderTest {
 
                 override suspend fun captureOrder(anchor: ItemRef) =
                     Order { _, _ -> Traversal { QueueResult.End } }
-
-                override fun release() = Unit
             }
         }
         val session = Session(

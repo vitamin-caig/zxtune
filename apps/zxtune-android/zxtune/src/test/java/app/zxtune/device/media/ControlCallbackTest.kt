@@ -1,10 +1,12 @@
 package app.zxtune.device.media
 
+import android.net.Uri
 import android.os.Bundle
 import android.os.ResultReceiver
 import app.zxtune.MainService
 import app.zxtune.playback.PlaybackParameters
 import app.zxtune.playback.PlaybackService
+import app.zxtune.playback.SearchSelection
 import app.zxtune.playback.service.Playback
 import app.zxtune.ui.MainDispatcherRule
 import app.zxtune.use
@@ -25,6 +27,19 @@ import org.robolectric.RuntimeEnvironment
 class ControlCallbackTest {
     @get:Rule
     val mainDispatcher = MainDispatcherRule(UnconfinedTestDispatcher())
+
+    @Test
+    fun `play URI keeps root search distinct from missing search context`() {
+        val service = mock<PlaybackService>()
+        val uri = Uri.parse("test:/hit")
+        val search = SearchSelection(Uri.EMPTY, "query", "session", 2)
+        ControlCallback(RuntimeEnvironment.getApplication(), service).use {
+            onPlayFromUri(uri, search.extras())
+            onPlayFromUri(uri, Bundle())
+        }
+        verify(service).setNowPlaying(uri, search)
+        verify(service).setNowPlaying(uri)
+    }
 
     @Test
     fun `parameter commands reject invalid wire ids before calling playback`() {

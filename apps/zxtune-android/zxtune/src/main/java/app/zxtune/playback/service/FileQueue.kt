@@ -36,7 +36,7 @@ internal class FileQueue private constructor(
         }
     }
 
-    override fun release() {
+    override suspend fun closeSource() {
         folder?.release()
     }
 

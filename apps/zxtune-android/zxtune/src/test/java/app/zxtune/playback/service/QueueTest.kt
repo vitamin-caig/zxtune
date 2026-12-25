@@ -101,7 +101,7 @@ class QueueTest {
             object : QueueSource {
                 override fun initial(): Traversal = error("Unexpected resolution")
                 override suspend fun captureOrder(anchor: ItemRef) = error("Unexpected order")
-                override fun release() {
+                override suspend fun closeSource() {
                     released.complete(Unit)
                 }
             }
@@ -173,8 +173,6 @@ class QueueTest {
             val index = index(boundary.id)
             traversal(if (forward) index + 1..2 else index - 1 downTo 0)
         }
-
-        override fun release() = Unit
 
         private fun traversal(indices: IntProgression): Traversal {
             val cursor = indices.iterator()

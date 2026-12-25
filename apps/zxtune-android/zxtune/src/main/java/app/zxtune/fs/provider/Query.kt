@@ -106,6 +106,12 @@ internal object Query {
     fun searchUriFor(uri: Uri, query: String): Uri =
         makeUri(Type.SEARCH, uri).appendQueryParameter(QUERY_PARAM, query).build()
 
+    fun searchSessionUri(id: String): Uri = makeUri("search-session", Uri.EMPTY)
+        .encodedPath("search-session/$id").build()
+
+    fun isSearchSession(uri: Uri) = uri.authority == AUTHORITY &&
+        uri.pathSegments.firstOrNull() == "search-session"
+
     fun fileUriFor(uri: Uri, size: Long): Uri =
         makeUri(Type.FILE, uri).appendQueryParameter(SIZE_PARAM, size.toString()).build()
 

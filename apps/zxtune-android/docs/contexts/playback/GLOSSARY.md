@@ -77,7 +77,7 @@ The queue-lifetime provider of item order and traversal cursors. A source owns i
 or listing state, not the currently playing item.
 
 **Queue**:
-Owns a file, feed or Playlist source and exposes cancellable `select`, `forward` and `backward`
+Owns a file, feed, search or Playlist source and exposes cancellable `select`, `forward` and `backward`
 item streams. It manages their shared I/O lifecycle and keeps no accepted cursor.
 _Avoid_: playlist, sample queue
 
@@ -88,6 +88,9 @@ saved playlist. An unavailable folder keeps the previous listing for this move; 
 **Feed Queue** (`FeedQueue`):
 Draws unique references from a VFS feed and keeps their order for navigation. Five consecutive
 duplicates stop new draws without discarding history.
+
+**Search Queue** (`SearchQueue`):
+Navigates ordered occurrences in a VFS Search Session through its own attachment, skipping containers.
 
 **Items Channel**:
 A releasable, single-consumer stream of Item References in one direction. Each move opens a

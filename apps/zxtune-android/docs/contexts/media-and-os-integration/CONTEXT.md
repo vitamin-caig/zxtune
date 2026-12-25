@@ -37,6 +37,9 @@ content (VFS), cover-art storage (Cover Art), UI presentation (UI Shell).
 - The control callback maps play, pause, stop, previous, next, seek, custom add actions,
   current-parameter commands, shuffle and repeat to Playback operations
   (`device/media/ControlCallback.kt`).
+- Browser search playback uses `playFromUri` with the canonical item URI and optional app-owned
+  Search Selection extras: directory, submitted text, session ID and hit offset. Ordinary play
+  requests omit them and keep their existing route (`device/media/SearchSelectionExtras.kt`).
 - `seekTo` carries only a timestamp. Playback captures the current token on receipt; if the
   occurrence changes before then, an already-sent seek can affect the new item.
 - Pause maps to stop; there is no pause state (`device/media/ControlCallback.kt`).

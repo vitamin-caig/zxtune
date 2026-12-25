@@ -4,21 +4,48 @@ import android.content.ContentProvider
 import android.content.ContentValues
 import android.database.Cursor
 import android.net.Uri
+import android.os.Binder
+import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.OperationCanceledException
 import android.os.ParcelFileDescriptor
+import android.os.Process
 import androidx.annotation.VisibleForTesting
 import app.zxtune.Logger
 import app.zxtune.MainApplication
 import app.zxtune.fs.feed
 import app.zxtune.utils.rethrowCancellation
 import java.io.FileOutputStream
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runInterruptible
 
 class Provider @VisibleForTesting internal constructor(
     private val resolver: Resolver,
     private val schema: SchemaSource
 ) : ContentProvider() {
     private val operations = mutableMapOf<Uri, Operation>()
+    private val searchScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private val searchSessions = SearchSessions(searchScope, { id ->
+        context?.contentResolver?.notifyChange(Query.searchSessionUri(id), null)
+    }) { key, append ->
+        val jobContext = currentCoroutineContext()
+        val callback = object : AsyncQueryOperation.Callback {
+            override fun checkForCancel() = jobContext.ensureActive()
+            override fun onStatusChanged() = Unit
+        }
+        runInterruptible {
+            SearchOperation(key.directory, resolver, schema, callback, key.query).find { file ->
+                callback.checkForCancel()
+                schema.files(listOf(file)).forEach(append)
+            }
+        }
+    }
+    private val searchPort = SearchSessionPort(searchSessions)
 
     // should be initialized in main thread
     private lateinit var notifications: NotificationsSource
@@ -32,8 +59,25 @@ class Provider @VisibleForTesting internal constructor(
     } ?: false
 
     override fun shutdown() {
+        searchPort.close()
+        searchScope.cancel()
         notifications.shutdown()
         super.shutdown()
+    }
+
+    override fun call(method: String, arg: String?, extras: Bundle?): Bundle? = when (method) {
+        SearchSessionPort.ATTACH, SearchSessionPort.DETACH -> {
+            enforceSearchCaller()
+            searchPort.call(method, extras)
+        }
+
+        else -> super.call(method, arg, extras)
+    }
+
+    private fun enforceSearchCaller() {
+        if (Binder.getCallingUid() != Process.myUid()) {
+            throw SecurityException("Search Sessions are app-only")
+        }
     }
 
     override fun query(
@@ -52,6 +96,11 @@ class Provider @VisibleForTesting internal constructor(
         sortOrder: String?,
         signal: CancellationSignal?
     ): Cursor? {
+        if (Query.isSearchSession(uri)) {
+            enforceSearchCaller()
+            signal?.throwIfCanceled()
+            return searchPort.read(uri)
+        }
         val type = Query.getUriType(uri)
         if (type == Query.Type.RESOLVE || type == Query.Type.LISTING) {
             return if (projection.contentEquals(Schema.Status.COLUMNS)) {

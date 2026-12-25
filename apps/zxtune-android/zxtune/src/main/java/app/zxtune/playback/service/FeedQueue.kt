@@ -38,8 +38,6 @@ internal class FeedQueue(
         move(boundary, if (forward) 1 else -1)
     }
 
-    override fun release() = Unit
-
     private fun indexOf(id: Uri) = history.indexOfFirst { it.id.fullLocation == id }
 
     private fun move(ref: ItemRef, step: Int): Traversal {

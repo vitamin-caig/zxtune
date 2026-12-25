@@ -64,6 +64,7 @@ interface PlaybackService : Releaseable {
     fun restoreSession()
 
     fun setNowPlaying(uri: Uri)
+    fun setNowPlaying(uri: Uri, search: SearchSelection)
 
     fun toggleTrackLoop()
 

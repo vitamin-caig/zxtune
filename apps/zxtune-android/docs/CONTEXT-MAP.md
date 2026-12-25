@@ -113,7 +113,7 @@ Not contexts:
 
 | Port | Owner | Backing context | Contract | Notes |
 | --- | --- | --- | --- | --- |
-| VFS Port | VFS & Browsing | VFS & Browsing | `content://${applicationId}.vfs`; target-first resolve and listing (also result-only), distinct empty results and error rows, client-scoped progress | `:service`, non-exported, `grantUriPermissions` |
+| VFS Port | VFS & Browsing | VFS & Browsing | `content://${applicationId}.vfs`; target-first resolve and listing (also result-only), distinct empty results and error rows, client-scoped progress, app-only Search Sessions | `:service`, non-exported, `grantUriPermissions` |
 | Playlist Port | Playlist | Playlist | `content://${applicationId}.playlist` | `:service`, non-exported |
 | Preferences Port | Preferences & Settings | Preferences & Settings | `content://${applicationId}.preferences` | `:service`, non-exported; get/list/put/delete and per-key notifications |
 | Cover Art Port | Cover Art | Cover Art | `content://${applicationId}.coverart` | `:service`, exported without permission |
@@ -125,6 +125,8 @@ Not contexts:
 Playback's Playlist Queue reads ordered snapshots and observes changes to refresh Shuffle.
 The File Queue uses the VFS Port for sibling discovery, saved playlists and folder listing
 changes. The Feed Queue uses it for draws and keeps unique references in playback order.
+The Browser and Search Queue attach independently to the same Search Session. The Browser sends
+the selected hit's occurrence through app-owned `playFromUri` extras; the item URI stays canonical.
 Passive resolutions do not populate the cache used by Browser resolves that can index archives.
 The Playback Session opens unloaded queue references through Native Engine Gateway, without
 Detection for exact Playlist row locations. Resolution and opening share a process-wide

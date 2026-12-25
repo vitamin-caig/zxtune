@@ -12,16 +12,21 @@ import app.zxtune.Logger
 import app.zxtune.R
 import app.zxtune.analytics.Analytics
 import app.zxtune.fs.provider.Schema
+import app.zxtune.fs.provider.SearchSessions
 import app.zxtune.fs.provider.VfsProviderClient
+import app.zxtune.playback.SearchSelection
 import app.zxtune.ui.utils.FilteredListState
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
@@ -40,7 +45,6 @@ import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.supervisorScope
 
 /*
 TODO:
@@ -54,6 +58,7 @@ class Model @VisibleForTesting internal constructor(
     private val providerClient: VfsProviderClient,
     private val ioDispatcher: CoroutineDispatcher,
     defaultDispatcher: CoroutineDispatcher,
+    private val searchClient: VfsProviderClient,
 ) : AndroidViewModel(application) {
 
     private sealed interface Content
@@ -67,9 +72,6 @@ class Model @VisibleForTesting internal constructor(
 
     @JvmInline
     private value class FilterContent(val value: String) : Content
-
-    @JvmInline
-    private value class SearchingContent(val entries: List<ListingEntry>) : Content
 
     class State private constructor(
         val breadcrumbs: List<BreadcrumbsEntry>,
@@ -87,9 +89,6 @@ class Model @VisibleForTesting internal constructor(
             get() = listing.filter
 
         fun withContent(breadcrumbs: List<BreadcrumbsEntry>, entries: List<ListingEntry>) =
-            State(breadcrumbs, listing.withContent(entries))
-
-        fun withEntries(entries: List<ListingEntry>) =
             State(breadcrumbs, listing.withContent(entries))
 
         fun withFilter(filter: String) = listing.withFilter(filter).let {
@@ -112,18 +111,16 @@ class Model @VisibleForTesting internal constructor(
     private val _filter =
         MutableSharedFlow<FilterContent>(replay = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
-    // Dynamic search content
-    private val _searchContent = MutableSharedFlow<SearchingContent>(
-        extraBufferCapacity = 1,
+    private val visibleContent = MutableSharedFlow<ListingContent>(
+        replay = 1,
         onBufferOverflow = BufferOverflow.DROP_OLDEST
     )
 
     // Mixin. Should be state in order to get latest content
     @OptIn(FlowPreview::class)
     private val _state = merge(
-        _content,
-        _filter.debounce(500),
-        _searchContent
+        visibleContent,
+        _filter.debounce(500)
     ).runningFold(EMPTY_STATE) { state, update ->
         when (update) {
             is FilterContent -> {
@@ -132,8 +129,6 @@ class Model @VisibleForTesting internal constructor(
             }
 
             is ListingContent -> state.withContent(update.breadcrumbs, update.entries)
-
-            is SearchingContent -> state.withEntries(update.entries)
         }
     }.flowOn(defaultDispatcher).stateIn(
         viewModelScope,
@@ -159,26 +154,40 @@ class Model @VisibleForTesting internal constructor(
     private val _errors = Channel<String>(capacity = Channel.CONFLATED) {
         LOG.d { "Ignored error '$it'" }
     }
-    private val _toPlay = Channel<Uri>(capacity = Channel.CONFLATED) {
+    data class PlaybackEvent(val uri: Uri, val search: SearchSelection? = null)
+
+    private val _toPlay = Channel<PlaybackEvent>(capacity = Channel.CONFLATED) {
         LOG.d { "Ignored playback of $it" }
     }
 
     private val progressLock = Any()
     private var activeTask: Job? = null
+    private class ActiveSearch(
+        val generation: Long,
+        val directory: Uri,
+        val query: String,
+        val job: Job
+    ) {
+        var session: String? = null
+        var running = true
+    }
+
+    private var searchGeneration = 0L
+    private var activeSearch: ActiveSearch? = null
 
     @Suppress("UNUSED")
     constructor(application: Application) : this(
         application,
         VfsProviderClient(application),
         Dispatchers.IO,
-        Dispatchers.Default
+        Dispatchers.Default,
+        VfsProviderClient(application)
     )
 
     val state: Flow<State>
         get() = _state
 
-    val progress: Flow<Int?>
-        get() = _progress
+    val progress: Flow<Int?> get() = _progress
 
     val notification: Flow<Notification?>
         get() = _notifications
@@ -200,6 +209,25 @@ class Model @VisibleForTesting internal constructor(
         executeAsync(BrowseTask(uri))
     }
 
+    internal fun browse(entry: ListingEntry) {
+        executeAsync {
+            val search = activeSearch
+            val hit = entry.searchHit
+            if (search?.generation != hit?.generation) return@executeAsync null
+            val selection = hit?.let {
+                val current = checkNotNull(search)
+                SearchSelection(
+                    current.directory,
+                    current.query,
+                    checkNotNull(current.session),
+                    it.offset
+                )
+            }
+            Analytics.sendBrowserEvent(entry.uri, Analytics.BrowserAction.BROWSE)
+            BrowseTask(entry.uri, selection)
+        }
+    }
+
     fun browseParent() = _state.value.takeIf { it.breadcrumbs.size > 1 }?.run {
         Analytics.sendBrowserEvent(uri, Analytics.BrowserAction.BROWSE_PARENT)
         executeAsync(BrowseParentTask(breadcrumbs))
@@ -208,23 +236,50 @@ class Model @VisibleForTesting internal constructor(
         browse(Uri.EMPTY)
     }
 
-    fun search(query: String) = _state.value.run {
-        Analytics.sendBrowserEvent(uri, Analytics.BrowserAction.SEARCH)
-        executeAsync(
-            SearchTask(this, query)
-        )
+    fun search(query: String) {
+        val job = synchronized(progressLock) {
+            val listing = _content.replayCache.lastOrNull()
+            val directory = listing?.uri ?: Uri.EMPTY
+            val breadcrumbs = listing?.breadcrumbs.orEmpty()
+            Analytics.sendBrowserEvent(directory, Analytics.BrowserAction.SEARCH)
+            endSearchLocked()
+            activeTask?.cancel()
+            activeTask = null
+            val generation = ++searchGeneration
+            _progress.value = -1
+            visibleContent.tryEmit(ListingContent(breadcrumbs, emptyList()))
+            viewModelScope.launch(
+                ioDispatcher + exceptionHandler + CoroutineName("search"),
+                start = CoroutineStart.LAZY
+            ) {
+                collectSearch(directory, breadcrumbs, query, generation)
+            }.also { activeSearch = ActiveSearch(generation, directory, query, it) }
+        }
+        job.start()
     }
 
     fun cancelSearch() {
         val previous = synchronized(progressLock) {
+            endSearchLocked()
+            restoreListingLocked()
             val previous = activeTask
             activeTask = null
             _progress.value = null
             previous
         }
         previous?.cancel()
-        val content = _content.replayCache.lastOrNull() ?: ListingContent(emptyList(), emptyList())
-        _content.tryEmit(content)
+    }
+
+    private fun endSearchLocked() {
+        val previous = activeSearch
+        activeSearch = null
+        previous?.job?.cancel()
+    }
+
+    private fun restoreListingLocked() {
+        visibleContent.tryEmit(
+            _content.replayCache.lastOrNull() ?: ListingContent(emptyList(), emptyList())
+        )
     }
 
     var filter: String
@@ -247,33 +302,35 @@ class Model @VisibleForTesting internal constructor(
         }
     }
 
-    private fun executeAsync(op: AsyncOperation) {
-        viewModelScope.launch {
-            supervisorScope {
-                launch(ioDispatcher + exceptionHandler + CoroutineName(op.description)) {
-                    val job = coroutineContext.job
-                    val previous = synchronized(progressLock) {
-                        val previous = activeTask
-                        activeTask = job
-                        _progress.value = -1
-                        previous
-                    }
-                    previous?.cancel()
+    private fun executeAsync(op: AsyncOperation) = executeAsync { op }
+
+    private fun executeAsync(create: () -> AsyncOperation?) {
+        val (job, previous) = synchronized(progressLock) {
+            val op = create() ?: return
+            val job = viewModelScope.launch(
+                ioDispatcher + exceptionHandler + CoroutineName(op.description),
+                start = CoroutineStart.LAZY
+            ) {
+                try {
                     LOG.d { "Started ${op.description}" }
-                    try {
-                        op.execute()
-                        LOG.d { "Finished ${op.description}" }
-                    } finally {
-                        synchronized(progressLock) {
-                            if (activeTask === job) {
-                                activeTask = null
-                                _progress.value = null
-                            }
+                    op.execute()
+                    LOG.d { "Finished ${op.description}" }
+                } finally {
+                    synchronized(progressLock) {
+                        if (activeTask === coroutineContext.job) {
+                            activeTask = null
+                            _progress.value = if (activeSearch?.running == true) -1 else null
                         }
                     }
                 }
             }
+            val previous = activeTask
+            activeTask = job
+            _progress.value = -1
+            job to previous
         }
+        previous?.cancel()
+        job.start()
     }
 
     private fun updateProgress(job: Job, done: Int, total: Int) {
@@ -286,18 +343,34 @@ class Model @VisibleForTesting internal constructor(
 
     @VisibleForTesting
     suspend fun updateContent(breadcrumbs: List<BreadcrumbsEntry>, entries: List<ListingEntry>) =
-        _content.emit(ListingContent(breadcrumbs, entries))
+        synchronized(progressLock) { publishListing(ListingContent(breadcrumbs, entries)) }
 
-    private inner class BrowseTask(private val uri: Uri) : AsyncOperation {
+    private fun publishListing(content: ListingContent) {
+        endSearchLocked()
+        _content.tryEmit(content)
+        visibleContent.tryEmit(content)
+    }
+
+    private inner class BrowseTask(
+        private val uri: Uri,
+        private val search: SearchSelection? = null
+    ) : AsyncOperation {
 
         override val description
             get() = "browse ${uri.takeUnless { it == Uri.EMPTY }?.toString() ?: "root"}"
 
-        override suspend fun execute() = resolveChain(uri)?.let { chain ->
-            if (chain.isNotEmpty()) {
-                updateContent(chain.filterNot { it.uri == Uri.EMPTY }, getEntries(uri))
+        override suspend fun execute() {
+            val job = currentCoroutineContext().job
+            val chain = resolveChain(uri)
+            val content = chain?.takeIf { it.isNotEmpty() }?.let {
+                ListingContent(it.filterNot { crumb -> crumb.uri == Uri.EMPTY }, getEntries(uri))
             }
-        } ?: _toPlay.send(uri)
+            synchronized(progressLock) {
+                if (activeTask !== job) return
+                if (content != null) publishListing(content)
+                if (chain == null) _toPlay.trySend(PlaybackEvent(uri, search))
+            }
+        }
     }
 
     private inner class BrowseParentTask(private val items: List<BreadcrumbsEntry>) :
@@ -317,7 +390,14 @@ class Model @VisibleForTesting internal constructor(
         private suspend fun tryBrowseAt(idx: Int): Boolean {
             val uri = items[idx].uri
             try {
-                updateContent(items.subList(0, idx + 1), getEntries(uri))
+                val job = currentCoroutineContext().job
+                val entries = getEntries(uri)
+                synchronized(progressLock) {
+                    if (activeTask ===
+                        job) {
+                        publishListing(ListingContent(items.subList(0, idx + 1), entries))
+                    }
+                }
                 return true
             } catch (e: CancellationException) {
                 throw e
@@ -330,33 +410,58 @@ class Model @VisibleForTesting internal constructor(
         }
     }
 
-    private inner class SearchTask(state: State, private val query: String) : AsyncOperation {
-        private val uri = state.uri
-        private val content = ArrayList<ListingEntry>(100)
-
-        override val description
-            get() = "search for $query at $uri"
-
-        override suspend fun execute() = try {
-            publishState()
-
-            // assume already resolved
-            providerClient.search(uri, query, object : VfsProviderClient.ListingCallback {
-                override fun onProgress(status: Schema.Status.Progress) = Unit
-                override fun onDir(dir: Schema.Content.Dir) = Unit
-                override fun onFile(file: Schema.Content.File) {
-                    content.add(makeFile(file))
-                    publishState()
+    private suspend fun collectSearch(
+        directory: Uri,
+        breadcrumbs: List<BreadcrumbsEntry>,
+        query: String,
+        generation: Long,
+    ) {
+        var attachment: VfsProviderClient.SearchAttachment? = null
+        try {
+            val lease = searchClient.attachSearch(directory, query).also { attachment = it }
+            val content = ArrayList<ListingEntry>()
+            lease.pages().collect { page ->
+                page.hits.forEachIndexed { index, file ->
+                    content.add(makeFile(file).copy(
+                        searchHit = ListingEntry.SearchHit(generation, page.offset + index),
+                    ))
                 }
-            })
-        } catch (e: Throwable) {
-            cancelSearch()
-            throw e
+                synchronized(progressLock) {
+                    val search = activeSearch
+                    if (search?.generation == generation) {
+                        search.session = lease.sessionId
+                        visibleContent.tryEmit(ListingContent(breadcrumbs, content.toList()))
+                    }
+                }
+                (page.status as? SearchSessions.Status.Failed)?.let {
+                    throw IOException(it.message)
+                }
+            }
+            synchronized(progressLock) {
+                activeSearch?.takeIf { it.generation == generation }?.let {
+                    it.running = false
+                    finishSearchProgressLocked()
+                }
+            }
+            awaitCancellation()
+        } finally {
+            synchronized(progressLock) {
+                if (activeSearch?.generation == generation) {
+                    activeSearch = null
+                    finishSearchProgressLocked()
+                    restoreListingLocked()
+                }
+            }
+            try {
+                attachment?.detach()
+            } catch (e: IOException) {
+                LOG.w(e) { "Failed to detach Browser search" }
+            }
         }
+    }
 
-        private fun publishState() {
-            _searchContent.tryEmit(SearchingContent(content.toMutableList()))
-        }
+    private fun finishSearchProgressLocked() {
+        if (activeTask == null) _progress.value = null
     }
 
     private suspend fun resolveChain(uri: Uri): List<BreadcrumbsEntry>? {

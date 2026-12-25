@@ -91,6 +91,22 @@ Playlist storage, cover-art storage, UI presentation, analytics policy.
   their own content.
   Search observers still query partial results. Failed search-directory lookups are logged and
   treated as a miss, as before.
+- The Provider also supports attached Search Sessions. Attach, detach and page reads require
+  the app UID, independently of URI grants for shared files. A live directory/query pair has
+  one worker and an ordered, append-only hit list. Each client can hold one attachment;
+  a page read supplies an offset and does not consume hits. Completion ends the worker,
+  not the session. The last detach (including on owner Binder death) removes the list
+  and cancels unfinished work. This state does not survive Provider process restart.
+  On `VfsProviderClient`, a replacement search or a resolve/list call on the same client
+  ends the previous attachment. Page collection registers for changes before the first read;
+  it rechecks a running session when notifications go quiet to detect Provider loss.
+  Finishing collection does not detach the session.
+  Session IDs are unique across Provider restarts; each attach attempt has a client-generated
+  ID so the client can detach it even if the reply is lost.
+  Failed sessions remain readable by existing attachments, but a new attachment starts a retry.
+  Unacknowledged detach calls are retried by exact token with backoff in the client process.
+  A replacement that fails before dispatch retains the previous handle. If the reply could have
+  been lost after dispatch, the client invalidates the old handle and retires both exact tokens.
 - Resolve returns an empty content cursor when the resolver yields no entry. Listing
   returns an empty content cursor only for an empty directory. An unresolved or non-directory
   listing target is reported with a directory-unavailable error row. A null primary cursor

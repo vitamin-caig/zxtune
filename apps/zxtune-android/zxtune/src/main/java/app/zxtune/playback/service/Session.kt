@@ -29,6 +29,8 @@ import app.zxtune.sound.Frequency
 import app.zxtune.sound.PcmBuffer
 import app.zxtune.sound.SamplesCount
 import app.zxtune.sound.plus
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -663,7 +665,12 @@ internal class Session(
         }
         val stream = try {
             if (direction > 0) {
-                queue.forward(current.ref).getOrThrow()
+                val tailWait = if (selection is Selection.Automatic) {
+                    750.milliseconds
+                } else {
+                    Duration.ZERO
+                }
+                queue.forward(current.ref, tailWait).getOrThrow()
             } else {
                 queue.backward(current.ref).getOrThrow()
             }

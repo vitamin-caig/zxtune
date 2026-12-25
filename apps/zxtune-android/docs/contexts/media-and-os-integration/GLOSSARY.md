@@ -14,6 +14,9 @@ _Avoid_: playback state (for the projection), session state
 The OS session object carrying the Playback Projection and receiving transport controls.
 _Avoid_: playback session, player, controller
 
+**Search Selection**:
+Optional `playFromUri` extras carrying a Search Session occurrence alongside the canonical play URI.
+
 **Media Browser Service**:
 The Android service publishing the Media Session and accepting media clients.
 _Avoid_: media service, player service

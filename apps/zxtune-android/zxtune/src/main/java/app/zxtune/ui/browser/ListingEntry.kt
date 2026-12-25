@@ -12,7 +12,14 @@ data class ListingEntry(
     val details: String?,
     val icon: Icon?,
     @field:DrawableRes val additionalIcon: Int?,
+    val searchHit: SearchHit? = null,
 ) {
+    data class SearchHit(val generation: Long, val offset: Int)
+
+    internal val rowKey: Uri
+        get() = searchHit?.let { Uri.parse("browser-search-row:${it.generation}:${it.offset}") }
+            ?: uri
+
     private val isFolder
         get() = details == null
 

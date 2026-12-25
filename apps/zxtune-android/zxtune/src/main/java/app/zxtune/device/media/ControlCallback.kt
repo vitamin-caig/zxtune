@@ -107,7 +107,10 @@ internal class ControlCallback(private val ctx: Context, private val svc: Playba
         ctrl.trackMode = it
     } ?: Unit
 
-    override fun onPlayFromUri(uri: Uri, extras: Bundle?) = svc.setNowPlaying(uri)
+    override fun onPlayFromUri(uri: Uri, extras: Bundle?) {
+        val search = searchSelectionFrom(extras)
+        if (search == null) svc.setNowPlaying(uri) else svc.setNowPlaying(uri, search)
+    }
 
     override fun release() = scope.cancel()
 

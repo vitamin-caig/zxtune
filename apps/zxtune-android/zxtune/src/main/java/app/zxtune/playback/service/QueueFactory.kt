@@ -15,6 +15,7 @@ import app.zxtune.fs.provider.Schema.Content.File
 import app.zxtune.fs.provider.VfsProviderClient
 import app.zxtune.playback.ItemRef
 import app.zxtune.playback.PlaybackControl.SequenceMode
+import app.zxtune.playback.SearchSelection
 import app.zxtune.playback.service.QueueSource.QueueResult
 import app.zxtune.playback.service.QueueSource.Traversal
 import app.zxtune.playlist.PlaylistQuery
@@ -45,12 +46,22 @@ internal fun ItemRef.sameOccurrence(other: ItemRef): Boolean = when {
 }
 
 internal object QueueFactory {
-    fun create(context: Context, uri: Uri, navigation: NavigationMode, loadSlot: Mutex): Queue =
-        if (PlaylistQuery.isPlaylistUri(uri)) {
-            createPlaylistQueue(context, navigation, loadSlot)
-        } else {
-            fileOrFeed(context, loadSlot, navigation = navigation::snapshot)
+    fun create(
+        context: Context,
+        uri: Uri,
+        navigation: NavigationMode,
+        loadSlot: Mutex,
+        search: SearchSelection? = null,
+    ): Queue = if (search != null) {
+        val vfs = VfsProviderClient(context)
+        Queue(noTracks = context.getString(R.string.no_tracks_found), loadSlot = loadSlot) {
+            SearchQueue(vfs, it, search)
         }
+    } else if (PlaylistQuery.isPlaylistUri(uri)) {
+        createPlaylistQueue(context, navigation, loadSlot)
+    } else {
+        fileOrFeed(context, loadSlot, navigation = navigation::snapshot)
+    }
 
     fun fileOrFeed(
         context: Context,
@@ -91,8 +102,8 @@ internal object QueueFactory {
 
         override suspend fun captureOrder(anchor: ItemRef) = routeFor().captureOrder(anchor)
 
-        override fun release() {
-            route?.release()
+        override suspend fun closeSource() {
+            route?.closeSource()
         }
 
         private suspend fun routeFor() = route ?: resolveRoute().also { route = it }
@@ -102,7 +113,7 @@ internal object QueueFactory {
             val previous = route
             return resolveRoute().also {
                 route = it
-                previous?.release()
+                previous?.closeSource()
             }
         }
 

@@ -6,13 +6,15 @@ import app.zxtune.R
 import app.zxtune.TestUtils.mockCollectorOf
 import app.zxtune.fail
 import app.zxtune.fs.provider.Schema
+import app.zxtune.fs.provider.SearchSessions
 import app.zxtune.fs.provider.VfsProviderClient
+import app.zxtune.playback.SearchSelection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -27,6 +29,7 @@ import org.junit.runner.RunWith
 import org.mockito.kotlin.KInOrder
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argThat
+import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.clearInvocations
 import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.doReturn
@@ -109,7 +112,8 @@ class ModelTest {
     private val vfsClient = mock<VfsProviderClient> {
         on { observeNotifications(any()) } doReturn emptyFlow()
     }
-    private val underTest = Model(mock(), vfsClient, dispatcher, dispatcher)
+    private val searchClient = mock<VfsProviderClient>()
+    private val underTest = Model(mock(), vfsClient, dispatcher, dispatcher, searchClient)
     private val stateObserver = testScope.mockCollectorOf(underTest.state)
     private val progressObserver = testScope.mockCollectorOf(underTest.progress)
     private val notificationsObserver = testScope.mockCollectorOf(underTest.notification)
@@ -117,6 +121,7 @@ class ModelTest {
     private val playbacksObserver = testScope.mockCollectorOf(underTest.playbackEvents)
     private val allMocks = arrayOf(
         vfsClient,
+        searchClient,
         stateObserver,
         progressObserver,
         notificationsObserver,
@@ -184,16 +189,24 @@ class ModelTest {
 
     @Test
     fun `search initial`() {
+        val lease = mock<VfsProviderClient.SearchAttachment> {
+            on { pages(0) } doReturn
+                flowOf(SearchSessions.Page(0, emptyList(), SearchSessions.Status.Complete))
+        }
+        searchClient.stub { on { attachSearch(Uri.EMPTY, testQuery) } doReturn lease }
         execute {
             search(testQuery)
         }
-        inOrder(vfsClient, progressObserver) {
+        inOrder(searchClient, progressObserver) {
             verify(progressObserver).invoke(-1)
-            verifyBlocking(vfsClient) {
-                search(eq(Uri.EMPTY), eq(testQuery), any())
+            verifyBlocking(searchClient) {
+                attachSearch(Uri.EMPTY, testQuery)
             }
             verify(progressObserver).invoke(null)
         }
+        execute { cancelSearch() }
+        verifyBlocking(lease) { detach() }
+        clearInvocations(stateObserver)
     }
 
     @Test
@@ -226,7 +239,7 @@ class ModelTest {
             }
             verify(progressObserver).invoke(50)
             verify(progressObserver).invoke(100)
-            verify(playbacksObserver).invoke(testUri)
+            verify(playbacksObserver).invoke(Model.PlaybackEvent(testUri))
             verify(progressObserver).invoke(null)
         }
     }
@@ -250,7 +263,7 @@ class ModelTest {
             verifyBlocking(vfsClient) { resolveForBrowse(eq(testUri), any()) }
             verify(progressObserver).invoke(0)
             verify(progressObserver).invoke(50)
-            verify(playbacksObserver).invoke(testUri)
+            verify(playbacksObserver).invoke(Model.PlaybackEvent(testUri))
             verify(progressObserver).invoke(null)
         }
     }
@@ -473,74 +486,99 @@ class ModelTest {
         verify(stateObserver, times(1)).invoke(any())
     }
 
-    // Published state has no query field since it's for filtering
     @Test
-    fun `search with state`() {
-        val noResultQuery = "Unused"
-        val matchedContent = listOf(testContent[1], testContent[2])
+    fun `duplicate search rows keep their occurrence after filtering and stale taps are ignored`() {
+        val files = listOf("one", "two").map {
+            Schema.Content.File(testUri, it, "", null, "", Schema.Content.File.Type.TRACK)
+        }
+        val lease = mock<VfsProviderClient.SearchAttachment> {
+            on { sessionId } doReturn "session"
+            on { pages(0) } doReturn
+                flowOf(SearchSessions.Page(0, files, SearchSessions.Status.Complete))
+        }
+        searchClient.stub { on { attachSearch(testUri, testQuery) } doReturn lease }
         vfsClient.stub {
-            on { search(any(), eq(testQuery), any()) } doAnswer {
-                with(it.getArgument<VfsProviderClient.ListingCallback>(2)) {
-                    CoroutineScope(dispatcher).launch {
-                        matchedContent.forEach { entry ->
-                            delay(1000)
-                            feed(entry)
-                        }
-                    }
-                    dispatcher.scheduler.advanceUntilIdle()
-                }
+            on { resolveForBrowse(eq(testUri), any()) } doAnswer {
+                it.getArgument<VfsProviderClient.ListingCallback>(1).onFile(files.first())
             }
         }
         setContent(testParents, testContent)
-        execute {
-            search(noResultQuery)
-        }
-        execute {
-            search(testQuery)
-        }
-        inOrder(vfsClient, stateObserver, progressObserver) {
-            // setContent
-            verifyState(testParents, testContent)
-            verify(progressObserver).invoke(-1)
-            verifyBlocking(vfsClient) { search(eq(testUri), eq(noResultQuery), any()) }
-            verify(progressObserver).invoke(null)
-            verify(stateObserver).invoke(matchState(testUri, testParents))
+        execute { search(testQuery) }
+        execute { filter = "two" }
+        val states = argumentCaptor<Model.State>()
+        verify(stateObserver, org.mockito.kotlin.atLeastOnce()).invoke(states.capture())
+        val row = states.lastValue.entries.single()
+        assertEquals(1, row.searchHit?.offset)
+        assertEquals(testParents, states.lastValue.breadcrumbs)
+        execute { browse(row) }
+        verify(
+            playbacksObserver
+        ).invoke(Model.PlaybackEvent(testUri, SearchSelection(testUri, testQuery, "session", 1)))
+        verifyBlocking(lease, never()) { detach() }
+        execute { cancelSearch() }
+        execute { browse(row) }
+        verifyBlocking(lease) { detach() }
+        verifyBlocking(searchClient) { attachSearch(testUri, testQuery) }
+        verifyBlocking(vfsClient) { resolveForBrowse(eq(testUri), any()) }
+        verify(vfsClient).observeNotifications(testUri)
+        clearInvocations(stateObserver, progressObserver)
+    }
 
-            verify(progressObserver).invoke(-1)
-            verifyBlocking(vfsClient) { search(eq(testUri), eq(testQuery), any()) }
-            verify(stateObserver).invoke(matchState(testUri, testParents))
-            verify(stateObserver).invoke(
-                matchState(
-                    testUri,
-                    testParents,
-                    matchedContent.subList(0, 1)
-                )
-            )
-            verify(stateObserver).invoke(matchState(testUri, testParents, matchedContent))
-            verify(progressObserver).invoke(null)
+    @Test
+    fun `search failure does not abandon a hit already accepted for resolve`() {
+        val failSearch = CompletableDeferred<Unit>()
+        val finishResolve = CompletableDeferred<Unit>()
+        val hit = Schema.Content.File(testUri, "hit", "", null, "", Schema.Content.File.Type.TRACK)
+        val lease = mock<VfsProviderClient.SearchAttachment> {
+            on { sessionId } doReturn "session"
+            on { pages(0) } doReturn flow {
+                emit(SearchSessions.Page(0, listOf(hit), SearchSessions.Status.Running))
+                failSearch.await()
+                emit(SearchSessions.Page(1, emptyList(), SearchSessions.Status.Failed("failed")))
+            }
         }
+        searchClient.stub { on { attachSearch(testUri, testQuery) } doReturn lease }
+        vfsClient.stub {
+            onBlocking { resolveForBrowse(eq(testUri), any()) } doSuspendableAnswer {
+                finishResolve.await()
+                it.getArgument<VfsProviderClient.ListingCallback>(1).onFile(hit)
+            }
+        }
+        setContent(testParents, testContent)
+        execute { search(testQuery) }
+        val states = argumentCaptor<Model.State>()
+        verify(stateObserver, org.mockito.kotlin.atLeastOnce()).invoke(states.capture())
+        execute { browse(states.lastValue.entries.single()) }
+        execute { failSearch.complete(Unit) }
+        execute { finishResolve.complete(Unit) }
+        verifyBlocking(searchClient) { attachSearch(testUri, testQuery) }
+        verifyBlocking(vfsClient) { resolveForBrowse(eq(testUri), any()) }
+        verify(vfsClient).observeNotifications(testUri)
+        verify(errorsObserver).invoke("failed")
+        verify(playbacksObserver).invoke(
+            Model.PlaybackEvent(testUri, SearchSelection(testUri, testQuery, "session", 0))
+        )
+        verifyBlocking(lease) { detach() }
+        clearInvocations(stateObserver, progressObserver)
     }
 
     @Test
     fun `search failed`() {
         val err = IllegalArgumentException("Fail")
-        vfsClient.stub {
-            on { search(any(), any(), any()) } doThrow err
+        searchClient.stub {
+            on { attachSearch(any(), any()) } doThrow err
         }
         setContent(testParents, testContent)
         execute {
             search(testQuery)
         }
-        inOrder(vfsClient, stateObserver, progressObserver, errorsObserver) {
-            // setContent
-            verifyState(testParents, testContent)
-            verify(progressObserver).invoke(-1)
-            verifyBlocking(vfsClient) { search(eq(testUri), eq(testQuery), any()) }
-            verify(progressObserver).invoke(null)
-            verify(errorsObserver).invoke(checkNotNull(err.message))
-            verify(stateObserver).invoke(matchState(testUri, testParents))
-            verify(stateObserver).invoke(matchState(testUri, testParents, testContent))
-        }
+        verifyBlocking(searchClient) { attachSearch(testUri, testQuery) }
+        verify(errorsObserver).invoke(checkNotNull(err.message))
+        verify(vfsClient).observeNotifications(testUri)
+        val states = argumentCaptor<Model.State>()
+        verify(stateObserver, org.mockito.kotlin.atLeastOnce()).invoke(states.capture())
+        assertEquals(testContent, states.lastValue.entries)
+        clearInvocations(progressObserver)
     }
 
     @Test
@@ -591,7 +629,7 @@ class ModelTest {
             verify(progressObserver).invoke(-1)
             verifyBlocking(vfsClient) { resolveForBrowse(eq(slowUri), any()) }
             verifyBlocking(vfsClient) { resolveForBrowse(eq(testUri), any()) }
-            verify(playbacksObserver).invoke(testUri)
+            verify(playbacksObserver).invoke(Model.PlaybackEvent(testUri))
             verify(progressObserver).invoke(null)
         }
         verifyNoMoreInteractions(progressObserver)

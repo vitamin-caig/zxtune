@@ -29,6 +29,7 @@ _Avoid_: playlist view model, queue model
 
 **Listing Entry**:
 A Browser presentation item for a VFS Entry, with display metadata and icons.
+Search entries also carry the original occurrence; filtering does not renumber it.
 _Avoid_: item, row, file (when meaning presentation)
 
 **Breadcrumb**:

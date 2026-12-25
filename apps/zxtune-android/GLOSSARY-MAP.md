@@ -12,24 +12,24 @@ relationships; contexts are not packages or processes.
 - [VFS & Browsing](./docs/contexts/vfs-and-browsing/GLOSSARY.md): virtual file tree,
    roots, archive overlay/index, content cache, VFS Port, full and browser resolve,
     result-only resolve and listing, client-scoped progress, directory-unavailable errors,
-    and listing-change observers (publishing TODO).
+     app-only Search Sessions, and listing-change observers (publishing TODO).
    Passive resolves do not populate the resolved-object cache.
 - [Remote Catalogs](./docs/contexts/remote-catalogs/GLOSSARY.md): per-source remote
   metadata, cached catalogs, fetch/refresh.
 - [Playlist](./docs/contexts/playlist/GLOSSARY.md): durable ordered Playlist, Playlist
   Port, Saved Playlist files.
 - [Playback](./docs/contexts/playback/GLOSSARY.md): Playback Session and fixed-source Transport,
-   File, Feed and Playlist Queues, iteration, Navigation Mode, Sequence, Playback, Renderer Session,
+    File, Feed, Search and Playlist Queues, iteration, Navigation Mode, Sequence, Playback, Renderer Session,
     Item Reference, Items Channel, Candidate Occurrence, PCM Source, Source Token, Property Bundle, Output Run, Audio Output,
   PCM Slice, Frame Count, Frame Index, Playback Head, Timeline, Position Hold, Position Rebase
    and Transition Watch through final drain; Spectrum Demand, Capture Segment and Retained Spectrum.
     The Load Slot is shared across service instances. Track Loop is set through playback
     controls, not a Property Bundle.
 - [Media & OS Integration](./docs/contexts/media-and-os-integration/GLOSSARY.md):
-   MediaSession, Playback and Seek Projections, Visualizer Port (Spectrum and
+   MediaSession, Search Selection, Playback and Seek Projections, Visualizer Port (Spectrum and
    Tracker), notifications, widget, audio focus.
 - [UI Shell](./docs/contexts/ui-shell/GLOSSARY.md): activities, pages, presentation
-   models, selection, navigation, active-task Browser progress, Seek Control
+  models, selection, navigation, Browser search occurrences and active-task progress, Seek Control
   and the Spectrum and Tracker Displays.
 - [Cover Art](./docs/contexts/cover-art/GLOSSARY.md): Picture storage, resolution and
   bitmap-loading primitives; consumers own caches.

@@ -126,6 +126,14 @@ Not responsibilities: MediaSession, notifications, widgets, audio focus and OS p
 - `FileQueue` follows folder, archive sibling and saved-playlist order. Archive siblings take
   precedence over feed ancestry. Missing anchors end traversal. Navigation skips directories
   and multitrack containers.
+- `SearchQueue` routes Search Selections before sibling discovery. It owns its own VFS attachment
+  and traverses ordered hit occurrences, including duplicates, while skipping containers. A stale
+  handoff plays the selected URI without waiting for search completion, and navigation anchors to
+  the first matching URI in the replacement session, never the old offset or physical siblings.
+  At a running tail, manual Next makes no move; automatic advance can wait up to 750 ms for more
+  hits outside queue serialization and the shared load slot. A later traversal can see new hits.
+  The timeout does not wait for an unresponsive observer or page read to return.
+  Search order is independent of Shuffle; Search Sessions are not persisted on playback restore.
 - `FeedQueue` uses the nearest feed ancestor and seeds history with the exact selection
   when there is one. It discards repeat IDs before offering them for loading. Five
   consecutive duplicates stop new draws without an error; existing history remains navigable.
@@ -138,8 +146,7 @@ Not responsibilities: MediaSession, notifications, widgets, audio focus and OS p
   traversals keep their order. A directory-unavailable result keeps the previous view and is retried
   on the next move; an empty listing removes all members. No provider response is an I/O failure.
   An unavailable saved playlist directory yields an empty queue. Feeds and saved playlists keep their
-  own order. There is no filesystem watcher; Browser refresh and live search queues are not
-  implemented.
+  own order. There is no filesystem watcher or automatic Browser listing refresh.
 - `PlaylistSource` takes one ordered snapshot per fresh Ordered or Looped navigation.
   Shuffle uses a view created on the first move after entering Shuffle. Playlist edits refresh
   the view on fresh navigation: removals keep survivor order and their former positions as anchors;
@@ -151,7 +158,7 @@ Not responsibilities: MediaSession, notifications, widgets, audio focus and OS p
   The loader uses Playlist metadata for title, author and duration and the live module
   for program, comment, strings and size (`playback/service/PlaylistQueue.kt`,
   `playback/service/ItemLoader.kt`).
-- Playlist, file and feed sources share the `Queue` stream and cancellation lifecycle
+- Playlist, file, feed and search sources share the `Queue` stream and cancellation lifecycle
   (`playback/service/Queue.kt`, `playback/service/QueueFactory.kt`).
 - **Navigation Mode** is `Ordered`, `Looped` or `Shuffle` (code: `SequenceMode`),
   persisted as `playlist.navigation_mode` (`playback/PlaybackControl.kt`,

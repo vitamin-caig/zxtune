@@ -463,7 +463,6 @@ class SessionTest {
 
             override suspend fun refresh(item: ItemRef) = item.also { ++refreshes }
             override fun cancel() = Unit
-            override fun release() = Unit
         })
 
         val source = createSource()
@@ -1185,7 +1184,7 @@ class SessionTest {
         override suspend fun refresh(item: ItemRef) = item
         override fun cancel() = Unit
 
-        override fun release() {
+        override suspend fun closeSource() {
             ++releases
             check(!failOnRelease) { "source release failed" }
         }

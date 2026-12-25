@@ -1518,8 +1518,6 @@ class ServiceLocalTest {
         override suspend fun captureOrder(anchor: ItemRef) = order
         override suspend fun refresh(item: ItemRef) = item
         override fun cancel() = Unit
-
-        override fun release() = Unit
     }
 
     private fun sourcesFor(

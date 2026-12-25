@@ -62,6 +62,13 @@ A VFS operation finding files under a directory via a source Search engine or a 
 scan.
 _Avoid_: filter (reserved for UI), query (reserved for VFS Query)
 
+**Search Session**:
+The Provider-owned worker and ordered hits for a directory and search text. Clients
+read pages independently. The session remains available until the last client detaches,
+even after the worker finishes.
+Each occurrence is identified by its offset within that session, not by its VFS URI.
+Attach, detach and page reads are app-only, independently of file-sharing grants.
+
 **Archive View**:
 The VFS facade exposing archive contents as directories and files.
 _Avoid_: archive browser, virtual archive

@@ -48,7 +48,12 @@ this context only launches them.
 - Parent navigation browses the global root with at most one breadcrumb. Otherwise it
   lists saved ancestors nearest first, skipping listing failures but propagating
   cancellation. An empty listing succeeds (`ui/browser/Model.kt`).
-- Search streams partial results containing only files (`ui/browser/Model.kt`).
+- Search reads partial file results from a dedicated VFS Search attachment. The Browser keeps it
+  through completion, and releases it on replacement, dismissal, committed Browse departure or
+  Model clear. Each Listing Entry retains its original occurrence through filtering; stale bound
+  rows are ignored. Activation still resolves with archive indexing: containers open normally,
+  and only playable hits send a Search Selection. Search does not add breadcrumbs or a Back step
+  (`ui/browser/Model.kt`, `BrowserFragment.kt`).
 - The fragment owns breadcrumbs, listing, root shortcut, search view, selection tracking
   and progress/notification/error presentation (`BrowserFragment.kt`).
 - The selection "add" action goes through the System Services permission gate and then

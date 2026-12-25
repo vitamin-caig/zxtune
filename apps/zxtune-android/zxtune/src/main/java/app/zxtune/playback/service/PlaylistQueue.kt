@@ -77,7 +77,7 @@ private class PlaylistSource(
         PlaylistRef(row.uri, row.track)
     }
 
-    override fun release() {
+    override suspend fun closeSource() {
         observer?.release()
     }
 
