@@ -5,4 +5,10 @@
         <attr name="spectrumMaxBarsCount" format="integer" />
         <attr name="spectrumMinBarWidth" format="dimension" />
     </declare-styleable>
+    <declare-styleable name="TrackerPatternView">
+        <attr name="android:textColor" />
+        <attr name="android:textSize" />
+        <attr name="trackerMinTextSize" format="dimension" />
+        <attr name="android:colorBackground" />
+    </declare-styleable>
 </resources>

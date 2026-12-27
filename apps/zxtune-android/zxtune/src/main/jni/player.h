@@ -13,6 +13,7 @@
 #include "apps/zxtune-android/zxtune/src/main/jni/storage.h"
 
 #include "module/holder.h"
+#include "module/state.h"
 #include "parameters/container.h"
 
 #include <jni.h>
@@ -32,6 +33,7 @@ namespace Player
     virtual Parameters::Container& GetParameters() const = 0;
 
     virtual uint_t GetPosition() const = 0;
+    virtual std::optional<Module::TrackState> GetTrackPosition() const = 0;
     virtual void Analyze(std::span<uint8_t> levels) const = 0;
 
     virtual bool Render(uint_t samples, int16_t* buffer) = 0;

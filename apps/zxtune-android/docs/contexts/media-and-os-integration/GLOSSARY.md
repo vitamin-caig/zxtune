@@ -38,7 +38,10 @@ A hardware or software transport input delivered through the OS.
 _Avoid_: key, control
 
 **Visualizer Port**:
-The cross-process AIDL contract that fills requested spectrum levels without returning a count.
+AIDL Binder in MediaSession extras for a spectrum buffer fill, Tracking State and Pattern Presentation.
+It transports Playback data; it does not own the current item or its generation.
+Binder read failures propagate to the caller.
+Playback Generation is a signed 32-bit token; client and service must use the same wire format.
 _Avoid_: visualizer service, analyzer
 
 **Persistent Storage**:

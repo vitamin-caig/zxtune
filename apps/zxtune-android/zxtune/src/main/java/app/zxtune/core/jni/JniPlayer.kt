@@ -20,6 +20,26 @@ internal class JniPlayer(handleVal: Int) : Player {
 
     external override fun analyze(levels: ByteArray)
 
+    private val trackFields = IntArray(6)
+
+    override val trackPosition: Player.TrackPosition?
+        get() = synchronized(trackFields) {
+            if (readTrackPosition(trackFields) == trackFields.size) {
+                Player.TrackPosition(
+                    position = trackFields[0],
+                    pattern = trackFields[1],
+                    line = trackFields[2],
+                    tempo = trackFields[3],
+                    quirk = trackFields[4],
+                    channels = trackFields[5],
+                )
+            } else {
+                null
+            }
+        }
+
+    private external fun readTrackPosition(out: IntArray): Int
+
     override var position: TimeStamp
         get() = TimeStamp.fromMilliseconds(positionMs.toLong())
         set(pos) {

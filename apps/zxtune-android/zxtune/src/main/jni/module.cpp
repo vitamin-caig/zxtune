@@ -21,6 +21,7 @@
 #include "core/data_location.h"
 #include "core/service.h"
 #include "module/additional_files.h"
+#include "module/track_presentation.h"
 #include "tools/progress_callback.h"
 
 #include "contract.h"
@@ -367,6 +368,21 @@ EXPORTED jobject JNICALL Java_app_zxtune_core_jni_JniModule_createPlayer(JNIEnv*
     const auto moduleHandle = NativeModuleJni::GetHandle(env, self);
     const auto module = Module::Storage::Instance().Get(moduleHandle);
     return Player::Create(env, *module, samplerate);
+  });
+}
+
+EXPORTED jstring JNICALL Java_app_zxtune_core_jni_JniModule_getPatternPresentation(JNIEnv* env, jobject self,
+                                                                                   jint pattern)
+{
+  return Jni::Call(env, [=]() -> jstring {
+    Jni::CheckArgument(pattern >= 0, "Negative pattern index");
+    // A pattern request can race with release when the playback item changes.
+    const auto module = Module::Storage::Instance().Find(NativeModuleJni::GetHandle(env, self));
+    if (const auto* presentation = dynamic_cast<const Module::TrackPresentation*>(module.get()))
+    {
+      return Jni::MakeJstring(env, presentation->GetPattern(static_cast<uint_t>(pattern)));
+    }
+    return nullptr;
   });
 }
 

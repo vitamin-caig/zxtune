@@ -5,10 +5,16 @@ import android.os.DeadObjectException
 import android.os.IBinder
 import android.os.Parcel
 import android.os.RemoteException
+import app.zxtune.core.Player
+import app.zxtune.playback.TrackingState
 import app.zxtune.playback.Visualizer
 import app.zxtune.playback.stubs.VisualizerStub
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -18,19 +24,55 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class VisualizerProxyTest {
     @Test
-    fun `Binder reply fills the caller buffer without a count`() {
-        var source: Visualizer = object : Visualizer {
-            override fun getSpectrum(levels: ByteArray) = levels.fill(30)
+    fun `independent clients compare by Binder endpoint`() {
+        val first = VisualizerProxy.getServer(VisualizerStub)
+        val second = VisualizerProxy.getServer(VisualizerStub)
+        val client = VisualizerProxy.getClient(first)
+        val sameEndpoint = VisualizerProxy.getClient(first)
+        assertNotSame(client, sameEndpoint)
+        assertEquals(client, sameEndpoint)
+        assertEquals(client.hashCode(), sameEndpoint.hashCode())
+        assertNotEquals(client, VisualizerProxy.getClient(second))
+        val descriptor = requireNotNull(first.interfaceDescriptor)
+        val alias = Binder().apply {
+            attachInterface(first.queryLocalInterface(descriptor), descriptor)
         }
-        val client = remoteClient(object : Visualizer {
-            override fun getSpectrum(levels: ByteArray) = source.getSpectrum(levels)
+        assertEquals(client, VisualizerProxy.getClient(alias))
+    }
+
+    @Test
+    fun `tracking data uses the remote parcel path`() {
+        val position = Player.TrackPosition(1, 2, 3, 4, 5, 6)
+        val state = TrackingState(TrackingState.Generation(Int.MIN_VALUE), position)
+        var current: TrackingState? = state
+        val server = VisualizerProxy.getServer(object : Visualizer {
+            override fun getSpectrum(levels: ByteArray) = levels.fill(42)
+
+            override fun getTrackingState() = current
+
+            override fun getPatternPresentation(
+                generation: TrackingState.Generation,
+                pattern: Int
+            ) = when {
+                generation != current?.generation -> null
+                pattern == position.pattern -> "00 row\n01 row"
+                else -> ""
+            }
         })
-        val levels = ByteArray(3) { 50 }
+        val client = remoteClient(server)
+
+        val levels = ByteArray(1)
         client.getSpectrum(levels)
-        assertArrayEquals(ByteArray(3) { 30 }, levels)
-        source = VisualizerStub
-        client.getSpectrum(levels)
-        assertArrayEquals(ByteArray(3), levels)
+        assertArrayEquals(byteArrayOf(42), levels)
+        val tracking = requireNotNull(client.getTrackingState())
+        assertEquals(state, tracking)
+        val text = client.getPatternPresentation(tracking.generation, tracking.position.pattern)
+        assertEquals("00 row\n01 row", text)
+        assertEquals("", client.getPatternPresentation(state.generation, 3))
+        assertNull(client.getPatternPresentation(TrackingState.Generation(Int.MAX_VALUE), 2))
+        current = null
+        assertNull(client.getTrackingState())
+        assertNull(client.getPatternPresentation(state.generation, 2))
     }
 
     @Test
@@ -52,43 +94,57 @@ class VisualizerProxyTest {
     }
 
     @Test
-    fun `provider failure clears the buffer even after a partial write`() {
-        val provider = object : Visualizer {
+    fun `server spectrum failure propagates instead of returning silence`() {
+        val provider = object : Visualizer by VisualizerStub {
             override fun getSpectrum(levels: ByteArray) {
                 levels[0] = 30
-                error("provider lost")
+                throw IllegalArgumentException("provider lost")
             }
         }
-        val client = remoteClient(provider)
+        val client = remoteClient(VisualizerProxy.getServer(provider))
         val levels = ByteArray(3) { 50 }
-        client.getSpectrum(levels)
-        assertArrayEquals(ByteArray(3), levels)
+        assertThrows(IllegalArgumentException::class.java) { client.getSpectrum(levels) }
+        assertArrayEquals(ByteArray(3) { 50 }, levels)
+    }
+
+    private fun remoteClient(server: IBinder) = VisualizerProxy.getClient(object : Binder() {
+        override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int) =
+            server.transact(code, data, reply, flags)
+    })
+
+    @Test
+    fun `tracking argument errors propagate`() {
+        val remoteError = VisualizerProxy.getClient(object : Binder() {
+            override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
+                requireNotNull(reply).writeException(IllegalArgumentException("invalid argument"))
+                return true
+            }
+        })
+        assertThrows(IllegalArgumentException::class.java) {
+            remoteError.getPatternPresentation(TrackingState.Generation(1), -1)
+        }
     }
 
     @Test
-    fun `remote exception clears the buffer`() {
-        val levels = ByteArray(3) { 50 }
-        failingClient(RemoteException("request failed")).getSpectrum(levels)
-        assertArrayEquals(ByteArray(3), levels)
-    }
-
-    @Test
-    fun `dead binder still throws`() {
-        val client = failingClient(DeadObjectException())
-        assertThrows(IllegalStateException::class.java) { client.getSpectrum(ByteArray(1)) }
-    }
-
-    private fun failingClient(error: RemoteException): Visualizer =
-        VisualizerProxy.getClient(object : Binder() {
-            override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean =
-                throw error
-        })
-
-    private fun remoteClient(provider: Visualizer): Visualizer {
-        val server: IBinder = VisualizerProxy.getServer(provider)
-        return VisualizerProxy.getClient(object : Binder() {
-            override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int) =
-                server.transact(code, data, reply, flags)
-        })
+    fun `all client reads propagate Binder failures unchanged`() {
+        for (failure in listOf(RemoteException("read failed"), DeadObjectException())) {
+            val client = VisualizerProxy.getClient(object : Binder() {
+                override fun onTransact(
+                    code: Int,
+                    data: Parcel,
+                    reply: Parcel?,
+                    flags: Int,
+                ): Boolean = throw failure
+            })
+            assertSame(failure, assertThrows(RemoteException::class.java) {
+                client.getSpectrum(ByteArray(1))
+            })
+            assertSame(failure, assertThrows(RemoteException::class.java) {
+                client.getTrackingState()
+            })
+            assertSame(failure, assertThrows(RemoteException::class.java) {
+                client.getPatternPresentation(TrackingState.Generation(1), 0)
+            })
+        }
     }
 }

@@ -63,6 +63,7 @@ namespace Jni
 
   using AutoByteArray = AutoArray<jbyteArray, uint8_t>;
   using AutoShortArray = AutoArray<jshortArray, int16_t>;
+  using AutoIntArray = AutoArray<jintArray, int32_t>;
 
   inline jbyteArray MakeByteArray(JNIEnv* env, Binary::View data)
   {

@@ -25,6 +25,8 @@ internal class JniModule(handleVal: Int) : Module {
 
     external override fun createPlayer(samplerate: Int): Player
 
+    external override fun getPatternPresentation(pattern: Int): String?
+
     external override fun getProperty(name: String, defVal: Long): Long
 
     external override fun getProperty(name: String, defVal: String): String

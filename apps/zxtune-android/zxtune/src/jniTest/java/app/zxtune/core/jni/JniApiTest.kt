@@ -1,5 +1,6 @@
 package app.zxtune.core.jni
 
+import app.zxtune.TimeStamp
 import app.zxtune.core.Module
 import app.zxtune.core.ModuleAttributes
 import app.zxtune.core.ResolvingException
@@ -8,6 +9,7 @@ import app.zxtune.use
 import java.nio.ByteBuffer
 import org.junit.Assert
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -64,6 +66,96 @@ class JniApiTest {
         assertUnresolvable(archive, "coop-Jeffie")
         assertUnresolvable(archive, "nonexistent.pt3")
         assertTitle(archive, "coop-Jeffie/bass sorrow.pt3", "bass sorrow")
+    }
+
+    @Test
+    fun `tracker position follows the renderer even with buffered PCM`() {
+        api.loadModule(readFile("archive"), "auricom.pt3").use {
+            val module = this
+            assertEquals("", getPatternPresentation(Int.MAX_VALUE))
+            Assert.assertThrows(IllegalArgumentException::class.java) {
+                getPatternPresentation(-1)
+            }
+            createPlayer(44100).use {
+                val initial = requireNotNull(trackPosition)
+                val (order, pattern, line, tempo, quirk, channels) = initial
+                assertEquals(0, order)
+                assertEquals(0, pattern)
+                assertEquals(0, line)
+                assertTrue(tempo > 1)
+                assertEquals(0, quirk)
+                assertTrue(channels in 0..3)
+                val text = requireNotNull(module.getPatternPresentation(pattern))
+                assertTrue(text.isNotEmpty() && !text.endsWith('\n'))
+                assertTrue(text.lineSequence().first().startsWith("00"))
+
+                // PT3 at 50 Hz: a two-sample read renders a whole frame and buffers its tail.
+                val frame = ShortArray(2 * 44100 / 50)
+                assertTrue(render(ShortArray(2)))
+                assertEquals(initial.copy(quirk = 1), trackPosition)
+                assertTrue(render(ShortArray(frame.size - 2)))
+                assertEquals(initial.copy(quirk = 1), trackPosition)
+                repeat(tempo - 1) { assertTrue(render(frame)) }
+                val next = requireNotNull(trackPosition)
+                assertEquals(1, next.line)
+                assertEquals(0, next.quirk)
+                assertTrue(text.lines()[next.line].startsWith("01"))
+
+                position = TimeStamp.fromMilliseconds(0)
+                assertEquals(initial, trackPosition)
+
+                val maxBuffers = module.duration.toMilliseconds() / 100 + 2
+                // The fixture's fourth order entry points to pattern 5.
+                assertTrue((0 until maxBuffers * 5).any {
+                    assertTrue(render(frame))
+                    trackPosition?.position == 3
+                })
+                val later = requireNotNull(trackPosition)
+                assertEquals(5, later.pattern)
+                assertEquals(3, later.channels)
+            }
+        }
+    }
+
+    @Test
+    fun `native tracking snapshot fills only the fields that fit`() {
+        val readFields = JniPlayer::class.java.getDeclaredMethod(
+            "readTrackPosition",
+            IntArray::class.java,
+        ).apply { isAccessible = true }
+        api.loadModule(readFile("archive"), "auricom.pt3").use {
+            createPlayer(44100).use {
+                val (order, pattern, line, tempo, quirk, channels) = requireNotNull(trackPosition)
+                val expected = intArrayOf(order, pattern, line, tempo, quirk, channels)
+                for (size in listOf(0, 1, 5, 6, 8)) {
+                    val output = IntArray(size) { -1 }
+                    val written = minOf(size, expected.size)
+                    assertEquals(written, readFields.invoke(this, output))
+                    Assert.assertArrayEquals(
+                        IntArray(size) { if (it < written) expected[it] else -1 },
+                        output,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `released tracker module no longer exposes pattern text`() {
+        val module = api.loadModule(readFile("archive"), "auricom.pt3")
+        module.release()
+        assertNull(module.getPatternPresentation(0))
+    }
+
+    @Test
+    fun `non-tracker playback has no pattern text or tracking snapshot`() {
+        api.loadModule(readFile("coverart_flac"), "").use {
+            assertNull(getPatternPresentation(0))
+            createPlayer(44100).use {
+                assertTrue(render(ShortArray(2)))
+                assertNull(trackPosition)
+            }
+        }
     }
 
     @Test

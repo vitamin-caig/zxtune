@@ -73,6 +73,14 @@ again on the trailing dispatch. Never rebuild a guard from a raw pointer mid-wor
 - `apps/zxtune-qt/playlist/supp/scanner.cpp`,
   `apps/zxtune-qt/supp/playback_supp.cpp` - scanner and backend callback threads.
 
+## Tracking tooltip
+
+`ui/controls/status_control.cpp` uses live track state to highlight the playing row on hover.
+A shared `TrackPresentation` keeps the holder alive while `GetPattern` runs on the IO pool.
+The UI thread caches one pattern and accepts results only for its pending presentation and
+pattern index. Stop clears the cache and pending request but preserves hover across track
+switches. The tooltip stays hidden until both live track state and nonempty text are available.
+
 ## Build
 
 Built by repo-wide GNU make from `apps/zxtune-qt/Makefile`; binary `zxtune-qt`.

@@ -280,7 +280,14 @@ namespace
 
     uint_t GetPosition() const override
     {
+      const std::scoped_lock lock(RendererLock);
       return Renderer->GetState().At.CastTo<Player::TimeBase>().Get();
+    }
+
+    std::optional<Module::TrackState> GetTrackPosition() const override
+    {
+      const std::scoped_lock lock(RendererLock);
+      return Renderer->GetState().Track;
     }
 
     void Analyze(std::span<uint8_t> levels) const override
@@ -318,6 +325,7 @@ namespace
 
     void Seek(uint_t pos) override
     {
+      const std::scoped_lock lock(RendererLock);
       Renderer->SetPosition(Time::Instant<Player::TimeBase>(pos));
     }
 
@@ -336,6 +344,7 @@ namespace
   private:
     Sound::Chunk RenderNextFrame()
     {
+      const std::scoped_lock lock(RendererLock);
       const Time::Timer timer;
       auto chunk = Renderer->Render();
       RenderingPerformance.Accumulate(timer.Elapsed());
@@ -347,6 +356,7 @@ namespace
     const uint_t Samplerate;
     const Parameters::Container::Ptr LocalParameters;
     const Module::Renderer::Ptr Renderer;
+    mutable std::mutex RendererLock;
     BufferTarget Buffer;
     RenderingPerformanceAccountant RenderingPerformance;
     AnalyzerControl Analyzer;
@@ -411,6 +421,33 @@ EXPORTED void JNICALL Java_app_zxtune_core_jni_JniPlayer_analyze(JNIEnv* env, jo
     {
       player->Analyze({rawLevels.Data(), rawLevels.Size()});
     }
+  });
+}
+
+EXPORTED jint JNICALL Java_app_zxtune_core_jni_JniPlayer_readTrackPosition(JNIEnv* env, jobject self, jintArray out)
+{
+  return Jni::Call(env, [=]() -> jint {
+    Jni::CheckArgument(out, "Tracking state requires an output array");
+    if (env->GetArrayLength(out) == 0)
+    {
+      return 0;
+    }
+    if (const auto player = Player::Storage::Instance().Find(NativePlayerJni::GetHandle(env, self)))
+    {
+      if (const auto state = player->GetTrackPosition())
+      {
+        const std::array values{static_cast<int32_t>(state->Position), static_cast<int32_t>(state->Pattern),
+                                static_cast<int32_t>(state->Line),     static_cast<int32_t>(state->Tempo),
+                                static_cast<int32_t>(state->Quirk),    static_cast<int32_t>(state->Channels)};
+        if (const Jni::AutoIntArray fields{env, out})
+        {
+          const auto count = std::min(fields.Size(), values.size());
+          std::copy_n(values.begin(), count, fields.Data());
+          return static_cast<jint>(count);
+        }
+      }
+    }
+    return 0;
   });
 }
 
