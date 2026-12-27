@@ -22,5 +22,7 @@ Final review should be always done in fresh session.
   contents with `ls -laR`.
 - Log actions, decisions and context for complex or long-running tasks in
   `.agents/plans/`; don't rely on conversation history.
+- When requirements change materially, recheck the entire feature diff. Remove complexity
+  that served superseded requirements, and update affected tests and docs.
 - DON'T treat a silent/empty result as proof of absence: verify the command succeeded
   (valid syntax, exit code, known-positive control).
