@@ -869,7 +869,9 @@ private:
         for (int i=0; i < nsamples; i++)
         {
             float mod = dest[i] * fcfmmax;
-            float t = (utof23(cnt) + mod) * fc2pi;
+            // Original code uses phase in range [1,2) here. It makes difference
+            // because of broken range reduction for negative values in fastsinrc.
+            float t = (1.0f + utof23(cnt) + mod) * fc2pi;
             cnt += freq;
 
             float out = gain * fastsinrc(t);

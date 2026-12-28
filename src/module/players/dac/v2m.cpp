@@ -124,7 +124,8 @@ namespace Module::V2M
 
     static Sound::Sample::Type ConvertSingleSample(float input)
     {
-      return input * 16384;
+      // Peaks may exceed the range, avoid overflow
+      return static_cast<Sound::Sample::Type>(std::clamp(input * 16384.0f, -32768.0f, 32767.0f));
     }
 
     const DataPtr Data;
