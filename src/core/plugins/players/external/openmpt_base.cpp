@@ -231,9 +231,10 @@ namespace ZXTune::MPT
     {
       "AMF"_id
       ,
-      "'A'S'Y'L'U'M' 'M'u's'i'c' 'F'o'r'm'a't' 'V'1'.'0 00{8}" // signature
+      "'A'S'Y'L'U'M' 'M'u's'i'c' 'F'o'r'm'a't' 'V'1'.'0 00" // signature
+      "?{7}"  // the rest of signature, not checked
       "? ?"   // speed, tempo
-      "01-3f" // numSamples
+      "00-40" // numSamples
       ""sv
       ,
       "ASYLUM Music Format"sv
