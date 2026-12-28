@@ -172,12 +172,20 @@ int Track::NoteOn(int key, int vel, int len)
 
 	if (bIsPCM)
 	{
+		// Skip unsupported instruments (e.g. null, type 5) and missing samples
+		if (!noteDef || fRecord != 1 || noteDef->swar >= 4 || !sbnk->waveArc[noteDef->swar])
+			return -1;
+		const auto &swavs = sbnk->waveArc[noteDef->swar]->swavs;
+		const auto swavIt = swavs.find(noteDef->swav);
+		if (swavIt == swavs.end())
+			return -1;
+
 		nCh = this->ply->ChannelAlloc(TYPE_PCM, this->prio);
 		if (nCh < 0)
 			return -1;
 		chn = &this->ply->channels[nCh];
 
-		auto swav = &sbnk->waveArc[noteDef->swar]->swavs.find(noteDef->swav)->second;
+		auto swav = &swavIt->second;
 		chn->tempReg.CR = SOUND_FORMAT(swav->waveType & 3) | SOUND_LOOP(!!swav->loop) | SCHANNEL_ENABLE;
 		chn->tempReg.SOURCE = swav;
 		chn->tempReg.TIMER = swav->time;
