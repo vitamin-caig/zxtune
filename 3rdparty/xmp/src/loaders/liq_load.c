@@ -482,13 +482,14 @@ next_pattern:
 
 	if (subinstrument_alloc(mod, i, 1) < 0)
 	    return -1;
-	hio_read (&b, 1, 4, f);
+	if (hio_read (&b, 1, 4, f) != 4)
+	    return -1;
 
 	if (b[0] == '?' && b[1] == '?' && b[2] == '?' && b[3] == '?')
 	    continue;
-	/* Damaged or truncated file, leave instrument empty */
+	/* Position of the next instrument is unknown, the same as in libxmp */
 	if (b[0] != 'L' || b[1] != 'D' || b[2] != 'S' || b[3] != 'S')
-	    continue;
+	    return -1;
 	D_(D_WARN "INS %d: %c %c %c %c", i, b[0], b[1], b[2], b[3]);
 
 	li.version = hio_read16l(f);
