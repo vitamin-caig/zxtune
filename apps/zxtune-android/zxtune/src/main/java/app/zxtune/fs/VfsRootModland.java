@@ -304,8 +304,8 @@ final class VfsRootModland extends StubObject implements VfsRoot {
                         return this;
                     } else {
                         final String filename = path.get(POS_FILENAME);
-                        final Track track = group.getTrack(obj.getId(), filename);
-                        return new TrackFile(track);
+                        final Track track = group.findTrack(obj.getId(), filename);
+                        return track != null ? new TrackFile(track) : null;
                     }
                 }
 

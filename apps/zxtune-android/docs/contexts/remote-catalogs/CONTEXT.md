@@ -61,6 +61,11 @@ TTL declarations live in `fs/*/CachingCatalog.kt` and `fs/httpdir/CachingCatalog
 
 - An expired TTL triggers a remote update, then a cache query; on failure the executor
   serves cached data (`fs/dbhelpers/CommandExecutor.java`).
+- A Modland track lookup returns a miss after a completed lookup without a match.
+  After a failed refresh, only the requested track can satisfy the cache fallback.
+  Track pages require valid pagination and parseable track rows. Invalid pagination (including
+  out-of-range integers) and pages reporting results but yielding no tracks fail the refresh
+  with `IOException`, without committing partial data or advancing the TTL.
 - Timestamp helpers offer both raw SQLite and Room lifetime APIs; both idioms coexist
   (`fs/dbhelpers/Timestamps.kt`).
 - Metadata databases live under the cache database directory and are disposable

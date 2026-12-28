@@ -6,12 +6,12 @@
 package app.zxtune.fs.modland
 
 import app.zxtune.TimeStamp.Companion.fromDays
+import app.zxtune.analytics.Analytics
 import app.zxtune.fs.dbhelpers.CommandExecutor
 import app.zxtune.fs.dbhelpers.FetchCommand
 import app.zxtune.fs.dbhelpers.QueryCommand
 import app.zxtune.utils.ProgressCallback
 import app.zxtune.utils.StubProgressCallback
-import java.io.IOException
 
 private val GROUPS_TTL = fromDays(30)
 private val GROUP_TRACKS_TTL = fromDays(14)
@@ -69,6 +69,12 @@ class CachingCatalog internal constructor(remote: RemoteCatalog, private val db:
             id: Int,
             visitor: Catalog.Visitor<Track>,
             progress: ProgressCallback
+        ) = queryGroupTracks(id, progress) { db.queryTracks(category, id, visitor) }
+
+        private fun queryGroupTracks(
+            id: Int,
+            progress: ProgressCallback,
+            readCache: () -> Boolean,
         ) = executor.executeQuery("tracks", object : QueryCommand {
             private val lifetime = db.getGroupTracksLifetime(category, id, GROUP_TRACKS_TTL)
             override val isCacheExpired: Boolean
@@ -82,24 +88,25 @@ class CachingCatalog internal constructor(remote: RemoteCatalog, private val db:
                 lifetime.update()
             }
 
-            override fun queryFromCache() = db.queryTracks(category, id, visitor)
+            override fun queryFromCache() = readCache()
         })
 
-        // Just query all the category tracks and store found one
-        override fun getTrack(id: Int, filename: String): Track =
-            executor.executeFetchCommand("track", object : FetchCommand<Track> {
-                override fun fetchFromCache() = db.findTrack(category, id, filename)
-
-                override fun updateCache(): Track {
-                    var found: Track? = null
-                    queryTracks(id, { obj ->
-                        if (obj.filename == filename) {
-                            found = obj
-                        }
-                    }, StubProgressCallback.instance())
-                    return found
-                        ?: throw IOException("Failed to get track '$filename' from group=$id")
+        override fun findTrack(id: Int, filename: String): Track? {
+            val trace = Analytics.VfsTrace.create("modland", "track")
+            db.findTrack(category, id, filename)?.let {
+                trace.send(Analytics.VfsAction.CACHED_FETCH)
+                return it
+            }
+            var found: Track? = null
+            queryGroupTracks(id, StubProgressCallback.instance()) {
+                db.queryTracks(category, id) { track ->
+                    if (track.filename == filename) {
+                        found = track
+                    }
                 }
-            })
+                found != null
+            }
+            return found?.also { trace.send(Analytics.VfsAction.REMOTE_FETCH) }
+        }
     }
 }

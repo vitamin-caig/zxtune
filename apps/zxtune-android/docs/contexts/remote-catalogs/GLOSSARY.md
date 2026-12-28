@@ -29,6 +29,10 @@ _Avoid_: source, provider, site
 A source-specific item such as an author, group, album or track.
 _Avoid_: item, record, object
 
+**Modland Track Lookup**:
+A completed lookup without a matching track is a miss. On refresh failure, only the
+requested track can satisfy the cache fallback; otherwise the failure propagates.
+
 **TTL**:
 The maximum age of cached catalog data before a refresh is attempted.
 _Avoid_: lifetime, expiry, timeout

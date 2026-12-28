@@ -41,12 +41,11 @@ interface Catalog {
         fun queryTracks(id: Int, visitor: Visitor<Track>, progress: ProgressCallback)
 
         /**
-         * Query track by name
-         * @param id object identifier
-         * @param filename track filename
+         * Find a track by its exact decoded filename. Returns null after a completed lookup
+         * with no match; throws if the lookup fails and the requested track is not cached.
          */
         @Throws(IOException::class)
-        fun getTrack(id: Int, filename: String): Track
+        fun findTrack(id: Int, filename: String): Track?
     }
 
     fun getAuthors(): Grouping

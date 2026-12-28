@@ -82,18 +82,24 @@ open class RemoteCatalog(val http: MultisourceHttpProvider) : Catalog {
             LOG.d { "queryGroupTracks(type=$tag, id=$id)" }
             var total = 0
             var done = 0
-            loadPages(getTracksUri(tag, id)) { _, results, doc ->
+            loadPages(getTracksUri(tag, id), requirePaginator = true) { _, results, doc ->
                 if (total == 0) {
                     total = results
                 }
-                val tracks = parseTracks(doc, visitor)
+                val tracks = parseTracks(doc) { track ->
+                    if (results == 0) throw IOException("Modland empty page contains tracks")
+                    visitor.accept(track)
+                }
+                if (tracks == 0 && results > 0) {
+                    throw IOException("Missing tracks on Modland page")
+                }
                 done += tracks
                 progress.onProgressUpdate(done, total)
                 tracks != 0
             }
         }
 
-        override fun getTrack(id: Int, filename: String): Track {
+        override fun findTrack(id: Int, filename: String): Track? {
             LOG.d { "getGroupTrack(type=$tag, id=$id, filename=$filename)" }
             var result: Track? = null
             queryTracks(id, {
@@ -101,7 +107,7 @@ open class RemoteCatalog(val http: MultisourceHttpProvider) : Catalog {
                     result = it
                 }
             }, StubProgressCallback.instance())
-            return result ?: throw IOException("Failed to get track '$filename' with id=$id")
+            return result
         }
     }
 
@@ -116,22 +122,34 @@ open class RemoteCatalog(val http: MultisourceHttpProvider) : Catalog {
 
     private fun loadPages(
         query: Uri,
+        requirePaginator: Boolean = false,
         onPage: (title: String, results: Int, doc: Document) -> Boolean
     ) {
+        var lastPage = 0
         for (pg in 1..Int.MAX_VALUE) {
             val doc = HtmlUtils.parseDoc(readPage(query, pg))
-            val hdr = doc.findFirstText("table>caption") ?: break
-            val matcher = PAGINATOR.matcher(hdr)
-            if (!matcher.find()) break
+            val hdr = doc.findFirstText("table>caption")
+            val matcher = PAGINATOR.matcher(hdr.orEmpty())
+            if (!matcher.find()) {
+                if (pg == 1 && !requirePaginator) break
+                throw IOException("Missing paginator for Modland page $pg")
+            }
             LOG.d { "Load page: $hdr" }
             val header = matcher.group(1) ?: break
-            val results = matcher.group(2) ?: break
-            val page = matcher.group(3) ?: break
-            val pagesTotal = matcher.group(4) ?: break
-            if (pg != page.toInt()) {
+            val count = matcher.group(2)?.toIntOrNull()
+            val page = matcher.group(3)?.toIntOrNull()
+            val totalPages = matcher.group(4)?.toIntOrNull()
+            if (count == null || page != pg || totalPages == null) {
                 throw IOException("Invalid paginator structure")
             }
-            if (onPage(header, results.toInt(), doc) && pg < pagesTotal.toInt()) {
+            if (requirePaginator && (pg > totalPages || totalPages < lastPage)) {
+                throw IOException("Invalid Modland page $pg of $totalPages")
+            }
+            lastPage = totalPages
+            if (requirePaginator && count == 0 && (pg != 1 || totalPages != 1)) {
+                throw IOException("Unexpected empty Modland page $pg of $totalPages")
+            }
+            if (onPage(header, count, doc) && pg < totalPages) {
                 continue
             }
             break
@@ -168,14 +186,19 @@ private fun parseGroups(doc: Document, visitor: Catalog.Visitor<Group>) =
         }
     }.size
 
-private fun parseTracks(doc: Document, visitor: Catalog.Visitor<Track>) =
-    doc.select("table:has(>caption)>tbody>tr:has(>td>a[href*=file=pub/])").onEach { el ->
-        val pathEl = el.child(0).child(0)
-        val sizeEl = el.child(4)
-        val href = pathEl.attr("href")
-        val pathPos = href.indexOf("pub/modules/")
-        val path = "/${href.substring(pathPos)}"
-        HtmlUtils.tryGetInteger(sizeEl.text())?.let { size ->
-            visitor.accept(Track(path, size))
+private fun parseTracks(doc: Document, visitor: Catalog.Visitor<Track>): Int =
+    doc.select("table:has(>caption)>tbody>tr").count { el ->
+        val path = el.select("td > a[href]").firstNotNullOfOrNull { link ->
+            link.attr("href").toUri().encodedQuery?.split('&')
+                ?.firstOrNull { it.substringBefore('=') == "file" }
+                ?.substringAfter('=', "")
+        } ?: return@count false
+        val size = el.children().getOrNull(4)?.text()?.let(HtmlUtils::tryGetInteger)
+        if (!path.startsWith("pub/modules/") || size == null) {
+            throw IOException("Invalid Modland track row")
         }
-    }.size
+        val track = Track("/$path", size)
+        if (track.filename.isEmpty()) throw IOException("Missing Modland track filename")
+        visitor.accept(track)
+        true
+    }

@@ -194,42 +194,40 @@ class CachingCatalogTest(private val cat: Category, case: TestCase) : CachingCat
     }
 
     @Test
-    fun `test getTrack`(): Unit = CachingCatalog(remote, database).let { underTest ->
+    fun `successful refresh returns the requested track`() {
+        org.junit.Assume.assumeTrue(!case.hasCache && case.isCacheExpired && !case.isFailedRemote)
+        checkFindTrack(queryTrack.filename)
+    }
+
+    @Test
+    fun `test findTrack`() {
+        val filename = if (!case.hasCache && case.isCacheExpired) "missing" else queryTrack.filename
+        checkFindTrack(filename)
+    }
+
+    private fun checkFindTrack(filename: String) {
+        val underTest = CachingCatalog(remote, database)
         val category = cat.toString()
-
-        if (!case.isFailedRemote) {
-            // required to return valid value finally to avoid exception from method
-            database.stub {
-                on { queryTracks(eq(category), eq(queryGroup.id), any()) } doAnswer {
-                    it.getArgument<Catalog.Visitor<Track>>(2).run {
-                        accept(track1)
-                        accept(track2)
-                    }
-                    true
+        database.stub {
+            on { queryTracks(eq(category), eq(queryGroup.id), any()) } doAnswer {
+                it.getArgument<Catalog.Visitor<Track>>(2).run {
+                    if (!case.isFailedRemote) accept(track1)
+                    accept(track2)
                 }
+                true
             }
         }
 
-        var result: Track? = null
-
-        // updated error
-        try {
-            result = cat.subcategory(underTest).getTrack(queryGroup.id, queryTrack.filename)
-            assert(!case.isFailedRemote || !case.isCacheExpired || case.hasCache)
-        } catch (e: IOException) {
-            if (case.isFailedRemote && !case.hasCache && !case.isCacheExpired) {
-                // no cached track
-                // group is up-to-date but empty (see queryTracks stub)
-                Assert.assertNotSame(e, error)
-            } else {
-                Assert.assertSame(e, error)
+        val subcategory = cat.subcategory(underTest)
+        if (case.isFailedRemote && !case.hasCache && case.isCacheExpired) {
+            val failure = Assert.assertThrows(IOException::class.java) {
+                subcategory.findTrack(queryGroup.id, filename)
             }
-        }
-
-        if (case.hasCache || !case.isFailedRemote) {
-            assertEquals(queryTrack, result)
+            Assert.assertSame(error, failure)
+        } else if (filename == queryTrack.filename && (case.hasCache || !case.isFailedRemote)) {
+            assertEquals(queryTrack, subcategory.findTrack(queryGroup.id, filename))
         } else {
-            assertNull(result)
+            assertNull(subcategory.findTrack(queryGroup.id, filename))
         }
 
         inOrder(*allMocks).run {
@@ -238,7 +236,7 @@ class CachingCatalogTest(private val cat: Category, case: TestCase) : CachingCat
             verify(remote).getCollections()
             verify(remote).getFormats()
 
-            verify(database).findTrack(category, queryGroup.id, queryTrack.filename)
+            verify(database).findTrack(category, queryGroup.id, filename)
             if (!case.hasCache) {
                 // as in queryTracks but with custom progress and visitor
                 verify(database).getGroupTracksLifetime(eq(category), eq(queryGroup.id), any())

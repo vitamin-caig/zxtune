@@ -134,8 +134,9 @@ internal open class Database(context: Context) {
             null,
             null
         )?.use { cursor ->
-            if (cursor.moveToFirst()) {
-                return TablesInternal.Tracks.createTrack(cursor)
+            while (cursor.moveToNext()) {
+                val track = TablesInternal.Tracks.createTrack(cursor)
+                if (track.filename == filename) return track
             }
         }
         return null

@@ -123,6 +123,21 @@ class DatabaseTest {
     }
 
     private fun addTrack(id: Int) = makeTrack(id).also(underTest::addTrack)
+
+    @Test
+    fun `findTrack requires the exact decoded filename`() {
+        val category = Database.Tables.Formats.NAME
+        val groupId = 1
+        fun add(id: Long, path: String) = Track(id, path, 123).also {
+            underTest.addTrack(it)
+            underTest.addGroupTrack(category, groupId, it)
+        }
+        add(1, "dir/fooxbar.mod")
+        add(2, "dir/FOO_BAR.mod")
+        assertNull(underTest.findTrack(category, groupId, "foo_bar.mod"))
+        val exact = add(3, "other/foo_bar.mod")
+        assertEquals(exact, underTest.findTrack(category, groupId, "foo_bar.mod"))
+    }
 }
 
 private fun makeGroup(id: Int) = Group(id, "group$id", id * 10)

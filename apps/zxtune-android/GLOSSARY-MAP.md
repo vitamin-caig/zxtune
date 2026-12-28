@@ -12,7 +12,7 @@ relationships; contexts are not packages or processes.
 - [VFS & Browsing](./docs/contexts/vfs-and-browsing/GLOSSARY.md): virtual file tree,
   roots, archive overlay/index, content cache, VFS Port, full and browser resolve.
 - [Remote Catalogs](./docs/contexts/remote-catalogs/GLOSSARY.md): per-source remote
-  metadata, cached catalogs, fetch/refresh.
+  metadata, cached catalogs, fetch/refresh, Modland Track Lookup.
 - [Playlist](./docs/contexts/playlist/GLOSSARY.md): durable ordered Playlist, Playlist
   Port, Saved Playlist files.
 - [Playback](./docs/contexts/playback/GLOSSARY.md): Playback Session, Transport,
