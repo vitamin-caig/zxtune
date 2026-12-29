@@ -229,7 +229,11 @@ namespace Module::Sid
 
     void Skip(uint_t samples)
     {
-      Player.play(nullptr, samples * Sound::Sample::CHANNELS);
+      // Engine treats buffers shorter than 5ms as an error and restarts the tune
+      if (samples >= Config.frequency / 200 + 1)
+      {
+        Player.play(nullptr, samples * Sound::Sample::CHANNELS);
+      }
     }
 
   private:

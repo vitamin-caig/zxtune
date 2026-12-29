@@ -83,8 +83,10 @@ void Mixer::doMix()
     int i = 0;
     if (!m_sampleBuffer)
     {
-        i = std::min(sampleCount, int(m_sampleCount - m_sampleIndex));
-        m_sampleIndex += i; 
+        // each generated sample produces one output sample per channel
+        const int channels = m_stereo ? 2 : 1;
+        i = std::min(sampleCount, int(m_sampleCount - m_sampleIndex) / channels);
+        m_sampleIndex += i * channels;
     }
     while (i < sampleCount)
     {
