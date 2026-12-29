@@ -273,7 +273,10 @@ namespace Module::Mp3
     {
       State.Seek(request);
       const auto realPos = Tune.Seek(State.At());
-      State.Seek(realPos);
+      if (!State.LoopCount())
+      {
+        State.Seek(realPos);
+      }
     }
 
   private:

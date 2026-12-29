@@ -143,13 +143,12 @@ namespace Module
         Position = request;
         return Time::Microseconds{request.Get()};
       }
-      else
-      {
-        const auto newPos = Time::AtMicrosecond(request.Get() % Limit.Get());
-        const auto delta = newPos - Position;
-        Position = newPos;
-        return delta;
-      }
+      // Seek to the end or beyond finishes the current iteration
+      const auto isEnd = !(request < Limit);
+      const Time::Microseconds delta = (isEnd ? Limit : request) - Position;
+      Position = isEnd ? Time::AtMicrosecond() : request;
+      Loops = isEnd;
+      return delta;
     }
 
     Time::AtMicrosecond PreciseAt() const
@@ -203,7 +202,10 @@ namespace Module
 
     void SeekAtSample(uint64_t samples)
     {
-      DoneSamples = samples % TotalSamples;
+      // Seek to the end or beyond finishes the current iteration
+      const auto isEnd = samples >= TotalSamples;
+      DoneSamples = isEnd ? 0 : samples;
+      Loops = isEnd;
     }
 
     uint64_t AtSample() const
