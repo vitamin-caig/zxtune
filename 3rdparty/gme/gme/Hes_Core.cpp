@@ -34,6 +34,7 @@ Hes_Core::~Hes_Core() { }
 void Hes_Core::unload()
 {
 	rom.clear();
+	original.clear();
 	Gme_Loader::unload();
 }
 
@@ -86,6 +87,9 @@ blargg_err_t Hes_Core::load_( Data_Reader& in )
 	
 	rom.set_addr( addr );
 	
+	RETURN_ERR( original.resize( rom.total_size() ) );
+	memcpy( original.begin(), rom.unmapped(), original.size() );
+	
 	return blargg_ok;
 }
 
@@ -105,6 +109,7 @@ blargg_err_t Hes_Core::start_track( int track )
 {
 	memset( ram, 0, sizeof ram ); // some HES music relies on zero fill
 	memset( sgx, 0, sizeof sgx );
+	memcpy( rom.unmapped(), original.begin(), original.size() ); // discard changes made by previous track
 	
 	apu_.reset();
 	adpcm_.reset();

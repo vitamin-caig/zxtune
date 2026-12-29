@@ -69,6 +69,11 @@ void Hes_Core::set_mmr( int page, int bank )
 		
 		write_pages [page] = data;
 	}
+	else if ( data != rom.unmapped() )
+	{
+		// Data of CD games is loaded to RAM, and their players keep variables there
+		write_pages [page] = data;
+	}
 end:
 	cpu.set_mmr( page, bank, data );
 }

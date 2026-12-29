@@ -60,6 +60,10 @@ public:
 	// Pointer to unmapped page cleared with fill value
 	byte* unmapped()                    { return rom.begin(); }
 	
+	// Size of memory at unmapped(), including padding, and offset of file data in it
+	int total_size() const              { return (int) rom.size(); }
+	int pad() const                     { return pad_size; }
+	
 	// Sets address that file data will start at. Must be set before using following
 	// functions, and cannot be set more than once.
 	void set_addr( int addr );
