@@ -15,6 +15,7 @@
 #include "module/players/properties_helper.h"
 #include "module/players/streaming.h"
 
+#include "binary/dump.h"
 #include "binary/input_stream.h"
 #include "core/parameters.h"
 #include "debug/log.h"
@@ -48,13 +49,14 @@ namespace Module::ASAP
 
     AsapTune(StringView id, Binary::View data, int track)
       : Module(::ASAP_New())
+      , Filename("dummy."s.append(id))
+      , Data(data.As<uint8_t>(), data.As<uint8_t>() + data.Size())
       , Track(track)
     {
-      CheckError(::ASAP_Load(Module, "dummy."s.append(id).c_str(), static_cast<const unsigned char*>(data.Start()),
-                             data.Size()),
-                 "ASAP_Load");
-      Reset();  // required for subsequential calls
+      Load();
+      Start();  // required for subsequential calls
       Info = ::ASAP_GetInfo(Module);
+      Duration = ::ASAPInfo_GetDuration(Info, Track);
       Channels = ::ASAPInfo_GetChannels(Info);
       Dbg("Track {}, {} channels", Track, Channels);
       Require(Channels == 1 || Channels == 2);
@@ -72,16 +74,15 @@ namespace Module::ASAP
 
     void FillDuration(const Parameters::Accessor& params)
     {
-      if (::ASAPInfo_GetDuration(Info, Track) <= 0)
+      if (Duration <= 0)
       {
-        const auto duration = GetDefaultDuration(params);
-        ::ASAPInfo_SetDuration(const_cast<ASAPInfo*>(Info), Track, duration.CastTo<TimeUnit>().Get());
+        Duration = GetDefaultDuration(params).CastTo<TimeUnit>().Get();
       }
     }
 
     Time::Duration<TimeUnit> GetDuration() const
     {
-      return Time::Duration<TimeUnit>{static_cast<unsigned>(::ASAPInfo_GetDuration(Info, Track))};
+      return Time::Duration<TimeUnit>{static_cast<unsigned>(Duration)};
     }
 
     void GetProperties(Binary::View data, PropertiesHelper& props) const
@@ -99,7 +100,9 @@ namespace Module::ASAP
 
     void Reset()
     {
-      CheckError(::ASAP_PlaySong(Module, Track, -1), "ASAP_PlaySong");
+      // Memory is changed by player, some tunes can't be restarted without reloading
+      Load();
+      Start();
     }
 
     Sound::Chunk Render(uint_t samples)
@@ -127,15 +130,31 @@ namespace Module::ASAP
 
     void Seek(Time::Instant<TimeUnit> request)
     {
+      if (static_cast<int>(request.Get()) < ::ASAP_GetPosition(Module))
+      {
+        Reset();
+        ::ASAP_MutePokeyChannels(Module, MuteMask);
+      }
       CheckError(::ASAP_Seek(Module, request.Get()), "ASAP_Seek");
     }
 
     void MuteChannels(int mask)
     {
+      MuteMask = mask;
       ::ASAP_MutePokeyChannels(Module, mask);
     }
 
   private:
+    void Load()
+    {
+      CheckError(::ASAP_Load(Module, Filename.c_str(), Data.data(), static_cast<int>(Data.size())), "ASAP_Load");
+    }
+
+    void Start()
+    {
+      CheckError(::ASAP_PlaySong(Module, Track, -1), "ASAP_PlaySong");
+    }
+
     Strings::Array GetInstruments(Binary::View data) const
     {
       Strings::Array instruments;
@@ -187,8 +206,12 @@ namespace Module::ASAP
   private:
     struct ASAP* const Module;
     const struct ASAPInfo* Info = nullptr;
-    int Track;
+    const String Filename;
+    const Binary::Dump Data;
+    const int Track;
     int Channels = 0;
+    int Duration = 0;
+    int MuteMask = 0;
   };
 
   const auto FRAME_DURATION = Time::Milliseconds(100);
