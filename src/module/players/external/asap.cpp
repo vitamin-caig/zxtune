@@ -55,7 +55,6 @@ namespace Module::ASAP
                  "ASAP_Load");
       Reset();  // required for subsequential calls
       Info = ::ASAP_GetInfo(Module);
-      Require(Track == ::ASAPInfo_GetDefaultSong(Info));
       Channels = ::ASAPInfo_GetChannels(Info);
       Dbg("Track {}, {} channels", Track, Channels);
       Require(Channels == 1 || Channels == 2);
