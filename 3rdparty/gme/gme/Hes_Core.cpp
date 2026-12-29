@@ -310,7 +310,8 @@ int Hes_Core::read_mem_( addr_t addr )
 	case 0x180B:
 	case 0x180C:
 	case 0x180D:
-        return adpcm_.read_data( time, addr );
+		// Same limit as in write_mem_(), for long block transfers from I/O space
+        return adpcm_.read_data( min( time, cpu.end_time() + 6 ), addr );
 		
 	#ifndef NDEBUG
 		case 0x1000: // I/O port
