@@ -243,22 +243,33 @@ namespace Module::LibVGM
       Device(const PLR_DEV_INFO& info, uint_t shift)
         : Info(info)
         , MuteMaskShift(shift)
-      {}
+        , Channels(info.devDecl->channelCount(info.devCfg))
+        , DevName(info.devDecl->name(info.devCfg))
+        , DevChannelsNames(info.devDecl->channelNames(info.devCfg))
+      {
+        // Belongs to the player and is not valid after its destruction
+        Info.devCfg = nullptr;
+      }
 
       UINT32 ChannelsCount() const
       {
-        return Info.devDecl->channelCount(Info.devCfg);
+        return Channels;
       }
 
       const char* Name() const
       {
-        return Info.devDecl->name(Info.devCfg);
+        return DevName;
       }
 
       const char** ChannelsNames() const
       {
-        return Info.devDecl->channelNames(Info.devCfg);
+        return DevChannelsNames;
       }
+
+    private:
+      UINT32 Channels;
+      const char* DevName;
+      const char** DevChannelsNames;
     };
     std::vector<Device> Devices;
     uint_t TotalChannels = 0;
