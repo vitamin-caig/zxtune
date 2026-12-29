@@ -708,7 +708,8 @@ bool _writeEnvelope(struct GBAudioEnvelope* envelope, uint8_t value) {
 }
 
 static void _updateSquareSample(struct GBAudioSquareChannel* ch) {
-	ch->sample = (ch->control.hi * ch->envelope.currentVolume - 8) * 0x10;
+	// no DC offset, as in the newer versions: silent channel should not click when enabled
+	ch->sample = ch->control.hi * ch->envelope.currentVolume * 0x10;
 }
 
 static int32_t _updateSquareChannel(struct GBAudioSquareChannel* ch) {

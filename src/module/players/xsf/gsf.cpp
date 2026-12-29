@@ -91,6 +91,14 @@ namespace Module::GSF
       }
     }
 
+    void Reset()
+    {
+      Result.clear();
+      Tail.clear();
+      SamplesToRender = 0;
+      SamplesToSkip = 0;
+    }
+
     void SkipSamples(uint_t count)
     {
       Require(SamplesToRender == 0);
@@ -98,6 +106,7 @@ namespace Module::GSF
       if (count >= Tail.size())
       {
         SamplesToSkip = count - Tail.size();
+        Tail.clear();
         this->postAudioBuffer = &OnSkipComplete;
       }
       else
@@ -252,6 +261,7 @@ namespace Module::GSF
     void Reset()
     {
       Core.Reset();
+      Stream.Reset();
     }
 
     void SetChannelsMask(uint_t mask)
