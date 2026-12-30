@@ -32,6 +32,12 @@ internal class VfsRootRadio(private val ctx: Context) :
                 R.string.vfs_khinsider_root_name,
                 R.drawable.ic_browser_vfs_khinsider
             )
+            maybeAdd(
+                this,
+                "sndh:/Random",
+                R.string.vfs_sndh_root_name,
+                R.drawable.ic_browser_vfs_sndh
+            )
         }
     }
 

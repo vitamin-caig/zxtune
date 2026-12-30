@@ -1,6 +1,6 @@
 library_name := module
 dirs.root := ../..
-source_dirs := players players/aym players/dac players/external players/external/hes players/external/sid players/external/wav players/multitrack players/saa players/tfm players/xsf
+source_dirs := players players/aym players/aym/atari players/aym/sndh players/dac players/external players/external/hes players/external/sid players/external/wav players/multitrack players/saa players/tfm players/xsf
 
 po_files := module
 
@@ -43,3 +43,10 @@ players/external/hes/hes.inc: players/external/hes/mkhesdb.py \
 endif
 
 players/external/hes/hes_timedb.cpp: players/external/hes/hes.inc
+
+ifdef tools.python
+players/aym/sndh/sndh.inc: players/aym/sndh/mksndhtimedb.py players/aym/sndh/timedb.inc.h
+	$(tools.python) $^ > $@
+endif
+
+players/aym/sndh/timedb.cpp: players/aym/sndh/sndh.inc
