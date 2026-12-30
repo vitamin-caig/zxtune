@@ -708,8 +708,8 @@ bool _writeEnvelope(struct GBAudioEnvelope* envelope, uint8_t value) {
 }
 
 static void _updateSquareSample(struct GBAudioSquareChannel* ch) {
-	// no DC offset, as in the newer versions: silent channel should not click when enabled
-	ch->sample = ch->control.hi * ch->envelope.currentVolume * 0x10;
+	// https://github.com/mgba-emu/mgba/commit/4eece81b8c914f4ecb323d29890eb788ca1d5f4b
+	ch->sample = (ch->control.hi * 2 - 1) * ch->envelope.currentVolume * 0x8;
 }
 
 static int32_t _updateSquareChannel(struct GBAudioSquareChannel* ch) {

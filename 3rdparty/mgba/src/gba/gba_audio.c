@@ -79,6 +79,8 @@ void GBAAudioReset(struct GBAAudio* audio) {
 
 	blip_clear(audio->psg.left);
 	blip_clear(audio->psg.right);
+	audio->lastLeft = 0;
+	audio->lastRight = 0;
 	audio->clock = 0;
 	CircleBufferClear(&audio->chA.fifo);
 	CircleBufferClear(&audio->chB.fifo);
