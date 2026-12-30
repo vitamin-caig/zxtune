@@ -12,7 +12,7 @@
 
 #include "binary/container_base.h"
 #include "binary/format_factories.h"
-#include "formats/multitrack/decoder.h"
+#include "formats/multitrack/decoders.h"
 #include "math/numeric.h"
 
 #include "byteorder.h"
@@ -64,7 +64,8 @@ namespace Formats::Multitrack
 
     const std::size_t MIN_SIZE = 256;
 
-    const uint_t TOTAL_TRACKS_COUNT = 32;
+    const uint_t DEFAULT_TRACKS_COUNT = 32;
+    const uint_t MAX_TRACKS_COUNT = 256;
 
     const RawHeader* GetHeader(Binary::View rawData)
     {
@@ -83,9 +84,10 @@ namespace Formats::Multitrack
     class Container : public Binary::BaseContainer<Multitrack::Container, Chiptune::Container>
     {
     public:
-      Container(const RawHeader* hdr, const Binary::Container& data)
+      Container(const RawHeader* hdr, const Binary::Container& data, uint_t tracksCount)
         : BaseContainer(Chiptune::CreateCalculatingCrcContainer(data))
         , Hdr(hdr)
+        , Count(tracksCount)
       {}
 
       uint_t Checksum() const override
@@ -100,21 +102,26 @@ namespace Formats::Multitrack
 
       uint_t TracksCount() const override
       {
-        return TOTAL_TRACKS_COUNT;
+        return Count;
       }
 
       uint_t StartTrackIndex() const override
       {
-        return Hdr->StartSong;
+        return Count == 1 ? 0 : Hdr->StartSong;
       }
 
     private:
       const RawHeader* const Hdr;
+      const uint_t Count;
     };
 
     class Decoder : public Multitrack::Decoder
     {
     public:
+      explicit Decoder(HESTrackBoundLookup lookup)
+        : Lookup(lookup)
+      {}
+
       StringView GetDescription() const override
       {
         return DESCRIPTION;
@@ -138,7 +145,9 @@ namespace Formats::Multitrack
           // GME support truncated files
           const std::size_t realSize = std::min(rawData.Size(), totalSize);
           const auto used = rawData.GetSubcontainer(0, realSize);
-          return MakePtr<Container>(hdr, *used);
+          const auto bound = Lookup(*used).value_or(DEFAULT_TRACKS_COUNT);
+          const auto count = bound && bound <= MAX_TRACKS_COUNT ? bound : DEFAULT_TRACKS_COUNT;
+          return MakePtr<Container>(hdr, *used, count);
         }
         else
         {
@@ -149,11 +158,12 @@ namespace Formats::Multitrack
     private:
       // Use match only due to lack of end detection
       const Binary::Format::Ptr Format = Binary::CreateMatchOnlyFormat(FORMAT, MIN_SIZE);
+      const HESTrackBoundLookup Lookup;
     };
   }  // namespace HES
 
-  Decoder::Ptr CreateHESDecoder()
+  Decoder::Ptr CreateHESDecoder(HESTrackBoundLookup lookup)
   {
-    return MakePtr<HES::Decoder>();
+    return MakePtr<HES::Decoder>(lookup);
   }
 }  // namespace Formats::Multitrack

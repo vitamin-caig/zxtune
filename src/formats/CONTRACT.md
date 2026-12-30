@@ -49,6 +49,10 @@ prefix and return unpacked data. Family types expose `T::Ptr`.
 - `Decoder`: description, format, fast `Check`, `Decode`.
 - `multitrack/decoders.h` covers indivisible-track formats such as SID, NSF, GBS, SAP, KSS,
   and HES.
+- HES uses a supplied catalog bound over the decoded bytes as its track count.
+  Bounds of 1–256 are valid; a missing or invalid bound falls back to 32.
+  The bound is not a song count. A bound of one opens raw track zero at the
+  root; otherwise the decoder preserves the header start index.
 
 ## Invariants
 

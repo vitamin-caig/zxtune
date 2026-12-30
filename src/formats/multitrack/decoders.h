@@ -12,6 +12,8 @@
 
 #include "formats/multitrack/decoder.h"
 
+#include <optional>
+
 namespace Formats::Multitrack
 {
   Decoder::Ptr CreateSIDDecoder();
@@ -20,5 +22,6 @@ namespace Formats::Multitrack
   Decoder::Ptr CreateGBSDecoder();
   Decoder::Ptr CreateSAPDecoder();
   Decoder::Ptr CreateKSSXDecoder();
-  Decoder::Ptr CreateHESDecoder();
+  using HESTrackBoundLookup = std::optional<uint_t> (*)(Binary::View);
+  Decoder::Ptr CreateHESDecoder(HESTrackBoundLookup lookup);
 }  // namespace Formats::Multitrack

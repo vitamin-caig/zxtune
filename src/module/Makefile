@@ -1,6 +1,6 @@
 library_name := module
 dirs.root := ../..
-source_dirs := players players/aym players/dac players/external players/external/sid players/external/wav players/multitrack players/saa players/tfm players/xsf
+source_dirs := players players/aym players/dac players/external players/external/hes players/external/sid players/external/wav players/multitrack players/saa players/tfm players/xsf
 
 po_files := module
 
@@ -34,3 +34,12 @@ players/external/sid/songlengths_db.inc: players/external/sid/mksonglength.py $(
 endif
 
 players/external/sid/songlengths.cpp: players/external/sid/songlengths_db.inc
+
+ifdef tools.python
+# Later inputs take precedence; Makefile changes can reorder them.
+players/external/hes/hes.inc: players/external/hes/mkhesdb.py \
+                             players/external/hes/HesVgm.txt players/external/hes/HesM3u.txt Makefile
+	$(tools.python) $(filter-out Makefile,$^) --output $@
+endif
+
+players/external/hes/hes_timedb.cpp: players/external/hes/hes.inc

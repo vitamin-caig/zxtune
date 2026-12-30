@@ -12,6 +12,7 @@
 #include "core/plugins/players/multitrack_plugin.h"
 #include "core/plugins/players/plugin.h"
 #include "module/players/external/gme.h"
+#include "module/players/external/hes/timedb.h"
 
 #include "core/plugin_attrs.h"
 #include "formats/chiptune/decoders.h"
@@ -68,7 +69,7 @@ namespace ZXTune::GME
     {
       "HES"_id,
       Capabilities::Module::Type::MEMORYDUMP | Capabilities::Module::Device::HUC6270,
-      &Formats::Multitrack::CreateHESDecoder,
+      [] { return Formats::Multitrack::CreateHESDecoder(&Module::Hes::GetTrackBound); },
       &Module::GME::CreateHesFactory,
     },
   };

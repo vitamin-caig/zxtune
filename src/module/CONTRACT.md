@@ -65,6 +65,12 @@ strings.
 chiptune, or multitrack containers with initial properties, bridging `src/formats` to
 `Holder`.
 
+HES finds the catalog row by CRC32 of the decoded bytes, then uses the selected
+raw ID to look up the duration. A catalog length
+sets both holder duration and the renderer's playback window. Missing lengths
+retain the normal GME timing fallback. Each source declares its selector
+bound through the length of its positional timing list, including untimed slots.
+
 ## Invariants
 
 - Holder metadata and properties are read-only after creation.

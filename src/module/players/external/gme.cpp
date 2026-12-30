@@ -12,6 +12,7 @@
 
 #include "module/players/duration.h"
 #include "module/players/external/gym.h"
+#include "module/players/external/hes/timedb.h"
 #include "module/players/external/kss.h"
 #include "module/players/platforms.h"
 #include "module/players/properties_helper.h"
@@ -40,6 +41,8 @@
 #include "3rdparty/gme/gme/Kss_Emu.h"
 #include "3rdparty/gme/gme/Nsf_Emu.h"
 #include "3rdparty/gme/gme/Nsfe_Emu.h"
+
+#include <optional>
 
 namespace Module::GME
 {
@@ -320,9 +323,12 @@ namespace Module::GME
   class MultitrackFactory : public Module::MultitrackFactory
   {
   public:
-    MultitrackFactory(::gme_type_t type, PlatformDetector detectPlatform)
+    using DurationLookup = std::optional<Time::Seconds> (*)(Binary::View, uint_t);
+
+    MultitrackFactory(::gme_type_t type, PlatformDetector detectPlatform, DurationLookup lookup = nullptr)
       : Type(type)
       , DetectPlatform(detectPlatform)
+      , LookupDuration(lookup)
     {}
 
     Holder::Ptr CreateModule(Parameters::Accessor::Ptr params, const Formats::Multitrack::Container& container,
@@ -337,7 +343,14 @@ namespace Module::GME
 
         const auto info = tune->GetInfo();
         GetProperties(info, props);
-        tune->SetDuration(info, *params);
+        if (const auto duration = LookupDuration ? LookupDuration(container, tune->Track) : std::nullopt)
+        {
+          tune->Duration = *duration;
+        }
+        else
+        {
+          tune->SetDuration(info, *params);
+        }
 
         return MakePtr<Holder>(std::move(tune), std::move(properties));
       }
@@ -351,6 +364,7 @@ namespace Module::GME
   private:
     const ::gme_type_t Type;
     const PlatformDetector DetectPlatform;
+    const DurationLookup LookupDuration;
   };
 
   class SingletrackFactory : public ExternalParsingFactory
@@ -419,8 +433,8 @@ namespace Module::GME
 
   MultitrackFactory::Ptr CreateHesFactory()
   {
-    return MakePtr<MultitrackFactory>(::Hes_Emu::static_type(),
-                                      [](Binary::View) -> StringView { return Platforms::PC_ENGINE; });
+    return MakePtr<MultitrackFactory>(
+        ::Hes_Emu::static_type(), [](Binary::View) -> StringView { return Platforms::PC_ENGINE; }, &Hes::GetTrackDuration);
   }
 
   ExternalParsingFactory::Ptr CreateGymFactory()
