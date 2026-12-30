@@ -62,6 +62,19 @@ namespace Module::ASAP
       Require(Channels == 1 || Channels == 2);
     }
 
+    // The same track with own playback state
+    AsapTune(const AsapTune& rh)
+      : Module(::ASAP_New())
+      , Filename(rh.Filename)
+      , Data(rh.Data.data(), rh.Data.data() + rh.Data.size())
+      , Track(rh.Track)
+      , Channels(rh.Channels)
+      , Duration(rh.Duration)
+    {
+      Reset();
+      Info = ::ASAP_GetInfo(Module);
+    }
+
     ~AsapTune()
     {
       ::ASAP_Delete(Module);
@@ -130,12 +143,18 @@ namespace Module::ASAP
 
     void Seek(Time::Instant<TimeUnit> request)
     {
-      if (static_cast<int>(request.Get()) < ::ASAP_GetPosition(Module))
+      // Position in milliseconds is rounded, so compare samples
+      const auto block = static_cast<int>(uint64_t(request.Get()) * ASAP_SAMPLE_RATE / request.PER_SECOND);
+      if (block < ::ASAP_GetBlocksPlayed(Module))
       {
         Reset();
         ::ASAP_MutePokeyChannels(Module, MuteMask);
       }
-      CheckError(::ASAP_Seek(Module, request.Get()), "ASAP_Seek");
+      // ASAP_SeekSample ignores already played part of the frame while seeking forward
+      while (const auto toSkip = block - ::ASAP_GetBlocksPlayed(Module))
+      {
+        Render(std::min(toSkip, ASAP_SAMPLE_RATE));
+      }
     }
 
     void MuteChannels(int mask)
@@ -310,7 +329,8 @@ namespace Module::ASAP
     {
       try
       {
-        return MakePtr<Renderer>(Tune, Sound::CreateResampler(ASAP_SAMPLE_RATE, samplerate), std::move(params));
+        return MakePtr<Renderer>(MakePtr<AsapTune>(*Tune), Sound::CreateResampler(ASAP_SAMPLE_RATE, samplerate),
+                                 std::move(params));
       }
       catch (const std::exception& e)
       {
