@@ -51,15 +51,16 @@ class Provider @VisibleForTesting internal constructor(
         sortOrder: String?,
         signal: CancellationSignal?
     ): Cursor? {
-        val type = Query.getUriType(uri)
+        val request = Query.parse(uri)
+        val type = request.type
         if (type == Query.Type.RESOLVE || type == Query.Type.LISTING) {
             return if (projection.contentEquals(Schema.Status.COLUMNS)) {
                 progressStatus(uri)
             } else {
-                query(uri, projection, signal)
+                query(request, projection, signal)
             }
         }
-        return status(uri) ?: query(uri, projection, signal)
+        return status(uri) ?: query(request, projection, signal)
     }
 
     private fun status(uri: Uri) = synchronized(operations) { operations[uri] }?.status()
@@ -69,17 +70,21 @@ class Provider @VisibleForTesting internal constructor(
         operations[uri]?.status()
     } ?: StatusBuilder.empty()
 
-    private fun query(uri: Uri, projection: Array<String>?, signal: CancellationSignal?): Cursor? {
-        val type = Query.getUriType(uri)
+    private fun query(
+        request: Query,
+        projection: Array<String>?,
+        signal: CancellationSignal?
+    ): Cursor? {
+        val type = request.type
         val browse = type == Query.Type.RESOLVE || type == Query.Type.LISTING
         val cursor = runCatching {
             when (type) {
-                Query.Type.NOTIFICATION -> queryNotification(uri)
+                Query.Type.NOTIFICATION -> queryNotification(request.path)
 
                 else -> {
-                    val callback = makeCallback(uri, signal)
-                    val op = createOperation(uri, projection, callback)
-                    Operation(uri, op).run(signal, dropOnCancel = browse)
+                    val callback = makeCallback(request.providerUri, signal)
+                    val op = createOperation(request, projection, callback)
+                    Operation(request.providerUri, op).run(signal, dropOnCancel = browse)
                 }
             }
         }.recover { error ->
@@ -100,7 +105,7 @@ class Provider @VisibleForTesting internal constructor(
         return cursor
     }
 
-    private fun queryNotification(uri: Uri) = resolver.resolve(Query.getPathFrom(uri))
+    private fun queryNotification(path: Uri) = resolver.resolve(path)
         .getOrNull()?.let(notifications::getFor)
 
     private fun makeCallback(uri: Uri, signal: CancellationSignal?) =
@@ -146,12 +151,12 @@ class Provider @VisibleForTesting internal constructor(
     }
 
     private fun createOperation(
-        uri: Uri,
+        request: Query,
         projection: Array<String>?,
         callback: AsyncQueryOperation.Callback
     ): AsyncQueryOperation {
-        val path = Query.getPathFrom(uri)
-        return when (Query.getUriType(uri)) {
+        val path = request.path
+        return when (request.type) {
             Query.Type.RESOLVE -> ResolveOperation(
                 path,
                 resolver,
@@ -167,16 +172,16 @@ class Provider @VisibleForTesting internal constructor(
                 resolver,
                 schema,
                 callback,
-                Query.getQueryFrom(uri)
+                request.searchQuery
             )
 
-            Query.Type.FILE -> FileOperation(path, Query.getSizeFrom(uri), resolver, projection)
+            Query.Type.FILE -> FileOperation(path, request.fileSize, resolver, projection)
 
-            else -> throw UnsupportedOperationException("Unsupported uri $uri")
+            else -> throw UnsupportedOperationException("Unsupported uri ${request.providerUri}")
         }
     }
 
-    override fun getType(uri: Uri) = Query.getUriType(uri)?.mime
+    override fun getType(uri: Uri) = Query.parse(uri).type?.mime
 
     override fun insert(uri: Uri, values: ContentValues?): Uri? = null
 
@@ -190,10 +195,11 @@ class Provider @VisibleForTesting internal constructor(
     ): Int = 0
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
-        require(Query.getUriType(uri) == Query.Type.FILE)
+        val request = Query.parse(uri)
+        require(request.type == Query.Type.FILE)
         require("r" == mode) { "Invalid mode: $mode" }
-        val path = Query.getPathFrom(uri)
-        val size = Query.getSizeFrom(uri)
+        val path = request.path
+        val size = request.fileSize
         return openPipeHelper(
             path,
             "application/octet",

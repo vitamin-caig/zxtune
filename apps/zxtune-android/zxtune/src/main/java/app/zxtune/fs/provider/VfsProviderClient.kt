@@ -32,28 +32,29 @@ class VfsProviderClient(ctx: Context) {
 
     private val resolver = ctx.contentResolver
 
-    suspend fun resolve(uri: Uri, cb: ListingCallback) = fetchListing(Query.resolveUriFor(uri), cb)
+    suspend fun resolve(uri: Uri, cb: ListingCallback) = fetchListing(Query.forResolve(uri), cb)
 
     internal suspend fun resolveForBrowse(uri: Uri, cb: ListingCallback) = fetchListing(
-        Query.resolveUriFor(uri),
+        Query.forResolve(uri),
         cb,
         primaryProjection = Schema.Resolve.BROWSE_COLUMNS
     )
 
-    suspend fun list(uri: Uri, cb: ListingCallback) = fetchListing(Query.listingUriFor(uri), cb)
+    suspend fun list(uri: Uri, cb: ListingCallback) = fetchListing(Query.forListing(uri), cb)
 
     suspend fun search(uri: Uri, query: String, cb: ListingCallback) = fetchListing(
-        Query.searchUriFor(uri, query),
+        Query.forSearch(uri, query),
         cb,
         observerProjection = null
     )
 
     private suspend fun fetchListing(
-        resolverUri: Uri,
+        request: Query,
         cb: ListingCallback,
         observerProjection: Array<String>? = Schema.Status.COLUMNS,
         primaryProjection: Array<String>? = null,
     ) {
+        val resolverUri = request.providerUri
         // onChange called in separate thread while main is blocked in primary call
         val observer = object : ContentObserver(null) {
             override fun onChange(selfChange: Boolean) = runBlocking {
@@ -65,7 +66,7 @@ class VfsProviderClient(ctx: Context) {
         }
         resolver.registerContentObserver(resolverUri, false, observer)
         try {
-            if (Query.getUriType(resolverUri) == Query.Type.SEARCH) {
+            if (request.type == Query.Type.SEARCH) {
                 resolver.query(resolverUri) { getListing(it, cb) }
             } else {
                 queryRequired(resolverUri, primaryProjection) { getListing(it, cb) }

@@ -33,7 +33,7 @@ import org.robolectric.RuntimeEnvironment
 @RunWith(RobolectricTestRunner::class)
 class VfsProviderClientTest {
     private val uri = "schema://host/path".toUri()
-    private val listingUri = Query.listingUriFor(uri)
+    private val listingUri = Query.forListing(uri).providerUri
     private val resolver = mock<ContentResolver>()
     private val context = object : ContextWrapper(RuntimeEnvironment.getApplication()) {
         override fun getContentResolver() = resolver

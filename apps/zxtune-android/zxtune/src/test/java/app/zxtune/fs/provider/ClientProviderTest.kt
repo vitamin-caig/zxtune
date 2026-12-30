@@ -201,7 +201,8 @@ class ClientProviderTest {
 
     @Test
     fun `idle resolve and listing status requests return an empty status cursor`() {
-        for (uri in listOf(Query.resolveUriFor(fastUri), Query.listingUriFor(fastUri))) {
+        for (request in listOf(Query.forResolve(fastUri), Query.forListing(fastUri))) {
+            val uri = request.providerUri
             val projection = Schema.Status.COLUMNS.copyOf()
             checkNotNull(provider.query(uri, projection, null, null, null)).use {
                 assertEquals(Schema.Status.COLUMNS.toList(), it.columnNames.toList())
@@ -212,7 +213,7 @@ class ClientProviderTest {
 
     @Test
     fun `already canceled resolve does not start work`() {
-        val uri = Query.resolveUriFor(fastUri)
+        val uri = Query.forResolve(fastUri).providerUri
         var calls = 0
         resolver.stub {
             on { resolve(eq(fastUri), any()) } doAnswer {
@@ -229,7 +230,7 @@ class ClientProviderTest {
 
     @Test
     fun `cancellation removes resolve progress before the worker exits`() {
-        val uri = Query.resolveUriFor(fastUri)
+        val uri = Query.forResolve(fastUri).providerUri
         val signal = CancellationSignal()
         resolver.stub {
             on { resolve(eq(fastUri), any()) } doAnswer {
@@ -255,7 +256,7 @@ class ClientProviderTest {
             }
         }
         assertThrows<OperationCanceledException> {
-            provider.query(Query.listingUriFor(fastUri), null, null, null, null, signal)
+            provider.query(Query.forListing(fastUri).providerUri, null, null, null, null, signal)
         }
     }
 
@@ -270,7 +271,7 @@ class ClientProviderTest {
             on { resolve(eq(fastUri), any()) } doReturn Result.success(null)
         }
         assertThrows<OperationCanceledException> {
-            provider.query(Query.resolveUriFor(fastUri), null, null, null, null, signal)
+            provider.query(Query.forResolve(fastUri).providerUri, null, null, null, null, signal)
         }
     }
 
@@ -285,7 +286,7 @@ class ClientProviderTest {
                 }
         }
         resolver.stub { on { resolve(eq(fastUri), any()) } doReturn Result.failure(failure) }
-        val uri = Query.resolveUriFor(fastUri)
+        val uri = Query.forResolve(fastUri).providerUri
         assertThrows<OperationCanceledException> {
             provider.query(uri, null, null, null, null, signal)?.close()
         }
@@ -410,7 +411,7 @@ class ClientProviderTest {
         verifyNoMoreInteractions(listingCallback)
 
         val columns = arrayOf(Schema.Resolve.NAME, Schema.Resolve.URI)
-        val uri = Query.resolveUriFor(song.uri)
+        val uri = Query.forResolve(song.uri).providerUri
         checkNotNull(provider.query(uri, columns, null, null, null)).use {
             assertTrue(columns.contentEquals(it.columnNames))
             assertTrue(it.moveToNext())

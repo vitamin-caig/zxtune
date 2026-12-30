@@ -2,141 +2,88 @@ package app.zxtune.fs.provider
 
 import android.net.Uri
 import org.junit.Assert.assertEquals
-import org.junit.Assert.fail
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-private const val PATH = "scheme:/path?with/query"
-private const val ENCODED_PATH = "scheme%3A%2Fpath%3Fwith%2Fquery"
-
-private const val SEARCH_QUERY = "to search"
-
-private const val FILE_SIZE = 12345L
-
 private const val AUTHORITY = "content://app.zxtune.vfs"
-
-private const val MIME_ITEM = "vnd.android.cursor.item/vnd.app.zxtune.vfs.item"
-private const val MIME_GROUP = "vnd.android.cursor.dir/vnd.app.zxtune.vfs.item"
-private const val MIME_NOTIFICATION = "vnd.android.cursor.item/vnd.app.zxtune.vfs.notification"
+private const val ENCODED_PATH = "scheme%3A%2Fpath%3Fwith%2Fquery%23track"
 
 @RunWith(RobolectricTestRunner::class)
 class QueryTest {
+    private val target = Uri.parse("scheme:/path?with/query#track")
 
     @Test
-    fun `test resolve uri`() {
-        assertEquals(MIME_GROUP, Query.Type.RESOLVE.mime)
-        Uri.parse("$AUTHORITY/resolve/${ENCODED_PATH}").let { uri ->
-            assertEquals(Uri.parse(PATH), Query.getPathFrom(uri))
-            assertThrowsIllegalArgumentException { Query.getQueryFrom(uri) }
-            assertThrowsIllegalArgumentException { Query.getSizeFrom(uri) }
-            assertEquals(Query.Type.RESOLVE, Query.getUriType(uri))
-            assertEquals(uri, Query.resolveUriFor(Uri.parse(PATH)))
+    fun `resolve and listing keep the nested URI`() {
+        val mime = "vnd.android.cursor.dir/vnd.app.zxtune.vfs.item"
+        checkRequest("resolve/$ENCODED_PATH", Query.Type.RESOLVE, mime).also {
+            assertEquals(it.providerUri, Query.forResolve(target).providerUri)
+            assertThrows(IllegalArgumentException::class.java) { it.searchQuery }
+            assertThrows(IllegalArgumentException::class.java) { it.fileSize }
         }
-        Uri.parse("$AUTHORITY/resolve").let { uri ->
-            assertEquals(Uri.EMPTY, Query.getPathFrom(uri))
-            assertThrowsIllegalArgumentException { Query.getQueryFrom(uri) }
-            assertThrowsIllegalArgumentException { Query.getSizeFrom(uri) }
-            assertEquals(Query.Type.RESOLVE, Query.getUriType(uri))
+        checkRequest("listing/$ENCODED_PATH", Query.Type.LISTING, mime).also {
+            assertEquals(it.providerUri, Query.forListing(target).providerUri)
         }
     }
 
     @Test
-    fun `resolve keeps the full nested uri`() {
-        val target = Uri.parse("$PATH#track")
-        val resolve = Query.resolveUriFor(target)
-        assertEquals(Query.Type.RESOLVE, Query.getUriType(resolve))
-        assertEquals(target, Query.getPathFrom(resolve))
+    fun `search reads its term without changing the request URI`() {
+        val suffix = "search/$ENCODED_PATH?query=to%20search"
+        val mime = "vnd.android.cursor.dir/vnd.app.zxtune.vfs.item"
+        checkRequest(suffix, Query.Type.SEARCH, mime).also {
+            assertEquals("to search", it.searchQuery)
+            assertEquals(it.providerUri, Query.forSearch(target, "to search").providerUri)
+        }
+        val request = Query.parse(Uri.parse("$AUTHORITY/$suffix&opaque=%2f"))
+        assertEquals("$AUTHORITY/$suffix&opaque=%2f", request.providerUri.toString())
+        assertEquals("to search", request.searchQuery)
     }
 
     @Test
-    fun `test listing uri`() {
-        assertEquals(MIME_GROUP, Query.Type.LISTING.mime)
-        Uri.parse("$AUTHORITY/listing/${ENCODED_PATH}").let { uri ->
-            assertEquals(Uri.parse(PATH), Query.getPathFrom(uri))
-            assertThrowsIllegalArgumentException { Query.getQueryFrom(uri) }
-            assertThrowsIllegalArgumentException { Query.getSizeFrom(uri) }
-            assertEquals(Query.Type.LISTING, Query.getUriType(uri))
-            assertEquals(uri, Query.listingUriFor(Uri.parse(PATH)))
+    fun `file size and notification MIME remain available from the URI`() {
+        checkRequest(
+            "file/$ENCODED_PATH?size=12345",
+            Query.Type.FILE,
+            "vnd.android.cursor.item/vnd.app.zxtune.vfs.item"
+        ).also {
+            assertEquals(12345L, it.fileSize)
+            assertEquals(it.providerUri, Query.fileUriFor(target, 12345))
         }
-        Uri.parse("$AUTHORITY/listing").let { uri ->
-            assertEquals(Uri.EMPTY, Query.getPathFrom(uri))
-            assertThrowsIllegalArgumentException { Query.getQueryFrom(uri) }
-            assertThrowsIllegalArgumentException { Query.getSizeFrom(uri) }
-            assertEquals(Query.Type.LISTING, Query.getUriType(uri))
-        }
-    }
-
-    @Test
-    fun `test search uri`() {
-        assertEquals(MIME_GROUP, Query.Type.SEARCH.mime)
-        Uri.parse("$AUTHORITY/search/${ENCODED_PATH}?query=to%20search").let { uri ->
-            assertEquals(Uri.parse(PATH), Query.getPathFrom(uri))
-            assertEquals(SEARCH_QUERY, Query.getQueryFrom(uri))
-            assertThrowsIllegalArgumentException { Query.getSizeFrom(uri) }
-            assertEquals(Query.Type.SEARCH, Query.getUriType(uri))
-            assertEquals(uri, Query.searchUriFor(Uri.parse(PATH), SEARCH_QUERY))
-        }
-        Uri.parse("$AUTHORITY/search/${ENCODED_PATH}").let { uri ->
-            assertEquals(Uri.parse(PATH), Query.getPathFrom(uri))
-            assertThrowsIllegalArgumentException { Query.getQueryFrom(uri) }
-            assertThrowsIllegalArgumentException { Query.getSizeFrom(uri) }
-            assertEquals(Query.Type.SEARCH, Query.getUriType(uri))
-        }
-        Uri.parse("$AUTHORITY/search").let { uri ->
-            assertEquals(Uri.EMPTY, Query.getPathFrom(uri))
-            assertThrowsIllegalArgumentException { Query.getQueryFrom(uri) }
-            assertThrowsIllegalArgumentException { Query.getSizeFrom(uri) }
-            assertEquals(Query.Type.SEARCH, Query.getUriType(uri))
+        checkRequest(
+            "notification/$ENCODED_PATH",
+            Query.Type.NOTIFICATION,
+            "vnd.android.cursor.item/vnd.app.zxtune.vfs.notification"
+        ).also {
+            assertEquals(it.providerUri, Query.notificationUriFor(target))
         }
     }
 
     @Test
-    fun `test file uri`() {
-        assertEquals(MIME_ITEM, Query.Type.FILE.mime)
-        Uri.parse("$AUTHORITY/file").let { uri ->
-            assertEquals(Uri.EMPTY, Query.getPathFrom(uri))
-            assertThrowsIllegalArgumentException { Query.getQueryFrom(uri) }
-            assertThrowsIllegalArgumentException { Query.getSizeFrom(uri) }
-            assertEquals(Query.Type.FILE, Query.getUriType(uri))
+    fun `root paths and MIME work without resource parameters`() {
+        for (type in Query.Type.entries) {
+            val request = Query.parse(Uri.parse("$AUTHORITY/${type.path}"))
+            assertEquals(type, request.type)
+            assertEquals(Uri.EMPTY, request.path)
         }
-        Uri.parse("$AUTHORITY/file/${ENCODED_PATH}").let { uri ->
-            assertEquals(Uri.parse(PATH), Query.getPathFrom(uri))
-            assertThrowsIllegalArgumentException { Query.getQueryFrom(uri) }
-            assertThrowsIllegalArgumentException { Query.getSizeFrom(uri) }
-            assertEquals(Query.Type.FILE, Query.getUriType(uri))
-        }
-        Uri.parse("$AUTHORITY/file/${ENCODED_PATH}?size=${FILE_SIZE}").let { uri ->
-            assertEquals(Uri.parse(PATH), Query.getPathFrom(uri))
-            assertThrowsIllegalArgumentException { Query.getQueryFrom(uri) }
-            assertEquals(FILE_SIZE, Query.getSizeFrom(uri))
-            assertEquals(Query.Type.FILE, Query.getUriType(uri))
-            assertEquals(uri, Query.fileUriFor(Uri.parse(PATH), FILE_SIZE))
-        }
+        val search = Query.parse(Uri.parse("$AUTHORITY/search/$ENCODED_PATH"))
+        assertThrows(IllegalArgumentException::class.java) { search.searchQuery }
+        val file = Query.parse(Uri.parse("$AUTHORITY/file/$ENCODED_PATH?size=bad"))
+        assertThrows(IllegalArgumentException::class.java) { file.fileSize }
+        val unknown = Query.parse(Uri.parse("$AUTHORITY/unknown"))
+        assertNull(unknown.type)
+        assertThrows(IllegalArgumentException::class.java) { unknown.path }
     }
 
-    @Test
-    fun `test notification uri`() {
-        assertEquals(MIME_NOTIFICATION, Query.Type.NOTIFICATION.mime)
-        Uri.parse("$AUTHORITY/notification/${ENCODED_PATH}").let { uri ->
-            assertEquals(Uri.parse(PATH), Query.getPathFrom(uri))
-            assertThrowsIllegalArgumentException { Query.getQueryFrom(uri) }
-            assertThrowsIllegalArgumentException { Query.getSizeFrom(uri) }
-            assertEquals(Query.Type.NOTIFICATION, Query.getUriType(uri))
-            assertEquals(uri, Query.notificationUriFor(Uri.parse(PATH)))
-        }
-        Uri.parse("$AUTHORITY/notification").let { uri ->
-            assertEquals(Uri.EMPTY, Query.getPathFrom(uri))
-            assertThrowsIllegalArgumentException { Query.getQueryFrom(uri) }
-            assertThrowsIllegalArgumentException { Query.getSizeFrom(uri) }
-            assertEquals(Query.Type.NOTIFICATION, Query.getUriType(uri))
+    private fun checkRequest(suffix: String, type: Query.Type, mime: String): Query {
+        val uri = Uri.parse("$AUTHORITY/$suffix")
+        return Query.parse(uri).also {
+            assertSame(uri, it.providerUri)
+            assertEquals(type, it.type)
+            assertEquals(mime, it.type?.mime)
+            assertEquals(target, it.path)
         }
     }
-}
-
-private fun assertThrowsIllegalArgumentException(block: () -> Unit) = try {
-    block()
-    fail("Unexpected")
-} catch (e: IllegalArgumentException) {
-    e
 }
