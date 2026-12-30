@@ -169,6 +169,12 @@ namespace Module
     void SetPosition(Time::AtMillisecond position) override
     {
       Silence.Reset();
+      if (Delegate->GetState().LoopCount)
+      {
+        // Position is already wrapped, so renderers are not able to detect seeking back
+        Delegate->Reset();
+        Params.Reset();
+      }
       Delegate->SetPosition(position);
       Stopped = false;
     }

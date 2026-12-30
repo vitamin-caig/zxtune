@@ -181,6 +181,7 @@ namespace Module::Sid
     void Load(SidTune& tune)
     {
       CheckSidplayError(Player.load(&tune));
+      Rest.clear();
     }
 
     void ApplyParameters(const SidParameters& sidParams)
@@ -221,21 +222,57 @@ namespace Module::Sid
 
     Sound::Chunk Render(uint_t samples)
     {
+      if (Rest.empty() && samples >= GetMinSamples())
+      {
+        return RenderEngine(samples);
+      }
+      if (Rest.size() < samples)
+      {
+        const auto toRender = std::max<uint_t>(samples - Rest.size(), GetMinSamples());
+        const auto rendered = RenderEngine(toRender);
+        Rest.insert(Rest.end(), rendered.begin(), rendered.end());
+      }
+      Sound::Chunk result(samples);
+      std::copy_n(Rest.begin(), samples, result.begin());
+      Rest.erase(Rest.begin(), Rest.begin() + samples);
+      return result;
+    }
+
+    void Skip(uint_t samples)
+    {
+      const auto ready = std::min<uint_t>(samples, Rest.size());
+      Rest.erase(Rest.begin(), Rest.begin() + ready);
+      if (const auto toSkip = samples - ready; toSkip >= GetMinSamples())
+      {
+        Player.play(nullptr, toSkip * Sound::Sample::CHANNELS);
+      }
+      else if (toSkip != 0)
+      {
+        Render(toSkip);
+      }
+    }
+
+  private:
+    // Engine treats buffers shorter than 5ms as an error and restarts the tune
+    uint_t GetMinSamples() const
+    {
+      return Config.frequency / 200 + 1;
+    }
+
+    Sound::Chunk RenderEngine(uint_t samples)
+    {
       static_assert(Sound::Sample::BITS == 16, "Incompatible sound bits count");
       Sound::Chunk result(samples);
       Player.play(safe_ptr_cast<short*>(result.data()), samples * Sound::Sample::CHANNELS);
       return result;
     }
 
-    void Skip(uint_t samples)
-    {
-      Player.play(nullptr, samples * Sound::Sample::CHANNELS);
-    }
-
   private:
     sidplayfp Player;
     ReSIDBuilder Builder;
     SidConfig Config;
+    // Rendered, but not requested yet
+    std::vector<Sound::Sample> Rest;
 
     // cache filter flag
     bool UseFilter = false;

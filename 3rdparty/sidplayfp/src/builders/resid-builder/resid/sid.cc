@@ -845,13 +845,19 @@ void SID::clock(cycle_count delta_t)
 int SID::clock(cycle_count& delta_t, short* buf, int n, int interleave)
 {
   if (!buf) {
-    int skip_samples = std::min(n, ((delta_t << FIXP_SHIFT) + sample_offset) / cycles_per_sample);
+    int skip_samples = std::min(n, ((delta_t << FIXP_SHIFT) - sample_offset) / cycles_per_sample);
     if (skip_samples) {
       cycle_count end = sample_offset + cycles_per_sample * skip_samples;
       cycle_count delta = end >> FIXP_SHIFT;
       clock(delta);
       sample_offset = end & FIXP_MASK;
       delta_t -= delta;
+    }
+    // The rest of cycles is less than one sample, keep it for the next call
+    if (skip_samples < n && delta_t > 0) {
+      clock(delta_t);
+      sample_offset -= delta_t << FIXP_SHIFT;
+      delta_t = 0;
     }
     return skip_samples;
   }
