@@ -232,8 +232,9 @@ namespace ZXTune::MPT
       "AMF"_id
       ,
       "'A'S'Y'L'U'M' 'M'u's'i'c' 'F'o'r'm'a't' 'V'1'.'0 00" // signature
+      "?{7}"  // the rest of signature, not checked
       "? ?"   // speed, tempo
-      "01-3f" // numSamples
+      "00-40" // numSamples
       ""sv
       ,
       "ASYLUM Music Format"sv
@@ -397,7 +398,7 @@ namespace ZXTune::MPT
       "'F'M'T'r'a'c'k'e'r 01 01" // magic
       "?{20}" // trackerName
       "?{32}" // songName
-      "(?{8} ?{8} %000000xx{3}){8}" // channels
+      "(?{8} ?{8} %000000xx{2} 0x){8}" // channels
       ""sv
       ,
       "Davey W Taylor's FM Tracker"sv

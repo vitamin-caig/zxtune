@@ -137,7 +137,8 @@ blargg_err_t Kss_Core::start_track( int track )
 	cpu.reset( unmapped_write, unmapped_read );
 	cpu.map_mem( 0, mem_size, ram, ram );
 	
-	cpu.r.sp = 0xF380;
+	// MSX system area starts from 0xF380, but BDOS entry at 0xF37D may be hooked by player
+	cpu.r.sp = (header_.device_flags & 0x02) ? 0xF380 : 0xF37D;
 	cpu.r.b.a = track;
 	cpu.r.b.h = 0;
 	next_play = play_period;
