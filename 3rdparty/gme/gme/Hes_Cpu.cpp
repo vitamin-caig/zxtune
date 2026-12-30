@@ -45,6 +45,8 @@ void Hes_Core::set_mmr( int page, int bank )
 {
 	write_pages [page] = 0;
 	byte* data = rom.at_addr( bank * cpu.page_size );
+	if ( data == rom.unmapped() )
+		data = no_data; // padding at unmapped() can be a part of writable banks
 	if ( bank >= 0x80 )
 	{
 		data = 0;
@@ -63,13 +65,13 @@ void Hes_Core::set_mmr( int page, int bank )
 		default:
 			if ( bank != 0xFF )
 				dprintf( "Unmapped bank $%02X\n", bank );
-			data = rom.unmapped();
+			data = no_data;
 			goto end;
 		}
 		
 		write_pages [page] = data;
 	}
-	else if ( data != rom.unmapped() )
+	else if ( data != no_data && data < rom.begin() + rom.file_size() && data + cpu.page_size > rom.begin() )
 	{
 		// Data of CD games is loaded to RAM, and their players keep variables there
 		write_pages [page] = data;

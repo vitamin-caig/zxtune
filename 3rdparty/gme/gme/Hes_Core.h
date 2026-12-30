@@ -105,6 +105,7 @@ private:
 	Hes_Apu_Adpcm adpcm_;
 	byte    ram [Hes_Cpu::page_size];
 	byte    sgx [3 * Hes_Cpu::page_size + Hes_Cpu::cpu_padding];
+	byte    no_data [Hes_Cpu::page_size + Hes_Cpu::cpu_padding]; // unmapped banks, never written
 	
 	void irq_changed();
 	void run_until( time_t );
