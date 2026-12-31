@@ -85,16 +85,18 @@ Playlist storage, cover-art storage, UI presentation, analytics policy.
 - The Provider runs registered operations on the binder thread, keys them by URI,
   interrupts their workers on cancellation, and notifies clients of progress
   (`fs/provider/Provider.kt`).
-- Resolve and listing observers query status only. With no operation in flight, the
-   refresh returns an empty status cursor without starting one. Resolve and listing observers
-   request `Schema.Status.COLUMNS`. Each client adds a stable `clientId` query parameter to
-   its progress-reporting requests and filters notifications by the full URI. The newest
-   primary query owns the progress slot for that client and query URI. Cancellation removes
-   its slot immediately; a replaced operation is never restored. Primary queries still return
-   their own content: an empty resolve
-  is a miss, and an empty listing is an empty directory. An unavailable directory has an error
-  row; a null primary cursor is a missing response. Search observers query partial results.
-  A missing primary listing cursor is an error; an empty listing is valid
+- Observer reads dispatch by query type and projection and never start an operation. Resolve
+  and listing use `Schema.Status.COLUMNS` for progress (empty cursor when idle). Search uses
+  `Schema.Content.COLUMNS` to drain pending rows (null when idle). Each Search request has
+  its own URI key so overlapping searches cannot drain each other's rows. The client delivers
+  drained Search rows before the final batch. Browser Resolve requests navigation fields;
+  primary Listing and Search use the default projection.
+  Each resolve/list client adds a stable `clientId` and
+  filters notifications by the full URI. The newest primary owns the progress slot;
+  cancellation removes it immediately and a replaced operation is never restored. Each
+  primary returns its own content: an empty resolve is a miss, an empty listing is an empty
+  directory, and an unavailable directory has an error row. A null primary resolve/list
+  cursor is a missing response
   (`fs/provider/Provider.kt`, `VfsProviderClient.kt`).
 - Each feed query gets a fresh iterator and returns at most one file. Cancellation is
   checked around iterator calls without interrupting them. Failures that reach the
@@ -138,7 +140,8 @@ DDD-lite: only lifecycle-bearing objects are aggregates.
 - Every VFS Entry has a public VFS URI.
 - Content cache and Archive Index are disposable; cached content may be served stale on
   network failure.
-- Search may return partial results. Canceled Resolve and Listing calls throw Android's
+- Search may return partial results. A failed initial lookup returns an empty Search;
+  cancellation still propagates. Canceled Resolve, Listing and Search calls throw Android's
   `OperationCanceledException`, not an error row. The resolver propagates cancellation
   rather than returning a failed lookup.
 

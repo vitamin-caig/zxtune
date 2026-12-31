@@ -16,8 +16,8 @@ import app.zxtune.fs.provider.VfsProviderClient
 import app.zxtune.ui.utils.FilteredListState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -40,7 +40,6 @@ import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.supervisorScope
 
 /*
 TODO:
@@ -68,9 +67,6 @@ class Model @VisibleForTesting internal constructor(
     @JvmInline
     private value class FilterContent(val value: String) : Content
 
-    @JvmInline
-    private value class SearchingContent(val entries: List<ListingEntry>) : Content
-
     class State private constructor(
         val breadcrumbs: List<BreadcrumbsEntry>,
         private val listing: FilteredListState<ListingEntry>
@@ -87,9 +83,6 @@ class Model @VisibleForTesting internal constructor(
             get() = listing.filter
 
         fun withContent(breadcrumbs: List<BreadcrumbsEntry>, entries: List<ListingEntry>) =
-            State(breadcrumbs, listing.withContent(entries))
-
-        fun withEntries(entries: List<ListingEntry>) =
             State(breadcrumbs, listing.withContent(entries))
 
         fun withFilter(filter: String) = listing.withFilter(filter).let {
@@ -112,18 +105,15 @@ class Model @VisibleForTesting internal constructor(
     private val _filter =
         MutableSharedFlow<FilterContent>(replay = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
-    // Dynamic search content
-    private val _searchContent = MutableSharedFlow<SearchingContent>(
-        extraBufferCapacity = 1,
-        onBufferOverflow = BufferOverflow.DROP_OLDEST
-    )
+    // Listing and Search snapshots must reach the reducer in publication order.
+    private val _visibleContent =
+        MutableSharedFlow<ListingContent>(replay = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     // Mixin. Should be state in order to get latest content
     @OptIn(FlowPreview::class)
     private val _state = merge(
-        _content,
-        _filter.debounce(500),
-        _searchContent
+        _visibleContent,
+        _filter.debounce(500)
     ).runningFold(EMPTY_STATE) { state, update ->
         when (update) {
             is FilterContent -> {
@@ -132,8 +122,6 @@ class Model @VisibleForTesting internal constructor(
             }
 
             is ListingContent -> state.withContent(update.breadcrumbs, update.entries)
-
-            is SearchingContent -> state.withEntries(update.entries)
         }
     }.flowOn(defaultDispatcher).stateIn(
         viewModelScope,
@@ -165,6 +153,7 @@ class Model @VisibleForTesting internal constructor(
 
     private val taskLock = Any()
     private var activeTask: Job? = null
+    private var activeSearch: Job? = null
 
     @Suppress("UNUSED")
     constructor(application: Application) : this(
@@ -208,12 +197,7 @@ class Model @VisibleForTesting internal constructor(
         browse(Uri.EMPTY)
     }
 
-    fun search(query: String) = _state.value.run {
-        Analytics.sendBrowserEvent(uri, Analytics.BrowserAction.SEARCH)
-        executeAsync(
-            SearchTask(this, query)
-        )
-    }
+    fun search(query: String) = executeAsync(SearchTask(query))
 
     fun cancelSearch() = cancelSearch(owner = null)
 
@@ -221,11 +205,17 @@ class Model @VisibleForTesting internal constructor(
         val previous = synchronized(taskLock) {
             val previous = activeTask
             if (owner != null && previous !== owner) return
-            activeTask = null
-            _progress.value = null
-            val content =
+            val directory =
                 _content.replayCache.lastOrNull() ?: ListingContent(emptyList(), emptyList())
-            _content.tryEmit(content)
+            if (owner == null && previous != null && previous !== activeSearch) {
+                val visible = _visibleContent.replayCache.lastOrNull()
+                if (visible != null && visible != directory) _visibleContent.tryEmit(directory)
+                return
+            }
+            activeTask = null
+            activeSearch = null
+            _progress.value = null
+            publishListing(directory)
             previous
         }
         previous?.cancel()
@@ -242,42 +232,43 @@ class Model @VisibleForTesting internal constructor(
         suspend fun execute()
     }
 
-    private val exceptionHandler = CoroutineExceptionHandler { ctx, e ->
-        LOG.w(e) { "Failed ${ctx[CoroutineName]?.name}" }
-        if (e !is OperationCanceledException) {
-            with((e.cause ?: e).message ?: e.javaClass.name) {
-                _errors.trySend(this)
+    private fun executeAsync(op: AsyncOperation) {
+        val job = viewModelScope.launch(
+            ioDispatcher + CoroutineName(op.description),
+            start = CoroutineStart.LAZY,
+        ) {
+            LOG.d { "Started ${op.description}" }
+            try {
+                op.execute()
+                LOG.d { "Finished ${op.description}" }
+            } catch (e: Throwable) {
+                val owner = coroutineContext.job
+                if (e !is CancellationException && e !is OperationCanceledException) {
+                    LOG.w(e) { "Failed ${op.description}" }
+                    withActiveTask { _errors.trySend((e.cause ?: e).message ?: e.javaClass.name) }
+                }
+                if (op is SearchTask) cancelSearch(owner)
+                if (e is CancellationException) throw e
             }
         }
-    }
-
-    private fun executeAsync(op: AsyncOperation) {
-        viewModelScope.launch {
-            supervisorScope {
-                launch(ioDispatcher + exceptionHandler + CoroutineName(op.description)) {
-                    val job = coroutineContext.job
-                    val previous = synchronized(taskLock) {
-                        val previous = activeTask
-                        activeTask = job
-                        _progress.value = -1
-                        previous
-                    }
-                    previous?.cancel()
-                    LOG.d { "Started ${op.description}" }
-                    try {
-                        op.execute()
-                        LOG.d { "Finished ${op.description}" }
-                    } finally {
-                        synchronized(taskLock) {
-                            if (activeTask === job) {
-                                activeTask = null
-                                _progress.value = null
-                            }
-                        }
-                    }
+        val previous = synchronized(taskLock) {
+            val previous = activeTask
+            activeTask = job
+            activeSearch = job.takeIf { op is SearchTask }
+            _progress.value = -1
+            previous
+        }
+        job.invokeOnCompletion {
+            synchronized(taskLock) {
+                if (activeTask === job) {
+                    activeTask = null
+                    activeSearch = null
+                    _progress.value = null
                 }
             }
         }
+        previous?.cancel()
+        job.start()
     }
 
     private fun updateProgress(job: Job, done: Int, total: Int) {
@@ -289,8 +280,23 @@ class Model @VisibleForTesting internal constructor(
     }
 
     @VisibleForTesting
-    suspend fun updateContent(breadcrumbs: List<BreadcrumbsEntry>, entries: List<ListingEntry>) =
-        _content.emit(ListingContent(breadcrumbs, entries))
+    fun updateContent(breadcrumbs: List<BreadcrumbsEntry>, entries: List<ListingEntry>) {
+        synchronized(taskLock) {
+            publishListing(ListingContent(breadcrumbs, entries))
+        }
+    }
+
+    private suspend fun withActiveTask(publish: () -> Unit) {
+        val job = currentCoroutineContext().job
+        synchronized(taskLock) {
+            if (activeTask === job && job.isActive) publish()
+        }
+    }
+
+    private fun publishListing(content: ListingContent) {
+        _content.tryEmit(content)
+        _visibleContent.tryEmit(content)
+    }
 
     private inner class BrowseTask(private val uri: Uri) : AsyncOperation {
 
@@ -299,9 +305,12 @@ class Model @VisibleForTesting internal constructor(
 
         override suspend fun execute() = resolveChain(uri)?.let { chain ->
             if (chain.isNotEmpty()) {
-                updateContent(chain.filterNot { it.uri == Uri.EMPTY }, getEntries(uri))
+                val entries = getEntries(uri)
+                withActiveTask {
+                    publishListing(ListingContent(chain.filterNot { it.uri == Uri.EMPTY }, entries))
+                }
             }
-        } ?: _toPlay.send(uri)
+        } ?: withActiveTask { _toPlay.trySend(uri) }
     }
 
     private inner class BrowseParentTask(private val items: List<BreadcrumbsEntry>) :
@@ -321,7 +330,10 @@ class Model @VisibleForTesting internal constructor(
         private suspend fun tryBrowseAt(idx: Int): Boolean {
             val uri = items[idx].uri
             try {
-                updateContent(items.subList(0, idx + 1), getEntries(uri))
+                val entries = getEntries(uri)
+                withActiveTask {
+                    publishListing(ListingContent(items.subList(0, idx + 1), entries))
+                }
                 return true
             } catch (e: CancellationException) {
                 throw e
@@ -334,32 +346,38 @@ class Model @VisibleForTesting internal constructor(
         }
     }
 
-    private inner class SearchTask(state: State, private val query: String) : AsyncOperation {
-        private val uri = state.uri
+    private inner class SearchTask(private val query: String) : AsyncOperation {
         private val content = ArrayList<ListingEntry>(100)
 
         override val description
-            get() = "search for $query at $uri"
+            get() = "search for $query"
 
-        override suspend fun execute() = try {
-            publishState()
-
-            // assume already resolved
-            providerClient.search(uri, query, object : VfsProviderClient.ListingCallback {
+        override suspend fun execute() {
+            val job = currentCoroutineContext().job
+            val directory = synchronized(taskLock) {
+                if (activeTask !== job || !job.isActive) return
+                _content.replayCache.lastOrNull() ?: ListingContent(emptyList(), emptyList())
+            }
+            Analytics.sendBrowserEvent(directory.uri, Analytics.BrowserAction.SEARCH)
+            publishState(job, directory.breadcrumbs)
+            providerClient.search(directory.uri, query, object : VfsProviderClient.ListingCallback {
                 override fun onProgress(status: Schema.Status.Progress) = Unit
                 override fun onDir(dir: Schema.Content.Dir) = Unit
-                override fun onFile(file: Schema.Content.File) {
-                    content.add(makeFile(file))
-                    publishState()
-                }
+                override fun onFile(file: Schema.Content.File) =
+                    publishState(job, directory.breadcrumbs, file)
             })
-        } catch (e: Throwable) {
-            cancelSearch(currentCoroutineContext().job)
-            throw e
         }
 
-        private fun publishState() {
-            _searchContent.tryEmit(SearchingContent(content.toMutableList()))
+        private fun publishState(
+            job: Job,
+            breadcrumbs: List<BreadcrumbsEntry>,
+            file: Schema.Content.File? = null,
+        ) {
+            synchronized(taskLock) {
+                if (activeTask !== job || !job.isActive) return
+                file?.let { content.add(makeFile(it)) }
+                _visibleContent.tryEmit(ListingContent(breadcrumbs, content.toList()))
+            }
         }
     }
 

@@ -95,6 +95,7 @@ class ListingOperationTest {
         }
         inOrder(resolver, dir, schema, callback) {
             verify(resolver).resolve(uri)
+            verify(callback).checkForCancel()
             verify(dir).enumerate(any())
             verify(callback).checkForCancel()
             verify(dir).getExtension(VfsExtensions.COMPARATOR)
@@ -139,6 +140,7 @@ class ListingOperationTest {
         }
         inOrder(resolver, dir, schema, callback) {
             verify(resolver).resolve(uri)
+            verify(callback).checkForCancel()
             verify(dir).enumerate(any())
             verify(callback, times(5)).checkForCancel()
             verify(callback).onStatusChanged()
@@ -188,6 +190,7 @@ class ListingOperationTest {
         }
         inOrder(resolver, dir, schema, callback) {
             verify(resolver).resolve(uri)
+            verify(callback).checkForCancel()
             verify(dir).enumerate(any())
             verify(callback, times(5)).checkForCancel()
             verify(dir).getExtension(VfsExtensions.COMPARATOR)
@@ -209,14 +212,15 @@ class ListingOperationTest {
         }
         resolver.stub { on { resolve(uri) } doReturn Result.success(dir) }
         callback.stub {
-            on { checkForCancel() }.thenAnswer { Unit }.thenThrow(OperationCanceledException())
+            on { checkForCancel() }.thenAnswer { Unit }.thenAnswer { Unit }
+                .thenThrow(OperationCanceledException())
         }
 
         assertThrows(OperationCanceledException::class.java) {
             ListingOperation(uri, resolver, schema, callback).call()
         }
         verify(resolver).resolve(uri)
-        verify(callback, times(2)).checkForCancel()
+        verify(callback, times(3)).checkForCancel()
     }
 
     companion object {

@@ -306,6 +306,142 @@ class ClientProviderTest {
     }
 
     @Test
+    fun `idle search observer does not run a primary search`() {
+        val uri = Query.forSearch(fastUri, "object").providerUri
+        assertEquals(null, provider.query(uri, Schema.Content.COLUMNS, null, null, null))
+        assertEquals(null, readProgress(uri))
+        verify(resolver, times(0)).resolve(fastUri)
+        provider.query(uri, null, null, null, null)?.close()
+        verify(resolver).resolve(fastUri)
+    }
+
+    @Test
+    fun `search cancelled during starting lookup does not return empty success`() {
+        val signal = CancellationSignal()
+        resolver.stub {
+            on { resolve(fastUri) } doAnswer {
+                signal.cancel()
+                Result.success(null)
+            }
+        }
+        val request = Query.forSearch(fastUri, "object").providerUri
+        assertThrows<OperationCanceledException> {
+            provider.query(request, null, null, null, null, signal)?.close()
+        }
+    }
+
+    @Test
+    fun `cancelled directory lookup does not start search or listing`() {
+        val dir = mock<VfsDir>()
+        for (request in listOf(Query.forSearch(fastUri, "object"), Query.forListing(fastUri))) {
+            val signal = CancellationSignal()
+            resolver.stub {
+                on { resolve(fastUri) } doAnswer {
+                    signal.cancel()
+                    Result.success(dir)
+                }
+            }
+            assertThrows<OperationCanceledException> {
+                provider.query(request.providerUri, null, null, null, null, signal)?.close()
+            }
+        }
+        verifyNoMoreInteractions(dir)
+    }
+
+    @Test
+    fun `search drain conversion failure does not hide cancellation`() {
+        val signal = CancellationSignal()
+        val request = Query.forSearch(fastUri, "object").providerUri
+        val file = object : TestFile(1, "object") {
+            override val name: String
+                get() {
+                    signal.cancel()
+                    throw IllegalStateException("Conversion failed")
+                }
+        }
+        val engine = object : VfsExtensions.SearchEngine {
+            override fun find(query: String, visitor: VfsExtensions.SearchEngine.Visitor) {
+                visitor.onFile(file)
+                assertThrows<OperationCanceledException> {
+                    provider.query(
+                        request,
+                        Schema.Content.COLUMNS,
+                        null,
+                        null,
+                        null,
+                        signal
+                    )?.close()
+                }
+            }
+        }
+        val dir = object : TestDir(1) {
+            override fun getExtension(id: String) =
+                if (id == VfsExtensions.SEARCH_ENGINE) engine else super.getExtension(id)
+        }
+        resolver.stub { on { resolve(fastUri) } doReturn Result.success(dir) }
+        checkNotNull(provider.query(request, null, null, null, null)).use {
+            assertEquals(0, it.count)
+        }
+    }
+
+    @Test
+    fun `overlapping search observers only drain their own results`() {
+        val request = Query.forSearch(fastUri, "object")
+        val first = request.withClientId("first").providerUri
+        val second = request.withClientId("second").providerUri
+        val firstFile = TestFile(1, "object")
+        val secondFile = TestFile(2, "object")
+        var searches = 0
+        fun poll(request: Uri, file: VfsFile) {
+            assertEquals(null, readProgress(request))
+            checkNotNull(provider.query(request, Schema.Content.COLUMNS, null, null, null)).use {
+                assertEquals(1, it.count)
+                assertTrue(it.moveToFirst())
+                assertEquals(convert(file), Schema.Object.parse(it))
+            }
+        }
+        val engine = object : VfsExtensions.SearchEngine {
+            override fun find(query: String, visitor: VfsExtensions.SearchEngine.Visitor) {
+                if (++searches == 1) {
+                    visitor.onFile(firstFile)
+                    checkNotNull(provider.query(second, null, null, null, null)).use {
+                        assertEquals(0, it.count)
+                    }
+                } else {
+                    visitor.onFile(secondFile)
+                    val cancelled = CancellationSignal().apply { cancel() }
+                    assertThrows<OperationCanceledException> {
+                        provider.query(
+                            first,
+                            Schema.Content.COLUMNS,
+                            null,
+                            null,
+                            null,
+                            cancelled
+                        )?.close()
+                    }
+                    poll(first, firstFile)
+                    poll(second, secondFile)
+                }
+            }
+        }
+        val dir = object : TestDir(1) {
+            override fun getExtension(id: String) =
+                if (id == VfsExtensions.SEARCH_ENGINE) engine else super.getExtension(id)
+        }
+        resolver.stub { on { resolve(fastUri) } doReturn Result.success(dir) }
+        checkNotNull(provider.query(first, null, null, null, null)).use {
+            assertEquals(0, it.count)
+        }
+        assertEquals(2, searches)
+    }
+
+    private fun readProgress(uri: Uri) =
+        checkNotNull(provider.query(uri, Schema.Status.COLUMNS, null, null, null)).use {
+            if (it.moveToFirst()) Schema.Object.parse(it) else null
+        }
+
+    @Test
     fun `resolve cancellation during error conversion does not return an error row`() {
         val signal = CancellationSignal()
         val failure = object : IOException() {
@@ -321,11 +457,6 @@ class ClientProviderTest {
             provider.query(uri, null, null, null, null, signal)?.close()
         }
     }
-
-    private fun readProgress(uri: Uri) =
-        checkNotNull(provider.query(uri, Schema.Status.COLUMNS, null, null, null)).use {
-            if (it.moveToFirst()) Schema.Object.parse(it) else null
-        }
 
     @Test
     fun `resolve failed`() = runTest {

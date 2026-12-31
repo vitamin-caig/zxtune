@@ -15,6 +15,7 @@ internal class ListingOperation(
     private val builder = ListingCursorBuilder()
 
     override fun call() = maybeResolve()?.let { dir ->
+        callback.checkForCancel()
         dir.enumerate(object : VfsDir.Visitor() {
             override fun onProgressUpdate(done: Int, total: Int) {
                 callback.checkForCancel()

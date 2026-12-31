@@ -194,6 +194,7 @@ class ModelTest {
             }
             verify(progressObserver).invoke(null)
         }
+        verify(stateObserver).invoke(matchState(Uri.EMPTY, emptyList()))
     }
 
     @Test
@@ -320,12 +321,12 @@ class ModelTest {
         execute {
             browse(testUri)
         }
-        inOrder(vfsClient, progressObserver, stateObserver, errorsObserver) {
+        inOrder(vfsClient, progressObserver) {
             verify(progressObserver).invoke(-1)
             verifyBlocking(vfsClient) { resolveForBrowse(eq(testUri), any()) }
             verify(progressObserver).invoke(null)
-            verify(errorsObserver).invoke(requireNotNull(err.message))
         }
+        verify(errorsObserver).invoke(requireNotNull(err.message))
     }
 
     @Test
@@ -537,6 +538,16 @@ class ModelTest {
     }
 
     @Test
+    fun `search uses the published directory before the state reducer catches up`() {
+        execute {
+            updateContent(testParents, testContent)
+            search(testQuery)
+        }
+        verifyBlocking(vfsClient) { search(eq(testUri), eq(testQuery), any()) }
+        clearInvocations(*allMocks)
+    }
+
+    @Test
     fun `search failed`() {
         val err = IllegalArgumentException("Fail")
         vfsClient.stub {
@@ -551,9 +562,8 @@ class ModelTest {
             verifyState(testParents, testContent)
             verify(progressObserver).invoke(-1)
             verifyBlocking(vfsClient) { search(eq(testUri), eq(testQuery), any()) }
-            verify(progressObserver).invoke(null)
             verify(errorsObserver).invoke(checkNotNull(err.message))
-            verify(stateObserver).invoke(matchState(testUri, testParents))
+            verify(progressObserver).invoke(null)
             verify(stateObserver).invoke(matchState(testUri, testParents, testContent))
         }
     }
@@ -581,8 +591,10 @@ class ModelTest {
         }
 
         execute { search(testQuery) }
+        verify(stateObserver).invoke(matchState(Uri.EMPTY, emptyList()))
         execute { browse(testUri) }
         verifyNoMoreInteractions(playbacksObserver)
+        execute { cancelSearch() }
         execute { finishBrowse.complete(Unit) }
 
         inOrder(vfsClient, progressObserver, playbacksObserver) {
@@ -592,6 +604,126 @@ class ModelTest {
             verify(playbacksObserver).invoke(testUri)
             verify(progressObserver).invoke(null)
         }
+    }
+
+    @Test
+    fun `close during playable browse restores directory without cancelling browse`() {
+        val finishBrowse = CompletableDeferred<Unit>()
+        val found = Schema.Content.File(
+            testUri,
+            "found",
+            "",
+            null,
+            "",
+            Schema.Content.File.Type.TRACK
+        )
+        vfsClient.stub {
+            onBlocking { search(eq(testUri), eq(testQuery), any()) } doSuspendableAnswer {
+                it.getArgument<VfsProviderClient.ListingCallback>(2).onFile(found)
+            }
+            onBlocking { resolveForBrowse(eq(testUri), any()) } doSuspendableAnswer {
+                finishBrowse.await()
+                it.getArgument<VfsProviderClient.ListingCallback>(1).onFile(found)
+            }
+        }
+        setContent(testParents, testContent)
+        execute { search(testQuery) }
+        verify(stateObserver).invoke(argThat { entries.singleOrNull()?.title == "found" })
+        clearInvocations(*allMocks)
+        execute { browse(testUri) }
+        execute { cancelSearch() }
+        verify(stateObserver).invoke(matchState(testUri, testParents, testContent))
+        verify(progressObserver).invoke(-1)
+        verifyNoMoreInteractions(progressObserver, playbacksObserver)
+        execute { finishBrowse.complete(Unit) }
+        verifyBlocking(vfsClient) { resolveForBrowse(eq(testUri), any()) }
+        verify(playbacksObserver).invoke(testUri)
+        verify(progressObserver).invoke(null)
+    }
+
+    @Test
+    fun `superseded search does not report a late failure`() {
+        vfsClient.stub {
+            onBlocking { search(eq(Uri.EMPTY), eq(testQuery), any()) } doSuspendableAnswer {
+                try {
+                    awaitCancellation()
+                } catch (_: CancellationException) {
+                    throw IllegalStateException("late failure")
+                }
+            }
+        }
+        execute { search(testQuery) }
+        execute { browse(testUri) }
+        verifyNoMoreInteractions(errorsObserver)
+        clearInvocations(*allMocks)
+    }
+
+    @Test
+    fun `retired search results cannot replace the new listing`() {
+        lateinit var searchCallback: VfsProviderClient.ListingCallback
+        vfsClient.stub {
+            onBlocking { search(eq(Uri.EMPTY), eq(testQuery), any()) } doSuspendableAnswer {
+                searchCallback = it.getArgument(2)
+                awaitCancellation()
+            }
+            onBlocking { resolveForBrowse(eq(testUri), any()) } doSuspendableAnswer {
+                testHierarchy.forEach(it.getArgument<VfsProviderClient.ListingCallback>(1)::onDir)
+            }
+            on { list(eq(testUri), any()) } doAnswer {
+                testContent.forEach(it.getArgument<VfsProviderClient.ListingCallback>(1)::feed)
+            }
+        }
+        execute { search(testQuery) }
+        execute { browse(testUri) }
+        verify(stateObserver).invoke(matchState(testUri, testParents, testContent))
+        clearInvocations(*allMocks)
+
+        execute {
+            searchCallback.onFile(
+                Schema.Content.File(testUri, "late", "", null, "", Schema.Content.File.Type.TRACK)
+            )
+        }
+        verifyNoMoreInteractions(stateObserver)
+    }
+
+    @Test
+    fun `closing search cancels it before the worker starts`() {
+        setContent(testParents, testContent)
+        clearInvocations(*allMocks)
+        execute {
+            search(testQuery)
+            cancelSearch()
+        }
+        verifyBlocking(vfsClient, never()) { search(any(), any(), any()) }
+        verify(stateObserver).invoke(matchState(testUri, testParents, testContent))
+        inOrder(progressObserver) {
+            verify(progressObserver).invoke(-1)
+            verify(progressObserver).invoke(null)
+        }
+    }
+
+    @Test
+    fun `already published search results cannot overtake a listing reset`() {
+        lateinit var searchCallback: VfsProviderClient.ListingCallback
+        vfsClient.stub {
+            onBlocking { search(eq(testUri), eq(testQuery), any()) } doSuspendableAnswer {
+                searchCallback = it.getArgument(2)
+                awaitCancellation()
+            }
+        }
+        setContent(testParents, testContent)
+        execute { search(testQuery) }
+        clearInvocations(*allMocks)
+
+        execute {
+            searchCallback.onFile(
+                Schema.Content.File(testUri, "queued", "", null, "", Schema.Content.File.Type.TRACK)
+            )
+            cancelSearch()
+        }
+
+        verify(stateObserver).invoke(matchState(testUri, testParents, testContent))
+        verify(progressObserver).invoke(null)
     }
 
     @Test

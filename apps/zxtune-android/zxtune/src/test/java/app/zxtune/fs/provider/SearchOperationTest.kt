@@ -95,7 +95,7 @@ class SearchOperationTest {
         }
         inOrder(resolver, callback, schema) {
             verify(resolver).resolve(uri)
-            verify(callback).checkForCancel()
+            verify(callback, times(2)).checkForCancel()
             verify(callback).onStatusChanged()
             verify(callback, times(3)).checkForCancel()
             verify(callback).onStatusChanged()
@@ -129,7 +129,7 @@ class SearchOperationTest {
                     it.getArgument<VfsExtensions.SearchEngine.Visitor>(1).run {
                         onFile(file1)
                         onFile(file2)
-                        (this@with).status()!!.run {
+                        (this@with).takeResults()!!.run {
                             assertEquals(2, count)
                             moveToNext()
                             assertEquals(object1, Schema.Object.parse(this) as Schema.Content.File)
@@ -149,9 +149,14 @@ class SearchOperationTest {
         }
         inOrder(resolver, searchEngine, callback, schema) {
             verify(resolver).resolve(uri)
+            verify(callback).checkForCancel()
             verify(searchEngine).find(eq(query.lowercase()), any())
-            verify(callback, times(2)).onStatusChanged()
+            repeat(2) {
+                verify(callback).checkForCancel()
+                verify(callback).onStatusChanged()
+            }
             verify(schema).files(listOf(file1, file2))
+            verify(callback).checkForCancel()
             verify(callback).onStatusChanged()
             verify(schema).files(listOf(file3))
         }

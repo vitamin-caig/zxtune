@@ -8,9 +8,16 @@ import app.zxtune.ui.utils.observeChanges
 import app.zxtune.ui.utils.query
 import java.io.IOException
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -44,44 +51,73 @@ class VfsProviderClient(ctx: Context) {
 
     suspend fun list(uri: Uri, cb: ListingCallback) = fetchListing(Query.forListing(uri), cb)
 
-    suspend fun search(uri: Uri, query: String, cb: ListingCallback) = fetchListing(
-        Query.forSearch(uri, query),
-        cb,
-        observerProjection = null
-    )
+    suspend fun search(uri: Uri, query: String, cb: ListingCallback): Unit = coroutineScope {
+        val request = Query.forSearch(uri, query).withClientId(UUID.randomUUID().toString())
+        val resolverUri = request.providerUri
+        val changes = Channel<Unit>(Channel.CONFLATED)
+        val observer = observeListing(resolverUri) { changes.trySend(Unit) }
+        val poller = async(Dispatchers.IO) {
+            try {
+                for (change in changes) {
+                    resolver.query(resolverUri, projection = Schema.Content.COLUMNS) {
+                        readListing(it).forEach { row ->
+                            ensureActive()
+                            deliver(row, cb)
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                if (isActive) this@coroutineScope.cancel(e)
+                throw e
+            }
+        }
+        try {
+            val lastRows = resolver.query(resolverUri) { readListing(it).toList() }
+            // The final cursor excludes rows already drained by the observer.
+            changes.close()
+            poller.await()
+            lastRows?.forEach {
+                ensureActive()
+                deliver(it, cb)
+            }
+        } finally {
+            poller.cancel()
+            changes.cancel()
+            resolver.unregisterContentObserver(observer)
+        }
+    }
 
     private suspend fun fetchListing(
         request: Query,
         cb: ListingCallback,
-        observerProjection: Array<String>? = Schema.Status.COLUMNS,
         primaryProjection: Array<String>? = null,
     ) {
-        val isSearch = request.type == Query.Type.SEARCH
-        val resolverUri = (if (isSearch) request else request.withClientId(clientId)).providerUri
-        // onChange called in separate thread while main is blocked in primary call
+        val resolverUri = request.withClientId(clientId).providerUri
+        val observer = observeListing(resolverUri) {
+            runBlocking {
+                resolver.query(resolverUri, projection = Schema.Status.COLUMNS) {
+                    getListing(it, cb)
+                }
+            }
+        }
+        try {
+            queryRequired(resolverUri, primaryProjection) { getListing(it, cb) }
+        } finally {
+            resolver.unregisterContentObserver(observer)
+        }
+    }
+
+    private fun observeListing(resolverUri: Uri, refresh: () -> Unit): ContentObserver {
         val observer = object : ContentObserver(null) {
             override fun onChange(selfChange: Boolean) = onChange(selfChange, null)
 
             override fun onChange(selfChange: Boolean, changedUri: Uri?) {
                 // Android matches observers by path, ignoring query parameters.
-                if (!isSearch && changedUri != resolverUri) return
-                runBlocking {
-                    resolver.query(resolverUri, projection = observerProjection) {
-                        getListing(it, cb)
-                    }
-                }
+                if (changedUri == resolverUri) refresh()
             }
         }
         resolver.registerContentObserver(resolverUri, false, observer)
-        try {
-            if (isSearch) {
-                resolver.query(resolverUri) { getListing(it, cb) }
-            } else {
-                queryRequired(resolverUri, primaryProjection) { getListing(it, cb) }
-            }
-        } finally {
-            resolver.unregisterContentObserver(observer)
-        }
+        return observer
     }
 
     private suspend fun <T : Any> queryRequired(
@@ -107,7 +143,10 @@ class VfsProviderClient(ctx: Context) {
         @JvmStatic
         fun getFileUriFor(uri: Uri, size: Long) = Query.fileUriFor(uri, size)
 
-        private fun getListing(cursor: Cursor, cb: ListingCallback) {
+        private fun getListing(cursor: Cursor, cb: ListingCallback) =
+            readListing(cursor).forEach { deliver(it, cb) }
+
+        private fun readListing(cursor: Cursor) = sequence {
             val browse = cursor.columnNames.contentEquals(Schema.Resolve.BROWSE_COLUMNS)
             while (cursor.moveToNext()) {
                 val obj = if (browse) {
@@ -115,13 +154,17 @@ class VfsProviderClient(ctx: Context) {
                 } else {
                     Schema.Object.parse(cursor)
                 }
-                when (obj) {
-                    is Schema.Content.Dir -> cb.onDir(obj)
-                    is Schema.Content.File -> cb.onFile(obj)
-                    is Schema.Status.Error -> throw Exception(obj.error)
-                    is Schema.Status.Progress -> cb.onProgress(obj)
-                    else -> Unit
-                }
+                if (obj is Schema.Status.Error) throw Exception(obj.error)
+                yield(obj)
+            }
+        }
+
+        private fun deliver(row: Schema.Object, cb: ListingCallback) {
+            when (row) {
+                is Schema.Content.Dir -> cb.onDir(row)
+                is Schema.Content.File -> cb.onFile(row)
+                is Schema.Status.Progress -> cb.onProgress(row)
+                else -> Unit
             }
         }
 

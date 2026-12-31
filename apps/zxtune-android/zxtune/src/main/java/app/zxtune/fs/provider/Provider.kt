@@ -52,18 +52,27 @@ class Provider @VisibleForTesting internal constructor(
         signal: CancellationSignal?
     ): Cursor? {
         val request = Query.parse(uri)
-        val type = request.type
-        if (type == Query.Type.RESOLVE || type == Query.Type.LISTING) {
-            return if (projection.contentEquals(Schema.Status.COLUMNS)) {
+        val browse = request.type == Query.Type.RESOLVE || request.type == Query.Type.LISTING
+        val search = request.type == Query.Type.SEARCH
+        if (browse || search) signal?.throwIfCanceled()
+        val cursor = when {
+            (browse || search) && projection.contentEquals(Schema.Status.COLUMNS) ->
                 progressStatus(uri)
-            } else {
-                query(request, projection, signal)
-            }
+
+            search && projection.contentEquals(Schema.Content.COLUMNS) ->
+                queryResult(signal) { searchResults(uri) }
+
+            else -> query(request, projection, signal)
         }
-        return status(uri) ?: query(request, projection, signal)
+        if ((browse || search) && signal?.isCanceled == true) {
+            cursor?.close()
+            signal.throwIfCanceled()
+        }
+        return cursor
     }
 
-    private fun status(uri: Uri) = synchronized(operations) { operations[uri] }?.status()
+    private fun searchResults(uri: Uri) =
+        (synchronized(operations) { operations[uri]?.op } as? SearchOperation)?.takeResults()
 
     // Keep the selected operation visible until its progress has been read.
     private fun progressStatus(uri: Uri) = synchronized(operations) {
@@ -77,7 +86,7 @@ class Provider @VisibleForTesting internal constructor(
     ): Cursor? {
         val type = request.type
         val browse = type == Query.Type.RESOLVE || type == Query.Type.LISTING
-        val cursor = runCatching {
+        return queryResult(signal) {
             when (type) {
                 Query.Type.NOTIFICATION -> queryNotification(request.path)
 
@@ -87,7 +96,11 @@ class Provider @VisibleForTesting internal constructor(
                     Operation(request.providerUri, op).run(signal, dropOnCancel = browse)
                 }
             }
-        }.recover { error ->
+        }
+    }
+
+    private inline fun queryResult(signal: CancellationSignal?, query: () -> Cursor?) =
+        runCatching(query).recover { error ->
             when (error) {
                 is OperationCanceledException -> throw error
 
@@ -98,12 +111,6 @@ class Provider @VisibleForTesting internal constructor(
             signal?.throwIfCanceled()
             StatusBuilder.makeError(error)
         }.getOrThrow()
-        if (browse && signal?.isCanceled == true) {
-            cursor?.close()
-            signal.throwIfCanceled()
-        }
-        return cursor
-    }
 
     private fun queryNotification(path: Uri) = resolver.resolve(path)
         .getOrNull()?.let(notifications::getFor)
