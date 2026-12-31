@@ -20,6 +20,9 @@
  */
 
 #include <string.h>
+#ifndef _WIN32
+#include <strings.h>
+#endif
 #include <binio.h>
 #include <binfile.h>
 
@@ -52,6 +55,7 @@ unsigned long CFileProvider::filesize(binistream *f)
 
 /***** CProvider_Filesystem *****/
 
+#if 0
 binistream *CProvider_Filesystem::open(std::string filename) const
 {
   binifstream *f = new binifstream(filename);
@@ -74,3 +78,4 @@ void CProvider_Filesystem::close(binistream *f) const
     delete ff;
   }
 }
+#endif

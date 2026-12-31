@@ -40,11 +40,13 @@ public:
   static unsigned long filesize(binistream *f);
 };
 
+#if 0 // ZXTune always supplies a memory-backed provider.
 class CProvider_Filesystem: public CFileProvider
 {
 public:
   virtual binistream *open(std::string filename) const;
   virtual void close(binistream *f) const;
 };
+#endif
 
 #endif

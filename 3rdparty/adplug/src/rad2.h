@@ -35,7 +35,7 @@ public:
 	virtual ~Crad2Player();
 
 	/***** Operational methods *****/
-	bool load(const std::string &filename, const CFileProvider &fp = CProvider_Filesystem());
+	bool load(const std::string &filename, const CFileProvider &fp);
 	bool update();
 	void rewind(int subsong = -1);
 	float getrefresh();

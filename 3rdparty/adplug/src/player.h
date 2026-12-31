@@ -42,7 +42,7 @@ public:
 	void seek(unsigned long ms);
 
 	virtual bool load(const std::string &filename,	// loads file
-			  const CFileProvider &fp = CProvider_Filesystem()) = 0;
+			  const CFileProvider &fp) = 0;
 	virtual bool update() = 0;			// executes replay code for 1 tick
 	virtual void rewind(int subsong = -1) = 0;	// rewinds to specified subsong
 	virtual float getrefresh() = 0;			// returns needed timer refresh rate
