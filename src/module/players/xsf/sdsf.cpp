@@ -166,7 +166,12 @@ namespace Module::SDSF
       {
         const auto unpackedSection = Binary::Compression::Zlib::Decompress(*packed);
         const auto rawSize = unpackedSection->Size();
-        if (rawSize <= sizeof(le_uint32_t))
+        if (rawSize == sizeof(le_uint32_t))
+        {
+          // Only the address without data, used in files where everything is stored in libraries
+          continue;
+        }
+        if (rawSize < sizeof(le_uint32_t))
         {
           throw MakeFormattedError(THIS_LINE, "SSF: invalid section size: {}", rawSize);
         }
