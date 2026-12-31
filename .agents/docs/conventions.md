@@ -16,6 +16,9 @@ At `3rdparty/`. Included files are ALWAYS referenced with the prefix (e.g.
 * DON'T read or change files unless explicitly asked
 * DO preserve the existing file's style when modifying files
 * DO match the style of adjacent files in the same subdirectory when adding new files
+* DO minimize Conflict Score against the pinned upstream import: count +1 per contiguous
+  block of inserted lines and +2 per deleted upstream line. A replacement counts as both.
+  Prefer the lowest score among straightforward changes that meet the requirements.
 
 ## Forbidden intermediate directories
 
