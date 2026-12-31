@@ -29,6 +29,7 @@
  * Following commands are ignored: Gxy, Hxy, Kxy - &xy
  */
 
+#include <algorithm>
 #include <cstring>
 #include <cassert>
 #include "a2m.h"
@@ -161,12 +162,12 @@ bool Ca2mLoader::load(const std::string &filename, const CFileProvider &fp)
   memcpy(order, orgptr, length);
   orgptr += length;
   for (i = 0; i < length; i++)
-    if ((order[i] & 0x7f) >= numpats) {		// invalid pattern in order list
+    if (order[i] < 0x80 && order[i] >= numpats) {	// invalid pattern in order list
       // What to do in this case in not defined in documentation? There are songs that contain this fault.
       // We have two options:
       //  1. allocate an empty pattern and redirect to this - more work and lots of quirks
-      //  2. adjust order list to point to pattern 0 / jump to order 0 instead
-      order[i] &= 0x80; // make it point to pattern 0 / jump to order 0
+      //  2. adjust order list to point to pattern 0 instead
+      order[i] = 0;
     }
 
   bpm = *orgptr++;
@@ -174,6 +175,10 @@ bool Ca2mLoader::load(const std::string &filename, const CFileProvider &fp)
   if (version >= 5) flags = *orgptr;
 
   delete [] org;
+  if (!bpm || !initspeed) {
+    fp.close(f);
+    return false;
+  }
 
   // blocks 1-4 or 1-8
   unsigned char ppb = version < 5 ? 16 : 8; // patterns per block
@@ -192,7 +197,11 @@ bool Ca2mLoader::load(const std::string &filename, const CFileProvider &fp)
 
     orgptr = org; secptr = secdata;
     for (i = 1; i <= blocks; i++) {
-      orgptr += Sixdepak::decode(secptr, len[i], orgptr, org + needed - orgptr);
+      const size_t blocksize = std::min<size_t>(ppb * 64 * t * 4, org + needed - orgptr);
+      const size_t decoded = Sixdepak::decode(secptr, len[i], orgptr, blocksize);
+      if (decoded != blocksize)
+        break;
+      orgptr += decoded;
       secptr += len[i] / 2;
     }
     delete [] secdata;

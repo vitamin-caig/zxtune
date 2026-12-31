@@ -61,11 +61,14 @@ CmodPlayer::~CmodPlayer()
 bool CmodPlayer::update()
 {
   unsigned char		pattbreak=0, donote, pattnr, chan, oplchan, info1,
-    info2, info, pattern_delay;
+    info2, info;
+  unsigned short pattern_delay;
   unsigned short	track;
   unsigned long		row;
+  bool stop = false;
 
-  if(!speed)		// song full stop
+  // Finish the outgoing row's delay before reporting the end of playback.
+  if(!speed || (!del && (songend || !resolve_order())))
     return false;
 
   // effect handling (timer dependent)
@@ -189,19 +192,21 @@ bool CmodPlayer::update()
 
   if(del) {		// speed compensation
     del--;
-    return !songend;
+    ++playedTick;
+    return true;
   }
 
   // arrangement handling
-  if(!resolve_order()) return !songend;
-  pattnr = order[ord];
+  playedOrder = ord;
+  pattnr = playedPattern = order[ord];
 
   if(!rw) AdPlug_LogWrite("\nCmodPlayer::update(): Pattern: %d, Order: %d\n", pattnr, ord);
   AdPlug_LogWrite("CmodPlayer::update():%3d|", rw);
 
   // play row
   pattern_delay = 0;
-  row = rw;
+  row = playedRow = rw;
+  playedTick = 0;
   for(chan = 0; chan < nchans; chan++) {
     oplchan = set_opl_chip(chan);
 
@@ -367,7 +372,7 @@ bool CmodPlayer::update()
       if(info >= 0x32)
 	tempo = info;
       if(!info)
-	songend = 1;
+	stop = true;
       break;
 
     case 17: // alternate set volume
@@ -446,7 +451,8 @@ bool CmodPlayer::update()
   }
 
   // speed compensation
-  del = speed - 1 + pattern_delay;
+  if(stop) speed = 0;
+  del = speed ? speed - 1 + pattern_delay : 0;
 
   if(!pattbreak) {	// next row (only if no manual advance)
     rw++;
@@ -456,9 +462,8 @@ bool CmodPlayer::update()
     }
   }
 
-  resolve_order();	// so we can report songend right away
   AdPlug_LogWrite("\n");
-  return !songend;
+  return true;
 }
 
 unsigned char CmodPlayer::set_opl_chip(unsigned char chan)
@@ -482,24 +487,17 @@ bool CmodPlayer::resolve_order()
   /*
    * Resolves current orderlist entry, checking for jumps and loops.
    *
-   * Returns true on correct processing, false if immediate recursive loop
-   * has been detected.
+   * Returns true when a playable order is reached, false at the repeat boundary.
    */
 {
-  if(ord < length) {
-    while(order[ord] >= JUMPMARKER) {	// jump to order
-      unsigned long neword = order[ord] - JUMPMARKER;
-
-      if(neword <= ord) songend = 1;
-      if(neword == ord) return false;
-      ord = neword;
-    }
-  } else {
-    songend = 1;
-    ord = restartpos;
+  while(ord < length) {
+    if(order[ord] < JUMPMARKER) return true;
+    unsigned long neword = order[ord] - JUMPMARKER;
+    if(neword <= ord) break;
+    ord = neword;
   }
-
-  return true;
+  songend = 1;
+  return false;
 }
 
 void CmodPlayer::rewind(int subsong)
@@ -508,6 +506,8 @@ void CmodPlayer::rewind(int subsong)
 
   // Reset playing variables
   songend = del = ord = rw = regbd = 0;
+  playedOrder = playedRow = playedPattern = 0;
+  playedTick = 0;
   tempo = bpm; speed = initspeed;
 
   // Reset channel data

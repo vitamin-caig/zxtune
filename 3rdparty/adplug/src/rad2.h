@@ -51,6 +51,8 @@ public:
 	unsigned int getorder();
 	unsigned int getrow();
 	unsigned int getspeed();
+	unsigned int gettick() override;
+	unsigned int getchannels() override { return 9; }
 	std::string getinstrument(unsigned int n);
 
 protected:

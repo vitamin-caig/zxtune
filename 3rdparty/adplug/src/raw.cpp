@@ -56,17 +56,18 @@ bool CrawPlayer::load(const std::string &filename, const CFileProvider &fp)
   this->length = (this->length - 10) / 2; // Wraithverge: total data-size.
   this->data = new Tdata [this->length];
   bool tagdata = false;
+  bool speedWord = false;
   title[0] = 0;
   author[0] = 0;
   desc[0] = 0;
 
   for (i = 0; i < this->length; i++) {
-    // Do not store tag data in track data.
-    this->data[i].param = (tagdata ? 0xFF : f->readInt(1));
-    this->data[i].command = (tagdata ? 0xFF : f->readInt(1));
+    this->data[i].param = f->readInt(1);
+    this->data[i].command = f->readInt(1);
 
     // Continue trying to stop at the RAW EOF data marker.
-    if (!tagdata && this->data[i].param == 0xFF && this->data[i].command == 0xFF) {
+    if (!speedWord && this->data[i].param == 0xFF && this->data[i].command == 0xFF) {
+      this->length = i + 1;
       unsigned char tagCode = f->readInt(1);
       if (tagCode == 0x1A) {
         // Tag marker found.
@@ -74,19 +75,22 @@ bool CrawPlayer::load(const std::string &filename, const CFileProvider &fp)
       } else if (tagCode == 0) {
         // Old comment (music archive 2004)
         f->readString(desc, 1023, 0);
-      } else {
-        // This is not tag marker, revert.
-        f->seek(-1, binio::Add);
       }
+      break;
     }
+    speedWord = !speedWord && this->data[i].command == 2 && this->data[i].param == 0;
   }
 
   if (tagdata)
   {
     // The arbitrary Tag Data section begins here.
+    const auto readField = [f](char *field, unsigned long limit) {
+      if (f->readString(field, limit, 0) == limit && !f->ateof() && f->peekInt(1) == 0)
+        f->ignore(1);
+    };
 
     // "title" is maximum 40 characters long.
-    f->readString(title, 40, 0);
+    readField(title, 40);
 
     // Skip "author" if Tag marker byte is missing.
     if (f->readInt(1) != 0x1B) {
@@ -94,7 +98,7 @@ bool CrawPlayer::load(const std::string &filename, const CFileProvider &fp)
       // Check for older version tag (e.g. stunts.raw)
       if (f->readInt(1) >= 0x20) {
         f->seek(-1, binio::Add);
-        f->readString(author, 60, 0);
+        readField(author, 60);
         f->readString(desc, 1023, 0);
         goto end_section;
       }
@@ -104,7 +108,7 @@ bool CrawPlayer::load(const std::string &filename, const CFileProvider &fp)
     }
 
     // "author" is maximum 40 characters long.
-    f->readString(author, 40, 0);
+    readField(author, 40);
 
 desc_section:
     // Skip "desc" if Tag marker byte is missing.

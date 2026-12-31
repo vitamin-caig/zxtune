@@ -39,11 +39,12 @@ public:
 
 	virtual std::string gettype();
 	virtual unsigned int getpatterns()    { return nrOfPatterns; }
-	virtual unsigned int getpattern()     { return patternOrder[currentOrderIndex]; }
+	virtual unsigned int getpattern()     { return playedPattern; }
 	virtual unsigned int getorders()      { return nrOfOrders; }
-	virtual unsigned int getorder()       { return currentOrderIndex; }
-	virtual unsigned int getrow()         { return currentRow; }
+	virtual unsigned int getorder()       { return playedOrder; }
+	virtual unsigned int getrow()         { return playedRow; }
 	virtual unsigned int getspeed()       { return 1; }
+	unsigned int getchannels() override   { return rhythmMode ? 11 : 9; }
 	virtual unsigned int getinstruments() { return instruments.size(); }
 	virtual std::string getinstrument(unsigned int n) { return instruments[n].name; }
 
@@ -95,6 +96,7 @@ public:
 	unsigned int currentOrderIndex;
 	unsigned int currentRow;
 	unsigned int currentPatternIndex;
+	unsigned int playedOrder = 0, playedPattern = 0, playedRow = 0;
 	
     const Instrument* channelCurrentInstrument[11];
 	int current0xBx[9];

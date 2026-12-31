@@ -42,7 +42,8 @@ bool CamdLoader::load(const std::string &filename, const CFileProvider &fp)
     enum {offset = 1062};
   } header;
 
-  if (fp.filesize(f) < header.offset + sizeof(header)) {
+  const auto size = fp.filesize(f);
+  if (size < header.offset + sizeof(header)) {
     fp.close(f);
     return false;
   }
@@ -84,16 +85,15 @@ bool CamdLoader::load(const std::string &filename, const CFileProvider &fp)
   // order length + # of patterns
   length = f->readInt(1);
   nop = f->readInt(1) + 1;
-  if (length > 128 || nop > 64) {
+  if (!length || length > 128 || nop > 64) {
     fp.close(f);
     return false;
   }
 
   // order list
   f->readString((char *)order, 128);
-  // invalid pattern number in order list?
   for (size_t i = 0; i < length; i++)
-    if ((order[i] & 0x7f) >= 64) { // should be < nop
+    if (order[i] < 0x80 ? order[i] >= nop : (order[i] & 0x7f) >= length) {
       fp.close(f);
       return false;
     }
@@ -103,6 +103,7 @@ bool CamdLoader::load(const std::string &filename, const CFileProvider &fp)
   // track data
   int maxi = 0;
   if (header.version == 0x10) {	// unpacked module
+    if (size - f->pos() < nop * 9u * 64 * 3) goto invalid;
     init_trackord();
     maxi = nop * 9;
 
@@ -125,23 +126,31 @@ bool CamdLoader::load(const std::string &filename, const CFileProvider &fp)
 	    tracks[i][j].note = 0;
 	}
     }
-  } else {			// packed module
+  } else if (header.version == 0x11) {	// packed module
+    constexpr int maxTracks = 64 * 9;
+    bool stored[maxTracks] = {};
     for (int i = 0; i < nop; i++)
       for (int j = 0; j < 9; j++) {
-	trackord[i][j] = f->readInt(2) + 1;
-	if (trackord[i][j] > 64 * 9) trackord[i][j] = 0; // or fail?
+	const auto index = f->readInt(2);
+	if (index != 0xffff && index >= maxTracks) goto invalid;
+	trackord[i][j] = index == 0xffff ? 0 : index + 1;
       }
 
     int numtrax = f->readInt(2);
+    if (f->error() || numtrax > maxTracks) goto invalid;
     for (int k = 0; k < numtrax; k++) {
-      int i = std::min((int)f->readInt(2), 64 * 9 - 1); // fix corrupted modules
+      int i = f->readInt(2);
+      if (f->error() || i >= maxTracks || stored[i]) goto invalid;
+      stored[i] = true;
       maxi = std::max(i + 1, maxi);
 
       for (int j = 0; j < 64; j++) {
 	unsigned char buf = f->readInt(1);
+	if (f->error()) goto invalid;
 
 	if (buf & 0x80) { // packed block of empty events
-	  int len = std::min(buf & 0x7f, 64 - j);
+	  int len = buf & 0x7f;
+	  if (!len || len > 64 - j) goto invalid;
 	  memset(&tracks[i][j], 0, len * sizeof(tracks[i][j]));
 	  j += len - 1; // adjust for increment in loop header
 	  continue;
@@ -157,13 +166,17 @@ bool CamdLoader::load(const std::string &filename, const CFileProvider &fp)
 
 	buf = f->readInt(1);
 	tracks[i][j].inst += (buf & 1) << 4;
+	if (f->error()) goto invalid;
 	if(buf >> 4)	// fix bug in AMD save routine
 	  tracks[i][j].note = ((buf & 0x0e) >> 1) * 12 + (buf >> 4);
 	else
 	  tracks[i][j].note = 0;
       }
     }
-  }
+    for (int i = 0; i < nop; i++)
+      for (int j = 0; j < 9; j++)
+	if (trackord[i][j] && !stored[trackord[i][j] - 1]) goto invalid;
+  } else goto invalid;
   fp.close(f);
 
   bpm = 50;
@@ -216,6 +229,10 @@ bool CamdLoader::load(const std::string &filename, const CFileProvider &fp)
 
   rewind(0);
   return true;
+
+invalid:
+  fp.close(f);
+  return false;
 }
 
 float CamdLoader::getrefresh()

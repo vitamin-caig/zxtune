@@ -69,6 +69,10 @@ public:
 	  { return 0; }
 	virtual unsigned int getspeed()		// returns current song speed
 	  { return 0; }
+	virtual unsigned int gettick()
+	  { return 0; }
+	virtual unsigned int getchannels()
+	  { return 0; }
 	virtual unsigned int getsubsongs()	// returns number of subsongs
 	  { return 1; }
 	virtual unsigned int getsubsong()	// returns current subsong

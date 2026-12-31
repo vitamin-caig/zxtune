@@ -37,15 +37,19 @@ public:
   unsigned int getpatterns()
     { return nop; }
   unsigned int getpattern()
-    { return order[ord]; }
+    { return playedPattern; }
   unsigned int getorders()
     { return length; }
   unsigned int getorder()
-    { return ord; }
+    { return playedOrder; }
   unsigned int getrow()
-    { return rw; }
+    { return playedRow; }
   unsigned int getspeed()
     { return speed; }
+  unsigned int gettick() override
+    { return playedTick; }
+  unsigned int getchannels() override
+    { return nchans; }
 
  protected:
   enum Flags {
@@ -93,8 +97,11 @@ public:
   static const unsigned short sa2_notetable[12];
   static const unsigned char vibratotab[32];
 
-  unsigned char speed, del, songend, regbd;
-  unsigned short rows, notetable[12];
+  unsigned char speed, songend, regbd;
+  unsigned char playedPattern = 0;
+  unsigned short del, rows, notetable[12];
+  unsigned int playedTick = 0;
+  unsigned long playedOrder = 0, playedRow = 0;
   unsigned long rw, ord, nrows, npats, nchans;
 
   void setvolume(unsigned char chan);

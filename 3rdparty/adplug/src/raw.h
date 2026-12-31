@@ -64,7 +64,8 @@ protected:
 	bool songend;
 
 private:
-	char title[40];
-	char author[60];
-	char desc[1023];
+	// Delimited reads also write a terminator at the length limit.
+	char title[41];
+	char author[61];
+	char desc[1024];
 };

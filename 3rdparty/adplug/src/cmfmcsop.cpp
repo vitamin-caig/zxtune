@@ -154,7 +154,7 @@ bool CcmfmacsoperaPlayer::load(const std::string& filename, const CFileProvider&
 	
 	rewind(0);
 	
-	return true;
+	return !songDone;
 }
 
 bool CcmfmacsoperaPlayer::loadInstruments(binistream* f, int nrOfInstruments)
@@ -219,17 +219,30 @@ bool CcmfmacsoperaPlayer::loadPatterns(binistream* f)
 	patterns.resize(nrOfPatterns);
 
 	for (int i = 0; i < nrOfPatterns; ++i) {
-		while (!f->eof()) {
+		int previousRow = 0;
+		for (;;) {
 			// 6 bytes per event, if the 1st byte is 0xff, end of pattern
 			NoteEvent n;
 			
 			n.row = f->readInt(1);
+			if (f->error())
+				return false;
 			if (n.row == 0xff)
 				break;
 			
-			uint8_t* d = &n.col;
-			for (int j = 0; j < 5; ++j)
-				*d++ = f->readInt(1);
+			n.col = f->readInt(1);
+			n.note = f->readInt(1);
+			n.instrument = f->readInt(1);
+			n.volume = f->readInt(1);
+			n.pitch = f->readInt(1);
+			if (f->error())
+				return false;
+			// Some files contain events outside the playable 64 rows.
+			if (n.row >= 64)
+				continue;
+			if (n.row < previousRow)
+				return false;
+			previousRow = n.row;
 
 			n.instrument--;
 			patterns[i].push_back(n);
@@ -332,7 +345,7 @@ void CcmfmacsoperaPlayer::keyOff(int channelNr)
 
 void CcmfmacsoperaPlayer::setAxBx(int channelNr, int Ax, int Bx)
 {
-	if (channelNr < 0 || channelNr >= 8)
+	if (channelNr < 0 || channelNr >= 9)
 		return;
 
 	opl->write(0xa0 + channelNr, Ax);
@@ -349,9 +362,14 @@ bool CcmfmacsoperaPlayer::setNote(int channelNr, int note)
 		return false;
 
 	int fNumber = fNumbers[note % 12];
+	int block = note / 12 - 2;
+	if (block < 0) {
+		fNumber /= 2;
+		block = 0;
+	}
 
 	int Ax = fNumber & 0xff;
-	int Bx = ((fNumber >> 8) & 3) | ((note / 12 - 2) << 2);
+	int Bx = ((fNumber >> 8) & 3) | (block << 2);
 
 	if (!isRhythmChannel(channelNr)) {
 		setAxBx(channelNr, Ax, Bx);
@@ -459,9 +477,15 @@ void CcmfmacsoperaPlayer::processNoteEvent(const CcmfmacsoperaPlayer::NoteEvent 
 
 bool CcmfmacsoperaPlayer::update()
 {
+	if (songDone)
+		return false;
+
 	AdPlug_LogWrite( "%2u: ", currentRow);
 
-	const Pattern& p = patterns[patternOrder[currentOrderIndex]];
+	playedOrder = currentOrderIndex;
+	playedPattern = patternOrder[currentOrderIndex];
+	playedRow = currentRow;
+	const Pattern& p = patterns[playedPattern];
 
 	int currentCol = 0;
 	for (; currentPatternIndex < p.size() && p[currentPatternIndex].row == currentRow; ++currentPatternIndex) {
@@ -476,24 +500,19 @@ bool CcmfmacsoperaPlayer::update()
 	}
 	AdPlug_LogWrite("\n");
 
-	bool stillPlaying = advanceRow();
-
-	if (!stillPlaying) {
+	// The row just played still occupies one tick, even at the end of the song.
+	if (!advanceRow()) {
 		resetPlayer();
-		// Once the song is done, keep on returning false.
-		// TODO: returning "false" once should suffice, but it doesn't (at least with adplay-unix&SDL)
-		// "songDone" is only reset in rewind().
 		songDone = true;
 	}
-
-	return !songDone;
+	return true;
 }
 
 void CcmfmacsoperaPlayer::resetPlayer()
 {
 	currentRow = 64;
 	currentOrderIndex = ~0;
-	advanceRow();
+	songDone = !advanceRow();
 }
 
 void CcmfmacsoperaPlayer::rewind(int subsong)
@@ -518,8 +537,6 @@ void CcmfmacsoperaPlayer::rewind(int subsong)
 	for (int i = 0; i < 11; ++i)
 		setInstrument(i, defaultInstrument);
 
-	// see comment in update() why this is needed
-	songDone = false;
-
 	resetPlayer();
+	playedOrder = playedPattern = playedRow = 0;
 }

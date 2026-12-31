@@ -193,7 +193,7 @@ static const char *RADCheckPatternOld(const uint8_t *&s, const uint8_t *e) {
 
 			// Check effect
 			if (inst & 0xf) {
-				if (s > e)
+				if (s >= e)
 					return g_RADPattTruncated;
 				/* uint8_t param = *s++; */ s++;
 				/* the replayer handles bad params already and some old tunes do contain them
@@ -314,6 +314,8 @@ static const char *RADValidate(const void *data, size_t data_size) {
 		}
 		else {
 			// skip version 1 instruments
+			if (e - s < 11)
+				return g_RADTruncated;
 			s += 11;
 		}
 
@@ -324,8 +326,10 @@ static const char *RADValidate(const void *data, size_t data_size) {
 		return g_RADTruncated;
 	uint8_t order_size = *s++;
 	const uint8_t *order_list = s;
-	if (order_size > 128)
+	if (!order_size || order_size > 128)
 		return g_RADOrderListTooLarge;
+	if (e - s < order_size)
+		return g_RADTruncated;
 	s += order_size;
 
 	for (uint8_t i = 0; i < order_size; i++) {
@@ -335,7 +339,7 @@ static const char *RADValidate(const void *data, size_t data_size) {
 
 			// Check jump marker
 			order &= 0x7F;
-			if (order >= order_size)
+			if (order >= order_size || (order_list[order] & 0x80))
 				return g_RADBadJumpMarker;
 		}
 		else {
@@ -370,12 +374,14 @@ static const char *RADValidate(const void *data, size_t data_size) {
 	}
 	else for (int i = 0; i < 32; i++) {
 		// Version 1 patterns
-		if (s + 2 > e)
+		if (e - s < 2)
 			return g_RADTruncated;
 
 		int pos = s[0] | (int(s[1]) << 8);
 		s += 2;
 		if (pos) {
+			if (static_cast<size_t>(pos) >= data_size)
+				return g_RADTruncated;
 			const uint8_t *patt = (uint8_t*)data + pos;
 			const char *err = RADCheckPatternOld(patt, e);
 			if (err)
@@ -531,16 +537,17 @@ public:
 	const uint8_t*      GetDescription() const { return Description; }
 	float               GetHertz() const { return Hertz; }
 	int                 GetPlayTimeInSeconds() const { return PlayTime / Hertz; }
-	int                 GetTunePos() const { return Order; }
+	int                 GetTunePos() const { return PlayedOrder; }
 	int                 GetTuneLength() const { return OrderListSize; }
-	int                 GetTunePattern() const { return OrderList[Order]; }
+	int                 GetTunePattern() const { return PlayedPattern; }
 	int                 GetTunePatterns() const { return NumTracks; }
-	int                 GetTuneLine() const { return Line; }
+	int                 GetTuneLine() const { return PlayedLine; }
 	const char*         GetTuneInst(uint8_t inst) const { return Instruments[inst].Name; }
 	int                 GetTuneInsts() const { return NumInstruments; }
 	void                SetMasterVolume(int vol) { MasterVol = vol; }
 	int                 GetMasterVolume() const { return MasterVol; }
-	int                 GetSpeed() const { return Speed; }
+	int                 GetSpeed() const { return Speed ? Speed : 256; }
+	int                 GetTick() const { return PlayedTick; }
 
 #if RAD_DETECT_REPEATS
 	uint32_t            ComputeTotalTime();
@@ -565,6 +572,8 @@ private:
 	void                Portamento(uint16_t channum, CEffects *fx, int8_t amount, bool toneslide);
 	void                Transpose(int8_t note, int8_t octave);
 	void                SetOPL3(uint16_t reg, uint8_t val) {
+		if (!UseOPL3 && reg >= 0x100)
+			return;
 		OPL3Regs[reg] = val;
 		OPL3(OPL3Arg, reg, val);
 	}
@@ -592,11 +601,13 @@ private:
 	uint8_t *           Riffs[kRiffTracks][kChannels];
 	uint8_t *           Track;
 	bool                Initialised;
+	uint8_t             InitialSpeed;
 	uint8_t             Speed;
 	uint8_t             OrderListSize;
 	uint8_t             SpeedCnt;
 	uint8_t             Order;
 	uint8_t             Line;
+	uint8_t             PlayedOrder, PlayedPattern, PlayedLine, PlayedTick;
 	int8_t              Entrances;
 	uint8_t             MasterVol;
 	int8_t              LineJump;
@@ -687,7 +698,7 @@ void RADPlayer::Init(const void *tune, void(*opl3)(void *, uint16_t, uint8_t), v
 	uint8_t *s = (uint8_t *)tune + 0x11;
 
 	uint8_t flags = *s++;
-	Speed = flags & 0x1F;
+	InitialSpeed = flags & 0x1F;
 
 	// Is BPM value present?
 	Hertz = 50.0f;
@@ -910,24 +921,19 @@ void RADPlayer::Stop() {
 #endif
 
 	// Initialise play values
+	Speed = InitialSpeed;
 	SpeedCnt = 1;
 	Order = 0;
 	Track = GetTrack();
 	Line = 0;
+	PlayedOrder = PlayedPattern = PlayedLine = PlayedTick = 0;
 	Entrances = 0;
 	MasterVol = 64;
 
 	// Initialise channels
 	for (int i = 0; i < kChannels; i++) {
 		CChannel &chan = Channels[i];
-		chan.LastInstrument = 0;
-		chan.Instrument = 0;
-		chan.Volume = 0;
-		chan.DetuneA = 0;
-		chan.DetuneB = 0;
-		chan.KeyFlags = 0;
-		chan.Riff.SpeedCnt = 0;
-		chan.IRiff.SpeedCnt = 0;
+		chan = CChannel();
 	}
 }
 
@@ -941,6 +947,12 @@ bool RADPlayer::Update() {
 
 	if (!Initialised)
 		return false;
+
+#if RAD_DETECT_REPEATS
+	// GetTrack marks a repeat on the outgoing row; let its effects finish.
+	if (!UseOPL3 && Repeating && SpeedCnt == 1)
+		return true;
+#endif
 
 	// Run riffs
 	for (int i = 0; i < kChannels; i++) {
@@ -964,7 +976,7 @@ bool RADPlayer::Update() {
 	PlayTime++;
 
 #if RAD_DETECT_REPEATS
-	return Repeating;
+	return UseOPL3 && Repeating;
 #else
 	return false;
 #endif
@@ -1112,9 +1124,15 @@ uint8_t *RADPlayer::SkipToLine(uint8_t *trk, uint8_t linenum, bool chan_riff) {
 void RADPlayer::PlayLine() {
 
 	SpeedCnt--;
-	if (SpeedCnt > 0)
+	if (SpeedCnt > 0) {
+		++PlayedTick;
 		return;
+	}
 	SpeedCnt = Speed;
+	PlayedOrder = Order;
+	PlayedPattern = OrderList[Order] & 0x7F;
+	PlayedLine = Line;
+	PlayedTick = 0;
 
 	// Reset channel effects
 	for (int i = 0; i < kChannels; i++)
@@ -1155,7 +1173,7 @@ void RADPlayer::PlayLine() {
 		// Move to next track in order list
 		Order++;
 		Track = GetTrack();
-		if (Line > 0)
+		if (Track && Line > 0)
 			Track = SkipToLine(Track, Line, false);
 	}
 }
@@ -1633,7 +1651,7 @@ void RADPlayer::SetVolume(int channum, uint8_t vol) {
 void RADPlayer::GetSlideDir(int channum, CEffects *fx) {
 	CChannel &chan = Channels[channum];
 
-	int8_t speed = fx->ToneSlideSpeed;
+	int8_t speed = chan.CurrFreq && fx->ToneSlideFreq ? fx->ToneSlideSpeed : 0;
 	if (speed > 0) {
 		uint8_t oct = fx->ToneSlideOct;
 		uint16_t freq = fx->ToneSlideFreq;
@@ -1704,6 +1722,8 @@ void RADPlayer::LoadInstFeedbackOPL3(int channum, int which, uint8_t fb) {
 //==================================================================================================
 void RADPlayer::Portamento(uint16_t channum, CEffects *fx, int8_t amount, bool toneslide) {
 	CChannel &chan = Channels[channum];
+	if (!chan.CurrFreq || (toneslide && !fx->ToneSlideFreq))
+		return;
 
 	uint16_t freq = chan.CurrFreq;
 	uint8_t oct = chan.CurrOctave;
@@ -1876,15 +1896,14 @@ bool Crad2Player::load(const std::string &filename, const CFileProvider &fp) {
 	file->seek(0, binio::End);
 	size = file->pos();
 
-	// some old tunes have a truncated final note for some reason
-	// add an extra empty byte at the end of the file so they still "work"
+	// Keep the legacy padding for v2; v1 validation uses the exact file size.
 	newdata = new char[size + 1];
 	newdata[size] = '\0';
 	file->seek(0);
 	file->readString(newdata, size);
 	fp.close(file);
 
-	if (!(err = RADValidate(newdata, size + 1))) {
+	if (!(err = RADValidate(newdata, size > 16 && newdata[16] == 0x21 ? size + 1 : size))) {
 		rad->Init(newdata, writeOPL, opl);
 		// playback timer is < 0 if load failed
 		if (rad->GetHertz() > 0) {
@@ -1932,5 +1951,6 @@ unsigned int Crad2Player::getorders() { return rad->GetTuneLength(); }
 unsigned int Crad2Player::getorder() { return rad->GetTunePos(); }
 unsigned int Crad2Player::getrow() { return rad->GetTuneLine(); }
 unsigned int Crad2Player::getspeed() { return rad->GetSpeed(); }
+unsigned int Crad2Player::gettick() { return rad->GetTick(); }
 unsigned int Crad2Player::getinstruments() { return rad->GetTuneInsts(); }
 std::string Crad2Player::getinstrument(unsigned int n) { return rad->GetTuneInst(n); }
