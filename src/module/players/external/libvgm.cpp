@@ -161,12 +161,12 @@ namespace Module::LibVGM
       for (const auto& dev : devices)
       {
         auto& curDev = Devices.emplace_back(dev, TotalChannels);
-        TotalChannels += curDev.ChannelsCount();
+        TotalChannels += curDev.Channels;
         ++Types[dev.type];
         for (const auto& ldev : dev.devLink)
         {
           auto& curLinkedDev = curDev.Linked.emplace_back(ldev, TotalChannels);
-          TotalChannels += curLinkedDev.ChannelsCount();
+          TotalChannels += curLinkedDev.Channels;
           ++Types[ldev.type];
         }
       }
@@ -181,13 +181,13 @@ namespace Module::LibVGM
       Strings::Array result;
       result.reserve(TotalChannels);
       auto addDevice = [this, &result](const Device& dev) {
-        String name = dev.Name();
+        String name = dev.Name;
         // See PropertiesHelper::SetChannels for generic contract
-        const String suffix = Types[dev.Info.type] > 1 ? '/' + std::to_string(int(dev.Info.instance) + 1) : String{};
-        if (const auto channels = dev.ChannelsCount(); channels > 1)
+        const String suffix = Types[dev.Type] > 1 ? '/' + std::to_string(int(dev.Instance) + 1) : String{};
+        if (const auto channels = dev.Channels; channels > 1)
         {
           name += ' ';
-          if (const auto* names = dev.ChannelsNames())
+          if (const auto* names = dev.ChannelsNames)
           {
             for (uint_t ch : xrange(channels))
             {
@@ -229,47 +229,32 @@ namespace Module::LibVGM
           const auto& ldev = dev.Linked[lidx];
           opt.chnMute[1 + lidx] = static_cast<UINT32>(mask >> ldev.MuteMaskShift);
         }
-        player.GetPlayer()->SetDeviceMuting(dev.Info.id, opt);
+        player.GetPlayer()->SetDeviceMuting(dev.Id, opt);
       }
     }
 
   private:
     struct Device
     {
-      PLR_DEV_INFO Info;
+      UINT32 Id;
+      DEV_ID Type;
+      UINT8 Instance;
+      UINT32 Channels;
+      const char* Name;
+      const char** ChannelsNames;
       uint_t MuteMaskShift;
       std::vector<Device> Linked;
 
+      // Device configuration belongs to the player and is not valid after its destruction, so get everything at once
       Device(const PLR_DEV_INFO& info, uint_t shift)
-        : Info(info)
-        , MuteMaskShift(shift)
+        : Id(info.id)
+        , Type(info.type)
+        , Instance(info.instance)
         , Channels(info.devDecl->channelCount(info.devCfg))
-        , DevName(info.devDecl->name(info.devCfg))
-        , DevChannelsNames(info.devDecl->channelNames(info.devCfg))
-      {
-        // Belongs to the player and is not valid after its destruction
-        Info.devCfg = nullptr;
-      }
-
-      UINT32 ChannelsCount() const
-      {
-        return Channels;
-      }
-
-      const char* Name() const
-      {
-        return DevName;
-      }
-
-      const char** ChannelsNames() const
-      {
-        return DevChannelsNames;
-      }
-
-    private:
-      UINT32 Channels;
-      const char* DevName;
-      const char** DevChannelsNames;
+        , Name(info.devDecl->name(info.devCfg))
+        , ChannelsNames(info.devDecl->channelNames(info.devCfg))
+        , MuteMaskShift(shift)
+      {}
     };
     std::vector<Device> Devices;
     uint_t TotalChannels = 0;
