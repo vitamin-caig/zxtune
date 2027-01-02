@@ -285,18 +285,23 @@ void mmd_xlat_fx(struct xmp_event *event, int bpm_on, int bpmlen, int med_8ch)
 }
 
 
+#define MED_TABLE_SIZE 512
+
 int mmd_alloc_tables(struct module_data *m, int i, struct SynthInstr *synth)
 {
 	struct med_module_extras *me = (struct med_module_extras *)m->extra;
 
-	me->vol_table[i] = calloc(1, synth->voltbllen);
+	/* Broken programs may have no end, positions are up to 255 */
+	me->vol_table[i] = malloc(MED_TABLE_SIZE);
 	if (me->vol_table[i] == NULL)
 		goto err;
+	memset(me->vol_table[i], 0xff, MED_TABLE_SIZE);	/* END */
 	memcpy(me->vol_table[i], synth->voltbl, synth->voltbllen);
 
-	me->wav_table[i] = calloc(1, synth->wftbllen);
+	me->wav_table[i] = malloc(MED_TABLE_SIZE);
 	if (me->wav_table[i] == NULL)
 		goto err1;
+	memset(me->wav_table[i], 0xff, MED_TABLE_SIZE);
 	memcpy(me->wav_table[i], synth->wftbl, synth->wftbllen);
 
 	return 0;

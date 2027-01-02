@@ -51,6 +51,7 @@ static int get_emic(struct module_data *m, int size, HIO_HANDLE *f, void *parm)
     struct xmp_module *mod = &m->mod;
     int i, ver;
     uint8 reorder[256];
+    uint8 *num = (uint8 *)parm;
 
     ver = hio_read16b(f);
     hio_read(mod->name, 1, 20, f);
@@ -71,7 +72,7 @@ static int get_emic(struct module_data *m, int size, HIO_HANDLE *f, void *parm)
 	if (subinstrument_alloc(mod, i, 1) < 0)
 	    return -1;
 
-	hio_read8(f);		/* num */
+	num[hio_read8(f)] = i + 1;	/* may be not sequential */
 	mod->xxi[i].sub[0].vol = hio_read8(f);
 	mod->xxs[i].len = 2 * hio_read16b(f);
 	hio_read(mod->xxi[i].name, 1, 20, f);
@@ -127,6 +128,7 @@ static int get_patt(struct module_data *m, int size, HIO_HANDLE *f, void *parm)
     struct xmp_module *mod = &m->mod;
     int i, j, k;
     struct xmp_event *event;
+    const uint8 *num = (const uint8 *)parm;
     uint8 x;
 
     D_(D_INFO "Stored patterns: %d", mod->pat);
@@ -135,7 +137,7 @@ static int get_patt(struct module_data *m, int size, HIO_HANDLE *f, void *parm)
 	for (j = 0; j < mod->xxp[i]->rows; j++) {
 	    for (k = 0; k < mod->chn; k++) {
 		event = &EVENT(i, k, j);
-		event->ins = hio_read8(f);
+		event->ins = num[hio_read8(f)];
 		event->note = hio_read8(f) + 1;
 		if (event->note != 0)
 		    event->note += 48;
@@ -183,6 +185,7 @@ static int get_8smp(struct module_data *m, int size, HIO_HANDLE *f, void *parm)
 static int emod_load(struct module_data *m, HIO_HANDLE *f, const int start)
 {
     iff_handle handle;
+    uint8 num[256] = {0};	/* instrument number in file -> index */
     int ret;
 
     LOAD_INIT();
@@ -204,7 +207,7 @@ static int emod_load(struct module_data *m, HIO_HANDLE *f, const int start)
 	return -1;
 
     /* Load IFF chunks */
-    if (iff_load(handle, m, f, NULL) < 0) {
+    if (iff_load(handle, m, f, num) < 0) {
 	iff_release(handle);
 	return -1;
     }
