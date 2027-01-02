@@ -414,12 +414,12 @@ namespace Formats::Chiptune
     const StringView Version05::FORMAT =
         // use more strict detection due to lack of format
         "11-13|21-25|32-35|42-46|52-57|62-68|76-79|87-89|98-9a|a6-a8"
-        "01-06"                   // interleave
+        "01-08"                   // interleave
         "01-40"                   // positions count
         "00-3f"                   // loop position
-        "06-08|86-88"             // creation date year is between 2006 and 2008
+        "06-0a|86-8a"             // creation date year is between 2006 and 2010
         "%00001000-%11111101|80"  // month/2 between 0 and 5, day between 1 and 31
-        "06-08|86-88|80"          // save date year is between 2006 and 2008 or saved at 16th (marker,marker)
+        "06-0a|86-8a|80"          // save date year is between 2006 and 2010 or saved at 16th (marker,marker)
         ""sv;
 
     const StringView Version13::DESCRIPTION = "TFM Music Maker v1.3+"sv;

@@ -26,6 +26,7 @@
 
 #include "make_ptr.h"
 
+#include <algorithm>
 #include <array>
 #include <memory>
 #include <optional>
@@ -969,8 +970,8 @@ namespace Module::TFMMusicMaker
       {
         return;
       }
-      const uint_t mix = MIXER_TABLE[state.Algorithm];
-      const uint_t level = LEVELS_TABLE[state.Volume.Integer()];
+      const uint_t mix = MIXER_TABLE[state.Algorithm & 7];
+      const uint_t level = LEVELS_TABLE[std::clamp<int_t>(state.Volume.Integer(), 0, 31)];
       for (uint_t op = 0; op != OPERATORS_COUNT; ++op)
       {
         const uint_t out = 0 != (mix & (1 << op)) ? ScaleTL(state.TotalLevel[op], level) : state.TotalLevel[op];
