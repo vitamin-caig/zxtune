@@ -229,6 +229,22 @@ namespace ZXTune::MPT
       //, "DSM"
     },
     {
+      "DSM"_id
+      ,
+      "'D'S'm 1a" // signature
+      "20"        // version
+      "?{20}"     // title
+      "?{20}"     // artist
+      "01-10"     // num channels 1..16
+      "01-ff"     // num samples
+      "01-ff"     // num orders
+      "?"         // pack info
+      "00-64"     // global volume 0..100
+      ""sv
+      ,
+      "Dynamic Studio Professional"sv
+    },
+    {
       "AMF"_id
       ,
       "'A'S'Y'L'U'M' 'M'u's'i'c' 'F'o'r'm'a't' 'V'1'.'0 00" // signature
@@ -252,6 +268,19 @@ namespace ZXTune::MPT
       ,
       "DSMI / Digital Sound And Music Interface"sv
       //, "AMF_DSMI"
+    },
+    {
+      "DMF"_id
+      ,
+      "'D'M'F"  // signature
+      "0a-0e"   // version
+      "01-ff"   // samples
+      "01-ff"   // orders
+      "??"      // tracks
+      "01-20"   // channels
+      ""sv
+      ,
+      "DSMI / Digital Sound And Music Interface (Compact)"sv
     },
     {
       "PSM"_id
@@ -672,6 +701,19 @@ namespace ZXTune::MPT
       "Graoumf Tracker 1/2"sv
     },
     {
+      "GT2"_id
+      ,
+      "'G'T'2"                //magic
+      "00-09"                 //version
+      "0000 ??"               //be header size
+      "?{32}?{160}"           //name+comment
+      "? ?"                   //day, month
+      "07-27 ?"               //be year 1980..9999
+      ""sv
+      ,
+      "Graoumf Tracker 2"sv
+    },
+    {
       "IMS"_id
       ,
       "(00 | 20-ff){20}"       // song name
@@ -766,6 +808,23 @@ namespace ZXTune::MPT
       ""sv
       ,
       "TCB Tracker"sv
+    },
+    {
+      "XMF"_id
+      ,
+      "02-04"                 //type
+      "("
+      "?{6}"                  //le24 loop start+end
+      "?{6}"                  //le24 data start+end
+      "?"                     //volume
+      "%000xxx00"             //flags
+      "??"                    //le sample rate
+      "){256}"                //samples
+      "?{256}"                //orders
+      "00-1f"                 //last channel
+      ""sv
+      ,
+      "Astroidea XMF"sv
     },
   };
   // clang-format on
