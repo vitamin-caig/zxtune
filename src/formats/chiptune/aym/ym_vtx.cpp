@@ -41,7 +41,7 @@ namespace Formats::Chiptune
 
     const uint_t INTFREQ_MIN = 25;
     const uint_t INTFREQ_DEFAULT = 50;
-    const uint_t INTFREQ_MAX = 100;
+    const uint_t INTFREQ_MAX = 200;
 
     const uint_t DURATION_MIN = 1;
     const uint_t DURATION_MAX = 30 * 60;
