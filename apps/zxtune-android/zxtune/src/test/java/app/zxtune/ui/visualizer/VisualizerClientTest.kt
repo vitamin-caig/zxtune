@@ -28,7 +28,7 @@ class VisualizerClientTest {
         val before = requireNotNull(client.read())
         source.state = state(1, 3, 0)
         source.onRequest = { source.state = state(1, 2, 0) }
-        assertEquals(VisualizerClient.TrackSample.Superseded, client.getTrack().getOrThrow())
+        assertEquals(VisualizerClient.TrackSample.Superseded, client.getTrack(FIRST).getOrThrow())
         source.state = state(1, 2, 1)
         val after = requireNotNull(client.read())
         assertSame(before.rows, after.rows)
@@ -46,9 +46,9 @@ class VisualizerClientTest {
             source.onRequest = {}
         }
         val client = VisualizerClient(source, StandardTestDispatcher(testScheduler))
-        assertEquals(VisualizerClient.TrackSample.Superseded, client.getTrack().getOrThrow())
+        assertEquals(VisualizerClient.TrackSample.Superseded, client.getTrack(FIRST).getOrThrow())
         source.supported = true
-        val view = requireNotNull(client.read())
+        val view = requireNotNull(client.read(2))
         assertEquals("2:3:1", view.rows[view.line])
     }
 
@@ -62,7 +62,7 @@ class VisualizerClientTest {
             override fun getTrackingState(): TrackingState? = throw error
         }
         val client = VisualizerClient(source, StandardTestDispatcher(testScheduler))
-        for (result in listOf(client.getSpectrum(ByteArray(1)), client.getTrack())) {
+        for (result in listOf(client.getSpectrum(ByteArray(1)), client.getTrack(FIRST))) {
             val exception = result.exceptionOrNull()
             assertTrue(exception is IllegalStateException)
             assertEquals(failure.message, exception?.message)
@@ -70,7 +70,7 @@ class VisualizerClientTest {
 
         error = CancellationException("Read cancelled")
         val spectrum = launch { client.getSpectrum(ByteArray(1)) }
-        val tracker = launch { client.getTrack() }
+        val tracker = launch { client.getTrack(FIRST) }
         spectrum.join()
         tracker.join()
         assertTrue(spectrum.isCancelled)
@@ -105,7 +105,7 @@ class VisualizerClientTest {
         source.state = state(1, 3, 1)
         assertEquals("1:3:1", frames.read()?.rows?.get(1))
         source.state = state(2, 3, 1)
-        assertEquals("2:3:1", frames.read()?.rows?.get(1))
+        assertEquals("2:3:1", frames.read(2)?.rows?.get(1))
         assertEquals(3, source.requests)
     }
 
@@ -125,7 +125,7 @@ class VisualizerClientTest {
         assertEquals(2, source.requests)
 
         source.state = state(2, 2, 1)
-        assertEquals("2:2:1", frames.read()?.rows?.get(1))
+        assertEquals("2:2:1", frames.read(2)?.rows?.get(1))
         assertEquals(3, source.requests)
     }
 
@@ -135,8 +135,8 @@ class VisualizerClientTest {
         val frames = client(source)
         source.state = state(1, 2, 0)
         source.onRequest = { source.state = state(2, 2, 1) }
-        assertEquals(VisualizerClient.TrackSample.Superseded, frames.getTrack().getOrThrow())
-        assertFrame(2, 1, frames.read())
+        assertEquals(VisualizerClient.TrackSample.Superseded, frames.getTrack(FIRST).getOrThrow())
+        assertFrame(2, 1, frames.read(2))
         assertEquals(2, source.requests)
     }
 
@@ -145,7 +145,7 @@ class VisualizerClientTest {
         val source = Source().apply { state = state(1, 2, 0) }
         val frames = client(source)
         source.onRequest = { source.state = state(1, 3, 1) }
-        assertEquals(VisualizerClient.TrackSample.Superseded, frames.getTrack().getOrThrow())
+        assertEquals(VisualizerClient.TrackSample.Superseded, frames.getTrack(FIRST).getOrThrow())
         assertEquals("1:3:1", frames.read()?.rows?.get(1))
         assertEquals(2, source.requests)
     }
@@ -204,7 +204,7 @@ class VisualizerClientTest {
             onRequest = { throw IllegalStateException() }
         }
         val frames = client(source)
-        assertTrue(frames.getTrack().exceptionOrNull() is IllegalStateException)
+        assertTrue(frames.getTrack(FIRST).exceptionOrNull() is IllegalStateException)
         source.onRequest = {}
         assertFrame(1, 0, frames.read())
     }
@@ -259,8 +259,14 @@ class VisualizerClientTest {
     private fun TestScope.client(source: Visualizer, nowNanos: () -> Long = { 0L }) =
         VisualizerClient(source, StandardTestDispatcher(testScheduler), nowNanos)
 
-    private suspend fun VisualizerClient.read() =
-        (getTrack().getOrThrow() as VisualizerClient.TrackSample.Confirmed).frame
+    private suspend fun VisualizerClient.read(generation: Int = 1): VisualFrame.Tracker? {
+        val result = getTrack(TrackingState.Generation(generation)).getOrThrow()
+        return (result as VisualizerClient.TrackSample.Confirmed).frame
+    }
+
+    private companion object {
+        val FIRST = TrackingState.Generation(1)
+    }
 
     private fun assertFrame(generation: Int, line: Int, frame: VisualFrame.Tracker?) {
         assertEquals(listOf("$generation:2:0", "$generation:2:1"), frame?.rows)

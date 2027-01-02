@@ -21,8 +21,8 @@ intentional because system rates can be high and cost CPU or exceed plugin limit
 
 `Analyzer::GetSpectrum` fills `FixedPoint<uint8_t, 100>` levels in 0..100, bounded by the
 requested limit. The FFT returns linear bins from low to high, excluding DC and Nyquist.
-A first request for 1023 bins selects the 2048-frame FFT. The analyzer consumes the
-rendered stream and is not renderer state.
+`FFTAnalyzer` selects its window size on the first spectrum query. A 1,023-bin request
+selects a 2,048-frame window. The analyzer consumes the rendered stream and is not renderer state.
 
 ## Sound parameters
 

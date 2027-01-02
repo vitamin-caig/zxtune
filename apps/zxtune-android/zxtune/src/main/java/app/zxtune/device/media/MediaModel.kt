@@ -22,7 +22,10 @@ import app.zxtune.analytics.Analytics
 import app.zxtune.coverart.BitmapLoader
 import app.zxtune.coverart.BitmapSource
 import app.zxtune.coverart.ResourceSource
+import app.zxtune.playback.PlaybackParameters
+import app.zxtune.playback.TimelineId
 import app.zxtune.playback.Visualizer
+import app.zxtune.playback.service.Playback
 import app.zxtune.rpc.ParcelableBinder
 import app.zxtune.rpc.VisualizerProxy
 import app.zxtune.utils.getParcelableCompat
@@ -31,24 +34,23 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.channels.trySendBlocking
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transform
 
 class MediaModel(app: Application) : AndroidViewModel(app) {
 
-    private val mutablePlaybackState = MutableStateFlow<PlaybackStateCompat?>(null)
-    private val mutableMetadata = MutableStateFlow<MediaMetadataCompat?>(null)
     private val imageLoader = BitmapLoader("coverart", app, maxSize = 2)
     private val stubCoverart = ResourceSource(R.drawable.background_faded)
 
@@ -83,30 +85,20 @@ class MediaModel(app: Application) : AndroidViewModel(app) {
         LOG.d { "Finished connection" }
     }
 
-    val controller: Flow<MediaControllerCompat?> = browser.map {
+    private val controllerState = observeControllers(browser.map {
         it?.run {
             LOG.d { "Create controller" }
-            MediaControllerCompat(app, sessionToken).apply {
-                registerCallback(object : MediaControllerCompat.Callback() {
-                    override fun onPlaybackStateChanged(state: PlaybackStateCompat?) {
-                        mutablePlaybackState.value = state
-                    }
-
-                    override fun onMetadataChanged(metadata: MediaMetadataCompat?) {
-                        mutableMetadata.value = metadata
-                    }
-                })
-            }
-        }.also { ctrl ->
-            mutablePlaybackState.value = ctrl?.playbackState
-            mutableMetadata.value = ctrl?.metadata
+            MediaControllerCompat(app, sessionToken)
         }
-    }.shareIn(viewModelScope, modelSharing, replay = 1)
+    }).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000, 0), ControllerState())
 
-    val playbackState
-        get() = mutablePlaybackState.asStateFlow()
-    val metadata
-        get() = mutableMetadata.asStateFlow()
+    val controller = controllerState.map { it.controller }.distinctUntilChanged()
+    internal val shuffleMode = controllerState.map { it.controller to it.shuffleMode }
+        .distinctUntilChanged()
+    internal val repeatMode = controllerState.map { it.controller to it.repeatMode }
+        .distinctUntilChanged()
+    val playbackState = controllerState.map { it.state }.distinctUntilChanged()
+    val metadata = controllerState.map { it.metadata }.distinctUntilChanged()
     val visualizer = controller.map {
         it?.extras?.let { extras ->
             extractBinder(extras, Visualizer::class.java.name)?.let { binder ->
@@ -115,22 +107,7 @@ class MediaModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // Cold flow with client-side delays
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val playbackPosition = playbackState.flatMapLatest {
-        if (it?.state == PlaybackStateCompat.STATE_PLAYING) {
-            flow {
-                LOG.d { "Track dynamic position" }
-                val src = PositionSource(it)
-                while (true) {
-                    emit(src())
-                }
-            }
-        } else {
-            LOG.d { "Report static position" }
-            flowOf(it?.run { fromMediaTime(position) })
-        }
-    }.buffer(Channel.RENDEZVOUS)
+    internal val seekPosition = seekPositions(controllerState)
 
     private data class ArtData(val uri: Uri, val type: String, val source: Uri)
 
@@ -178,18 +155,112 @@ class MediaModel(app: Application) : AndroidViewModel(app) {
             ParcelableBinder.deserialize(extras.getParcelableCompat<ParcelableBinder>(key))
         }
     }
+}
 
-    private class PositionSource(state: PlaybackStateCompat) : () -> TimeStamp {
-        private val posMs = state.position
-        private var speed = state.playbackSpeed
-        private var ts = state.lastPositionUpdateTime
+internal data class ControllerState(
+    val controller: MediaControllerCompat? = null,
+    val state: PlaybackStateCompat? = null,
+    val metadata: MediaMetadataCompat? = null,
+    val shuffleMode: Int = PlaybackStateCompat.SHUFFLE_MODE_INVALID,
+    val repeatMode: Int = PlaybackStateCompat.REPEAT_MODE_INVALID,
+)
 
-        override fun invoke(): TimeStamp {
-            val now = SystemClock.elapsedRealtime()
-            val newPosMs = posMs + ((now - ts) * speed).toLong()
-            return fromMediaTime(newPosMs)
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun observeControllers(controllers: Flow<MediaControllerCompat?>) =
+    controllers.flatMapLatest { controller ->
+        if (controller == null) flowOf(ControllerState()) else controller.observe()
+    }.buffer(Channel.RENDEZVOUS)
+
+private fun MediaControllerCompat.observe() = callbackFlow {
+    var current = ControllerState(this@observe)
+    fun publish(next: ControllerState) {
+        current = next
+        trySend(next)
+    }
+    val callback = object : MediaControllerCompat.Callback() {
+        override fun onPlaybackStateChanged(state: PlaybackStateCompat?) =
+            publish(current.copy(state = state))
+
+        override fun onMetadataChanged(metadata: MediaMetadataCompat?) =
+            publish(current.copy(metadata = metadata))
+
+        override fun onShuffleModeChanged(shuffleMode: Int) =
+            publish(current.copy(shuffleMode = shuffleMode))
+
+        override fun onRepeatModeChanged(repeatMode: Int) =
+            publish(current.copy(repeatMode = repeatMode))
+
+        override fun onSessionReady() =
+            publish(ControllerState(this@observe, playbackState, metadata, shuffleMode, repeatMode))
+
+        override fun onSessionDestroyed() {
+            publish(ControllerState())
+            close()
         }
     }
+    registerCallback(callback)
+    callback.onSessionReady()
+    awaitClose { unregisterCallback(callback) }
+}.buffer(Channel.CONFLATED)
+
+internal data class SeekPosition(
+    val controller: MediaControllerCompat,
+    val playbackId: Playback.Id,
+    val duration: TimeStamp,
+    val position: TimeStamp,
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun seekPositions(
+    states: Flow<ControllerState>,
+    now: () -> Long = SystemClock::elapsedRealtime,
+): Flow<SeekPosition?> = states.map { it.positionSource() }.distinctUntilChanged().flatMapLatest {
+    if (it == null) {
+        flowOf(null)
+    } else {
+        flow<SeekPosition?> {
+            emit(if (it.advances) it.at(now()) else it.anchor)
+            if (it.advances) {
+                while (true) {
+                    delay(1000)
+                    emit(it.at(now()))
+                }
+            }
+        }
+    }
+}.buffer(Channel.RENDEZVOUS)
+
+private fun ControllerState.positionSource(): PositionSource? {
+    val ctrl = controller ?: return null
+    val state = state ?: return null
+    val metadata = metadata ?: return null
+    val extras = state.extras ?: return null
+    val id = Playback.Id.decode(extras.getLong(PlaybackParameters.KEY_PLAYBACK_ID)) ?: return null
+    if (Playback.Id.decode(metadata.getLong(PlaybackParameters.KEY_PLAYBACK_ID)) != id) return null
+    val timeline = extras.takeIf { it.containsKey(PlaybackParameters.KEY_TIMELINE) }
+        ?.let { TimelineId(it.getInt(PlaybackParameters.KEY_TIMELINE)) }
+    return PositionSource(
+        SeekPosition(ctrl, id, metadata.getDuration(), fromMediaTime(state.position)),
+        timeline,
+        state.playbackSpeed,
+        state.lastPositionUpdateTime,
+        timeline != null && extras.getBoolean(PlaybackParameters.KEY_ADVANCES) &&
+            state.state == PlaybackStateCompat.STATE_PLAYING,
+    )
+}
+
+private data class PositionSource(
+    val anchor: SeekPosition,
+    val timeline: TimelineId?,
+    val speed: Float,
+    val updatedAt: Long,
+    val advances: Boolean,
+) {
+    fun at(now: Long) = anchor.copy(
+        position = fromMediaTime(
+            anchor.position.toMediaTime() + ((now - updatedAt) * speed).toLong()
+        )
+    )
 }
 
 // TODO: extract to device.media.Utils

@@ -296,7 +296,7 @@ class SpectrumAnalyzerView @JvmOverloads constructor(
     }
 }
 
-private class SpectrumVisualizer(
+internal class SpectrumVisualizer(
     @ColorInt barColor: Int,
     val maxBarsCount: Int,
     private val minBarWidth: Int
@@ -322,8 +322,14 @@ private class SpectrumVisualizer(
         barRect.left = visibleRect.left
         barRect.right = barRect.left + barWidth - BAR_PADDING
         val height = visibleRect.height()
-        for (idx in 0 until minOf(bars, levels.size)) {
-            val level = levels[idx]
+        val count = minOf(bars, levels.size)
+        for (idx in 0 until count) {
+            val start = idx * levels.size / count
+            val end = (idx + 1) * levels.size / count
+            var level = levels[start]
+            for (band in start + 1 until end) {
+                level = maxOf(level, levels[band])
+            }
             if (level > 0) {
                 barRect.top = visibleRect.top + height - (level * height / MAX_LEVEL).toInt()
                 canvas.drawRect(barRect, paint)

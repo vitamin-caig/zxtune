@@ -10,6 +10,7 @@ import android.os.OperationCanceledException
 import android.view.ViewPropertyAnimator
 import androidx.tracing.trace
 import androidx.tracing.traceAsync
+import app.zxtune.Releaseable
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -34,15 +35,22 @@ fun ContentResolver.observeChanges(uri: Uri, notifyForDescendants: Boolean = tru
             trySendBlocking(Unit)
             Unit
         }
-        val observer = object : ContentObserver(null) {
-            override fun onChange(selfChange: Boolean) = notify()
-        }
-        registerContentObserver(uri, notifyForDescendants, observer)
+        val subscription = observeChanges(uri, notifyForDescendants, notify)
         notify()
-        awaitClose {
-            unregisterContentObserver(observer)
-        }
+        awaitClose(subscription::release)
     }
+}
+
+internal fun ContentResolver.observeChanges(
+    uri: Uri,
+    notifyForDescendants: Boolean,
+    onChange: () -> Unit,
+): Releaseable {
+    val observer = object : ContentObserver(null) {
+        override fun onChange(selfChange: Boolean) = onChange()
+    }
+    registerContentObserver(uri, notifyForDescendants, observer)
+    return Releaseable { unregisterContentObserver(observer) }
 }
 
 suspend fun <T> ContentResolver.query(
@@ -65,11 +73,9 @@ suspend fun <T> ContentResolver.query(
         }
         cont.resume(res)
     } catch (e: Throwable) {
-        if (e is OperationCanceledException) {
-            throw CancellationException(e)
-        } else {
-            cont.resumeWithException(e)
-        }
+        cont.resumeWithException(
+            if (e is OperationCanceledException) CancellationException(e) else e
+        )
     }
 }
 

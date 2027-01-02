@@ -19,11 +19,12 @@ The Locations and trigger starting an Import Job.
 _Avoid_: scan request, path list
 
 **Ringtone Job**:
-One running conversion of a Track to a WAV ringtone and its MediaStore registration.
+One running conversion of a Track to a WAV ringtone and its MediaStore registration. It
+opens the exact Track Location and releases its Playable Item when the job ends.
 _Avoid_: ringtone task, sound conversion
 
 **Ringtone Request**:
-A Track URI plus the requested duration starting a Ringtone Job.
+A concrete Engine Track Location (not a Playlist row URI) plus the requested duration.
 _Avoid_: ringtone source, ringtone parameters
 
 **Share**:

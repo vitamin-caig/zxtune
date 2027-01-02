@@ -1,18 +1,24 @@
 package app.zxtune.fs.provider
 
 import android.net.Uri
+import android.os.OperationCanceledException
+import android.util.Log.WARN
 import app.zxtune.fs.ShadowVfsArchive
 import app.zxtune.fs.VfsDir
 import app.zxtune.fs.VfsFile
 import app.zxtune.utils.ProgressCallback
+import java.io.IOException
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.*
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 
 @RunWith(RobolectricTestRunner::class)
 @Config(shadows = [ShadowVfsArchive::class])
@@ -25,7 +31,7 @@ class CachingResolverTest {
 
     private val file = mock<VfsFile>()
     private val dir = mock<VfsDir>()
-    private val archivedFile = mock<VfsFile>()
+    private val archive = mock<VfsDir>()
 
     private val progress = mock<ProgressCallback>()
 
@@ -33,9 +39,10 @@ class CachingResolverTest {
         ShadowVfsArchive.doResolve.stub {
             on { invoke(eq(fileUri), anyOrNull()) } doReturn file
             on { invoke(eq(dirUri), anyOrNull()) } doReturn dir
+            on { invoke(eq(archivedFileUri), isNull()) } doReturn file
             on { invoke(eq(archivedFileUri), any()) } doAnswer {
                 it.getArgument<ProgressCallback>(1).onProgressUpdate(3, 4)
-                archivedFile
+                archive
             }
         }
     }
@@ -52,19 +59,19 @@ class CachingResolverTest {
             assertEquals(0, cache.size())
 
             // miss, put
-            assertEquals(file, resolve(fileUri))
+            assertEquals(file, resolve(fileUri, progress).getOrThrow())
             // hit
-            assertEquals(file, resolve(fileUri, progress))
+            assertEquals(file, resolve(fileUri).getOrThrow())
             // miss, put, evict
-            assertEquals(dir, resolve(dirUri, progress))
+            assertEquals(dir, resolve(dirUri, progress).getOrThrow())
             // hit
-            assertEquals(dir, resolve(dirUri))
+            assertEquals(dir, resolve(dirUri).getOrThrow())
             // miss, put, evict
-            assertEquals(file, resolve(fileUri, progress))
+            assertEquals(file, resolve(fileUri, progress).getOrThrow())
             // miss
-            assertEquals(null, resolve(unknownUri))
+            assertEquals(null, resolve(unknownUri).getOrThrow())
             // miss
-            assertEquals(null, resolve(unknownUri, progress))
+            assertEquals(null, resolve(unknownUri, progress).getOrThrow())
             assertEquals(3, cache.putCount())
             assertEquals(2, cache.hitCount())
             assertEquals(1, cache.size())
@@ -73,7 +80,7 @@ class CachingResolverTest {
         }
 
         inOrder(ShadowVfsArchive.doResolve, progress) {
-            verify(ShadowVfsArchive.doResolve).invoke(fileUri, null)
+            verify(ShadowVfsArchive.doResolve).invoke(fileUri, progress)
             verify(ShadowVfsArchive.doResolve).invoke(dirUri, progress)
             verify(ShadowVfsArchive.doResolve).invoke(fileUri, progress)
             verify(ShadowVfsArchive.doResolve).invoke(unknownUri, null)
@@ -82,14 +89,14 @@ class CachingResolverTest {
     }
 
     @Test
-    fun `forced resolving`() {
+    fun `passive raw file does not hide an archive from forced resolve`() {
         with(CachingResolver(1)) {
             // miss
-            assertEquals(null, resolve(archivedFileUri))
+            assertEquals(file, resolve(archivedFileUri).getOrThrow())
             // miss, put
-            assertEquals(archivedFile, resolve(archivedFileUri, progress))
+            assertEquals(archive, resolve(archivedFileUri, progress).getOrThrow())
             // hit
-            assertEquals(archivedFile, resolve(archivedFileUri))
+            assertEquals(archive, resolve(archivedFileUri).getOrThrow())
 
             assertEquals(1, cache.putCount())
             assertEquals(1, cache.hitCount())
@@ -102,5 +109,39 @@ class CachingResolverTest {
             verify(ShadowVfsArchive.doResolve).invoke(archivedFileUri, progress)
             verify(progress).onProgressUpdate(3, 4)
         }
+    }
+
+    @Test
+    fun `lookup failures and misses are distinct and not cached`() {
+        val failure = IOException("Offline")
+        ShadowVfsArchive.doResolve.stub {
+            on { invoke(unknownUri, null) } doAnswer { throw ShadowVfsArchive.unresolved() }
+            on { invoke(unknownUri, progress) } doAnswer { throw failure }
+        }
+        val resolver = CachingResolver(1)
+        assertEquals(null, resolver.resolve(unknownUri).getOrThrow())
+        assertSame(failure, resolver.resolve(unknownUri, progress).exceptionOrNull())
+        val warnings = ShadowLog.getLogsForTag(CachingResolver::class.java.name)
+            .filter { it.type == WARN }
+        assertSame(failure, warnings.single().throwable)
+        assertEquals(0, resolver.cache.size())
+        verify(ShadowVfsArchive.doResolve).invoke(unknownUri, null)
+        verify(ShadowVfsArchive.doResolve).invoke(unknownUri, progress)
+    }
+
+    @Test
+    fun `progress cancellation escapes the result`() {
+        val cancellation = OperationCanceledException()
+        progress.stub { on { onProgressUpdate(3, 4) } doThrow cancellation }
+        val resolver = CachingResolver(1)
+        assertSame(cancellation, assertThrows(OperationCanceledException::class.java) {
+            resolver.resolve(archivedFileUri, progress)
+        })
+        assertEquals(false, ShadowLog.getLogsForTag(CachingResolver::class.java.name).any {
+            it.type == WARN
+        })
+        assertEquals(0, resolver.cache.size())
+        verify(ShadowVfsArchive.doResolve).invoke(archivedFileUri, progress)
+        verify(progress).onProgressUpdate(3, 4)
     }
 }

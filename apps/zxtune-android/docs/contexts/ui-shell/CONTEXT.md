@@ -48,7 +48,12 @@ this context only launches them.
 - Parent navigation browses the global root with at most one breadcrumb. Otherwise it
   lists saved ancestors nearest first, skipping listing failures but propagating
   cancellation. An empty listing succeeds (`ui/browser/Model.kt`).
-- Search streams partial results containing only files (`ui/browser/Model.kt`).
+- Search reads partial file results from a dedicated VFS Search attachment. The Browser keeps it
+  through completion, and releases it on replacement, dismissal, committed Browse departure or
+  Model clear. Each Listing Entry retains its original occurrence through filtering; stale bound
+  rows are ignored. Activation still resolves with archive indexing: containers open normally,
+  and only playable hits send a Search Selection. Search does not add breadcrumbs or a Back step
+  (`ui/browser/Model.kt`, `BrowserFragment.kt`).
 - The fragment owns breadcrumbs, listing, root shortcut, search view, selection tracking
   and progress/notification/error presentation (`BrowserFragment.kt`).
 - The selection "add" action goes through the System Services permission gate and then
@@ -91,9 +96,10 @@ this context only launches them.
   the Spectrum animation when switching from Tracker fallback to direct Spectrum on the same
   endpoint. The switch starts a fresh polling loop. Frame delivery decides when to clear the
   display; the Spectrum view resets its animation when hidden, not when a sample arrives.
-  Tracker falls back immediately only when a sample confirms no usable Tracker frame.
-  Failed, pending or superseded samples leave the display alone. Fallback never changes
-  the saved mode. Tracker draws
+  Tracker falls back immediately when a sample has no usable frame. A null first Binder
+  read also starts fallback: it cannot distinguish unsupported Tracker from a replacement
+  in progress. Failed, pending or observably superseded samples leave the display alone.
+  Fallback never changes the saved mode. Tracker draws
   nothing if its padded viewport cannot fit one minimum-size row and column; this does not
   trigger fallback. Both views handle their own drawing size. The fragment
   owns view lifetime and hides overlays on view stop, even after frame collection is cancelled.
@@ -102,7 +108,8 @@ this context only launches them.
   a recreated view can overlap a retiring read from another collection.
   Each `VisualizerClient` owns a parsed-row cache: a 512 KiB estimated LRU keyed by
   generation and nonnegative pattern index.
-  It confirms generation and pattern after a text lookup before using the latest position.
+  A Tracker sample must match the Playback ID from MediaSession playback state. After a text
+  lookup, a missing or changed generation/pattern discards the sample rather than starting fallback.
   The poller reuses the client for equal endpoints until selection changes endpoints or the view
   stops. Reads return failures as results and propagate cancellation. The poller paces Tracker
   sampling and emits only visible changes (rows or highlighted line).
@@ -111,10 +118,12 @@ this context only launches them.
   runs on IO and can delay switching or restarting the visualizer, including clearing it on
   Off or tab hide. View lifecycle stop still hides both overlays immediately.
   The mode label and cover art use separate lifecycle collection and do not wait for Binder.
-  Spectrum immediately decays between samples by elapsed time. Tracker places each confirmed
-  row under the selection band immediately, without interpolating between rows.
-  Changing the media item or endpoint, leaving Tracker mode, or losing visibility clears
-  the displayed pattern.
+  Spectrum immediately decays between samples by elapsed time. If fewer bars fit than there
+  are bands, each bar shows the peak of its band group so the whole range remains visible.
+  Tracker places each confirmed row under the selection band immediately, without
+  interpolating between rows.
+  Changing the Playback ID (even for the same URI) or endpoint, leaving Tracker mode, or losing
+  visibility clears the displayed pattern. Direct Spectrum ignores Playback ID changes.
   Each overlay reports rendering metrics on view lifecycle destruction, not detachment,
   and skips the report if it never drew a frame. Spectrum keeps `ui/visualizer`: it accumulates
   counters across animation runs and sends one analytics event at view destruction if any frame
@@ -174,6 +183,7 @@ DDD-lite: no lifecycle-bearing domain aggregate.
 - UI Shell is not a source of truth for domain state; it projects Ports and the Media
   Model.
 - The Browser Path Stack is presentation history, not VFS navigation authority.
+- The Browser ignores progress callbacks from superseded or completed tasks.
 - Search query survives instance-state recreation; presentation models are not durable.
 
 ## Ports

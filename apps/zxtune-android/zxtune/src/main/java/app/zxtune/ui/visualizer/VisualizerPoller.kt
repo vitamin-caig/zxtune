@@ -1,6 +1,7 @@
 package app.zxtune.ui.visualizer
 
 import app.zxtune.Logger
+import app.zxtune.playback.TrackingState
 import app.zxtune.playback.Visualizer
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -69,7 +70,9 @@ internal class VisualizerPoller(
                 }
 
                 VisualizerMode.TRACKER -> {
-                    trackerFrames(client).distinctUntilChanged().collectLatest { frame ->
+                    val generation = request.trackerGeneration ?: return@transformLatest
+                    val frames = trackerFrames(client, generation).distinctUntilChanged()
+                    frames.collectLatest { frame ->
                         if (frame != null) {
                             emit(selection to frame)
                         } else {
@@ -108,9 +111,12 @@ internal class VisualizerPoller(
         }
     }
 
-    private fun trackerFrames(source: VisualizerClient): Flow<VisualFrame.Tracker?> = flow {
+    private fun trackerFrames(
+        source: VisualizerClient,
+        generation: TrackingState.Generation,
+    ): Flow<VisualFrame.Tracker?> = flow {
         while (true) {
-            val result = source.getTrack()
+            val result = source.getTrack(generation)
             currentCoroutineContext().ensureActive()
             val error = result.exceptionOrNull()
             if (error != null) {
@@ -143,11 +149,11 @@ internal class VisualizerPoller(
     data class Request(
         val endpoint: Visualizer?,
         val mode: VisualizerMode,
-        val mediaId: String?,
+        val trackerGeneration: TrackingState.Generation?,
         val stopped: Boolean = false,
     ) {
         fun sameDisplay(other: Request) = endpoint == other.endpoint && mode == other.mode &&
-            (mode != VisualizerMode.TRACKER || mediaId == other.mediaId)
+            (mode != VisualizerMode.TRACKER || trackerGeneration == other.trackerGeneration)
     }
 
     private class Selection(val request: Request, val display: Any, val spectrumHandoff: Any?)

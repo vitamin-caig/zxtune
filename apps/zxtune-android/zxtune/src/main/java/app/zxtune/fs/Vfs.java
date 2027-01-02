@@ -54,7 +54,13 @@ public final class Vfs {
         if (res != null) {
             return res;
         } else {
-            throw new IOException("Failed to resolve " + uri);
+            throw new Unresolved("Failed to resolve " + uri);
+        }
+    }
+
+    public static final class Unresolved extends IOException {
+        Unresolved(String message) {
+            super(message);
         }
     }
 

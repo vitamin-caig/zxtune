@@ -79,7 +79,7 @@ class BrowserFragmentTest {
         val progressFlow = mock<Flow<Int?>>()
         val notificationsFlow = mock<Flow<Model.Notification?>>()
         val errorsFlow = mock<Flow<String>>()
-        val playbackEventsFlow = mock<Flow<Uri>>()
+        val playbackEventsFlow = mock<Flow<Model.PlaybackEvent>>()
         val path = Uri.parse("")
         persistentState.stub {
             on { getCurrentPath() } doReturn path

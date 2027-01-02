@@ -11,5 +11,7 @@ internal object JniOptions : PropertiesContainer {
 
     external override fun getProperty(name: String, defVal: String): String
 
+    external fun removeProperty(name: String)
+
     override fun getProperty(name: String, defVal: ByteArray?) = defVal
 }

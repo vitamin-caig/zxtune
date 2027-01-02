@@ -6,7 +6,6 @@
 package app.zxtune.ui
 
 import android.os.Bundle
-import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaControllerCompat
 import android.support.v4.media.session.PlaybackStateCompat
 import android.view.LayoutInflater
@@ -16,14 +15,13 @@ import android.widget.SeekBar
 import android.widget.SeekBar.OnSeekBarChangeListener
 import android.widget.TextView
 import androidx.fragment.app.Fragment
+import app.zxtune.MainService
 import app.zxtune.R
 import app.zxtune.TimeStamp
 import app.zxtune.device.media.MediaModel
-import app.zxtune.device.media.getDuration
+import app.zxtune.device.media.SeekPosition
 import app.zxtune.device.media.toMediaTime
-import app.zxtune.ui.utils.UiUtils
 import app.zxtune.ui.utils.whenLifecycleStarted
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class SeekControlFragment : Fragment() {
@@ -40,106 +38,97 @@ class SeekControlFragment : Fragment() {
 
             viewLifecycleOwner.whenLifecycleStarted {
                 launch {
-                    controller.collect { controller ->
-                        UiUtils.setViewEnabled(view, controller != null)
-                        position.bindController(controller)
-                        looping.bindController(controller)
+                    repeatMode.collect { (controller, mode) ->
+                        looping.bindController(controller, mode)
                     }
                 }
                 launch {
-                    metadata.collect(position::initTrack)
-                }
-                launch {
-                    playbackPosition.collect { pos ->
-                        position.update(pos)
-                        delay(1000)
-                    }
+                    seekPosition.collect(position::update)
                 }
             }
         }
 
-    private class PositionControl(view: View) {
+    internal class PositionControl(view: View) {
+        private enum class Drag { IDLE, TRACKING, STALE }
+
         private val currentTime = view.findViewById<TextView>(R.id.position_time)
         private val currentPosition = view.findViewById<SeekBar>(R.id.position_seek)
         private val totalTime = view.findViewById<TextView>(R.id.position_duration)
+        private var displayed: SeekPosition? = null
+        private var drag = Drag.IDLE
 
         init {
-            initTrack(null)
-            bindController(null)
-        }
-
-        fun initTrack(metadata: MediaMetadataCompat?) = if (metadata != null) {
-            metadata.getDuration().run {
-                totalTime.text = toString()
-                // TODO: use secondary progress to show loop
-                currentPosition.max = toSeekBarItem()
-            }
-        } else {
-            totalTime.setText(R.string.stub_time)
-            currentTime.setText(R.string.stub_time)
-        }
-
-        fun bindController(ctrl: MediaControllerCompat?) {
-            currentPosition.setOnSeekBarChangeListener(ctrl?.run {
-                object : OnSeekBarChangeListener {
-                    override fun onProgressChanged(
-                        seekBar: SeekBar?,
-                        progress: Int,
-                        fromUser: Boolean
-                    ) {
-                        if (fromUser) {
-                            transportControls.seekTo(fromSeekBarItem(progress).toMediaTime())
-                        }
+            update(null)
+            currentPosition.setOnSeekBarChangeListener(object : OnSeekBarChangeListener {
+                override fun onProgressChanged(
+                    seekBar: SeekBar?,
+                    progress: Int,
+                    fromUser: Boolean
+                ) {
+                    if (fromUser && drag != Drag.STALE) {
+                        displayed?.controller?.transportControls?.seekTo(
+                            fromSeekBarItem(progress).toMediaTime()
+                        )
                     }
+                }
 
-                    override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
-                    override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {
+                    drag = if (displayed != null) Drag.TRACKING else Drag.STALE
+                }
+
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                    val stale = drag == Drag.STALE
+                    drag = Drag.IDLE
+                    if (stale) update(displayed) else updateEnabled()
                 }
             })
         }
 
-        fun update(pos: TimeStamp?) {
-            currentPosition.isEnabled = pos != null
-            if (pos != null) {
-                currentPosition.progress = pos.toSeekBarItem()
-                currentTime.text = pos.toString()
+        fun update(seek: SeekPosition?) {
+            val previous = displayed
+            if (drag == Drag.TRACKING &&
+                (previous?.controller !== seek?.controller ||
+                    previous?.playbackId != seek?.playbackId)
+            ) {
+                drag = Drag.STALE
+            }
+            displayed = seek
+            updateEnabled()
+            if (seek != null) {
+                currentPosition.max = seek.duration.toSeekBarItem()
+                currentPosition.progress = seek.position.toSeekBarItem()
+                totalTime.text = seek.duration.toString()
+                currentTime.text = seek.position.toString()
             } else {
+                currentPosition.max = 0
+                currentPosition.progress = 0
+                totalTime.setText(R.string.stub_time)
                 currentTime.setText(R.string.stub_time)
             }
+        }
+
+        private fun updateEnabled() {
+            // A disabled SeekBar drops touch-up instead of ending the drag.
+            currentPosition.isEnabled = displayed != null || drag != Drag.IDLE
         }
     }
 
     private class RepeatModeControl(view: View) {
-        private var button = view.findViewById<View>(R.id.controls_track_mode)
-        private var repeatMode = PlaybackStateCompat.REPEAT_MODE_INVALID
-            set(value) {
-                field = value
-                button.run {
-                    isEnabled = value != PlaybackStateCompat.REPEAT_MODE_INVALID
-                    isActivated = value == PlaybackStateCompat.REPEAT_MODE_ONE
-                }
-            }
+        private val button = view.findViewById<View>(R.id.controls_track_mode)
 
         init {
             bindController(null)
         }
 
-        fun bindController(controller: MediaControllerCompat?) {
-            repeatMode = controller?.repeatMode ?: PlaybackStateCompat.REPEAT_MODE_INVALID
+        fun bindController(
+            controller: MediaControllerCompat?,
+            mode: Int = PlaybackStateCompat.REPEAT_MODE_INVALID,
+        ) {
+            button.isEnabled = mode != PlaybackStateCompat.REPEAT_MODE_INVALID
+            button.isActivated = mode == PlaybackStateCompat.REPEAT_MODE_ONE
             button.setOnClickListener(controller?.transportControls?.let { transport ->
-                {
-                    getNextMode()?.let { newMode ->
-                        transport.setRepeatMode(newMode)
-                        repeatMode = newMode
-                    }
-                }
+                { transport.sendCustomAction(MainService.CUSTOM_ACTION_TOGGLE_TRACK_LOOP, null) }
             })
-        }
-
-        private fun getNextMode() = when (repeatMode) {
-            PlaybackStateCompat.REPEAT_MODE_NONE -> PlaybackStateCompat.REPEAT_MODE_ONE
-            PlaybackStateCompat.REPEAT_MODE_ONE -> PlaybackStateCompat.REPEAT_MODE_NONE
-            else -> null
         }
     }
 }

@@ -1,9 +1,9 @@
 package app.zxtune.ui.visualizer
 
 import android.app.Application
+import android.os.Bundle
 import android.os.Looper
 import android.os.RemoteException
-import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.PlaybackStateCompat
 import android.view.View
 import androidx.fragment.app.FragmentFactory
@@ -18,6 +18,7 @@ import app.zxtune.TestUtils.construct
 import app.zxtune.core.Player
 import app.zxtune.coverart.ImageSource
 import app.zxtune.device.media.MediaModel
+import app.zxtune.playback.PlaybackParameters
 import app.zxtune.playback.TrackingState
 import app.zxtune.playback.Visualizer
 import app.zxtune.preferences.Preferences
@@ -117,14 +118,11 @@ class VisualizerFragmentTest {
             pattern = { "00" },
         ).apply { state = null }
         val source = MutableStateFlow<Visualizer?>(oldSource.client())
-        val playing = MutableStateFlow<PlaybackStateCompat?>(
-            PlaybackStateCompat.Builder().setState(PlaybackStateCompat.STATE_PLAYING, 0, 1f).build()
-        )
+        val playing = MutableStateFlow<PlaybackStateCompat?>(playbackState(playing = true))
         try {
             construct<MediaModel> {
                 on { visualizer } doReturn source
                 on { playbackState } doReturn playing
-                on { metadata } doReturn MutableStateFlow<MediaMetadataCompat?>(null)
                 on { coverArt } doReturn art
             }.use {
                 FragmentScenario.launchInContainer(
@@ -178,8 +176,7 @@ class VisualizerFragmentTest {
                             assertEquals(View.GONE, spectrum.visibility)
 
                             val playingState = playing.value
-                            playing.value = PlaybackStateCompat.Builder()
-                                .setState(PlaybackStateCompat.STATE_STOPPED, 0, 0f).build()
+                            playing.value = playbackState(playing = false)
                             dispatcher.scheduler.runCurrent()
                             assertEquals(View.VISIBLE, tracker.visibility)
                             assertEquals(View.GONE, spectrum.visibility)
@@ -211,8 +208,7 @@ class VisualizerFragmentTest {
                             view.performClick() // Off -> Spectrum
                             await { directReads.get() >= 2 }
                             await { spectrum.visibility == View.VISIBLE }
-                            playing.value = PlaybackStateCompat.Builder()
-                                .setState(PlaybackStateCompat.STATE_STOPPED, 0, 0f).build()
+                            playing.value = playbackState(playing = false)
                             dispatcher.scheduler.runCurrent()
                             assertEquals(View.VISIBLE, spectrum.visibility)
                             assertEquals(View.GONE, tracker.visibility)
@@ -296,5 +292,19 @@ class VisualizerFragmentTest {
     private companion object {
         val POSITION =
             TrackingState(TrackingState.Generation(1), Player.TrackPosition(0, 0, 0, 6, 0, 3))
+
+        fun playbackState(playing: Boolean) = PlaybackStateCompat.Builder()
+            .setExtras(Bundle().apply {
+                putLong(PlaybackParameters.KEY_PLAYBACK_ID, POSITION.generation.value.toLong())
+            })
+            .setState(
+                if (playing) {
+                    PlaybackStateCompat.STATE_PLAYING
+                } else {
+                    PlaybackStateCompat.STATE_STOPPED
+                },
+                0,
+                if (playing) 1f else 0f,
+            ).build()
     }
 }

@@ -48,7 +48,8 @@ _Avoid_: preference registry, settings schema
 
 **Engine Options Bridge**:
 The async, per-key one-way forwarding of `zxtune.*` Preferences into the Engine's global
-Options; key deletions are not forwarded.
+Options; key deletions are not forwarded. Forwarding uses the synchronized options accessor,
+so individual writes are atomic, but a sequence of writes is not atomic as a batch.
 _Avoid_: engine settings, native prefs
 
 **Preference Notification**:

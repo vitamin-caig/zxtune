@@ -10,26 +10,35 @@ import androidx.media.AudioFocusRequestCompat
 import androidx.media.AudioManagerCompat
 import app.zxtune.Logger
 import app.zxtune.Releaseable
-import app.zxtune.TimeStamp
 import app.zxtune.playback.PlaybackControl
 import app.zxtune.playback.PlaybackService
-import app.zxtune.playback.stubs.CallbackStub
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 private val LOG = Logger(AudioFocusConnection::class.java.name)
 
 class AudioFocusConnection @VisibleForTesting constructor(
     private val manager: AudioManager,
     svc: PlaybackService,
+    dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
 ) : Releaseable {
 
     private val ctrl = svc.playbackControl
-    private val stateConnection = svc.subscribe(object : CallbackStub() {
-        override fun onStateChanged(state: PlaybackControl.State, pos: TimeStamp) = when (state) {
-            PlaybackControl.State.PLAYING -> onPlaying()
-            PlaybackControl.State.STOPPED -> onStopped()
-            else -> Unit
+    private val scope = CoroutineScope(SupervisorJob() + dispatcher)
+    private val stateJob = scope.launch {
+        svc.snapshots.map { it.state }.distinctUntilChanged().collect { state ->
+            when (state) {
+                PlaybackControl.State.PLAYING -> onPlaying()
+                PlaybackControl.State.STOPPED -> onStopped()
+                else -> Unit
+            }
         }
-    })
+    }
     private val focusListener = OnAudioFocusChangeListener { focusChange ->
         when (focusChange) {
             AudioManager.AUDIOFOCUS_LOSS, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
@@ -54,8 +63,8 @@ class AudioFocusConnection @VisibleForTesting constructor(
     private var lostFocus = false
 
     override fun release() {
+        stateJob.cancel()
         releaseFocus()
-        stateConnection.release()
     }
 
     private fun gainFocus() = if (AudioManager.AUDIOFOCUS_REQUEST_FAILED !=
@@ -100,7 +109,6 @@ class AudioFocusConnection @VisibleForTesting constructor(
     }
 
     companion object {
-        @JvmStatic
         fun create(ctx: Context, svc: PlaybackService): Releaseable =
             AudioFocusConnection(requireNotNull(ctx.getSystemService()), svc)
     }

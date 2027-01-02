@@ -37,12 +37,12 @@ internal class InternalSink(ctx: Context) : Sink {
 
     override fun sendPlayEvent(item: PlayableItem, player: Player) =
         UrlsBuilder("track/done").apply {
-            item.run {
+            item.track.run {
                 addUri(dataId.fullLocation)
-                addParam("from", id.scheme)
+                addParam("from", item.id.scheme)
                 addParam("duration", duration.toSeconds())
             }
-            item.module.run {
+            item.properties.run {
                 addParam(
                     "type",
                     getProperty(ModuleAttributes.TYPE, UrlsBuilder.DEFAULT_STRING_VALUE)

@@ -111,7 +111,7 @@ internal class ListingViewAdapter(ctx: Context) :
 
     fun getItemUri(position: Int) = getItem(position).uri
 
-    private fun getItemInternalId(position: Int) = getItemUri(position).hashCode()
+    private fun getItemInternalId(position: Int) = getItem(position).rowKey.hashCode()
 
     private fun getItemPosition(uri: Uri): Int {
         val key = uri.hashCode()
@@ -142,7 +142,7 @@ internal class ListingViewAdapter(ctx: Context) :
                 this.entry = entry
                 executePendingBindings()
             }
-            itemView.isSelected = isSelected(entry.uri)
+            itemView.isSelected = isSelected(entry.rowKey)
             when (entry.icon) {
                 null, is ListingEntry.DrawableIcon -> setImage(null)
                 is ListingEntry.LoadableIcon -> loadImage(entry.icon.uri)
@@ -205,15 +205,16 @@ internal class ListingViewAdapter(ctx: Context) :
 
     internal class KeyProvider(private val adapter: ListingViewAdapter) :
         ItemKeyProvider<Uri>(SCOPE_MAPPED) {
-        override fun getKey(position: Int) = adapter.getItemUri(position)
+        override fun getKey(position: Int) = adapter.getItem(position).rowKey
 
         override fun getPosition(key: Uri) = adapter.getItemPosition(key)
     }
 
-    private class HolderItemDetails(private val holder: ViewHolder) : ItemDetails<Uri>() {
+    internal class HolderItemDetails(private val holder: ViewHolder) : ItemDetails<Uri>() {
+        val entry get() = holder.binding.entry
         override fun getPosition() = holder.bindingAdapterPosition
 
-        override fun getSelectionKey() = holder.binding.entry?.uri
+        override fun getSelectionKey() = entry?.rowKey
     }
 
     internal class DetailsLookup(private val listing: RecyclerView) : ItemDetailsLookup<Uri>() {
@@ -226,7 +227,7 @@ internal class ListingViewAdapter(ctx: Context) :
 
     private class DiffCallback : DiffUtil.ItemCallback<ListingEntry>() {
         override fun areItemsTheSame(oldItem: ListingEntry, newItem: ListingEntry) =
-            oldItem.uri == newItem.uri
+            oldItem.rowKey == newItem.rowKey
 
         override fun areContentsTheSame(oldItem: ListingEntry, newItem: ListingEntry) =
             oldItem == newItem

@@ -6,12 +6,16 @@ back into it.
 ## Language
 
 **Playback Projection**:
-The OS-facing view of Playback state, position and metadata.
+The OS-facing view of Playback state, position, metadata and accepted modes.
+The playback track supplies title, author and duration, including Playlist overrides.
 _Avoid_: playback state (for the projection), session state
 
 **Media Session**:
 The OS session object carrying the Playback Projection and receiving transport controls.
 _Avoid_: playback session, player, controller
+
+**Search Selection**:
+Optional `playFromUri` extras carrying a Search Session occurrence alongside the canonical play URI.
 
 **Media Browser Service**:
 The Android service publishing the Media Session and accepting media clients.
@@ -20,6 +24,11 @@ _Avoid_: media service, player service
 **Media Model**:
 The UI client-side model of the Media Session.
 _Avoid_: player model, controller, view model
+
+**Seek Projection**:
+Track duration and position from state and metadata with the same Playback ID on the
+current controller. It ticks locally only from an advancing clock anchor.
+This pairing does not add an occurrence ID to the timestamp-only `seekTo` command.
 
 **Status Notification**:
 The media-style foreground notification mirroring Playback state.
@@ -38,10 +47,9 @@ A hardware or software transport input delivered through the OS.
 _Avoid_: key, control
 
 **Visualizer Port**:
-AIDL Binder in MediaSession extras for a spectrum buffer fill, Tracking State and Pattern Presentation.
-It transports Playback data; it does not own the current item or its generation.
-Binder read failures propagate to the caller.
-Playback Generation is a signed 32-bit token; client and service must use the same wire format.
+The cross-process AIDL contract for played spectrum, Tracker state and pattern text.
+The void spectrum call fills the output array (zeros for gaps at the head); Tracker
+identifies the playback occurrence by its signed 32-bit generation.
 _Avoid_: visualizer service, analyzer
 
 **Persistent Storage**:

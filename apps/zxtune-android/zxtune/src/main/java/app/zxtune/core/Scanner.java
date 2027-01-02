@@ -2,6 +2,8 @@ package app.zxtune.core;
 
 import android.net.Uri;
 import android.util.LruCache;
+import androidx.annotation.NonNull;
+import androidx.annotation.WorkerThread;
 import app.zxtune.fs.DefaultComparator;
 import app.zxtune.fs.Vfs;
 import app.zxtune.fs.VfsArchive;
@@ -23,9 +25,15 @@ public final class Scanner {
 
     public interface Callback {
 
+        /** Transfers ownership of the detected module to the callback. */
         void onModule(Identifier id, Module module);
 
         void onError(Identifier id, Exception e);
+
+        // Native detection still finishes its current file; this stops traversal between files.
+        default boolean isDone() {
+            return false;
+        }
     }
 
     private static final int CACHE_ENTRIES = 30;
@@ -39,6 +47,20 @@ public final class Scanner {
                         return 1;
                     }
                 };
+    }
+
+    /** Loads one concrete track without detection. The caller owns the returned module. */
+    @NonNull
+    @WorkerThread
+    public static Module loadExact(@NonNull Identifier id) throws IOException, ResolvingException {
+        final Uri location = id.getDataLocation();
+        final String subpath = id.getSubPath();
+        final VfsObject obj =
+                subpath.isEmpty() ? Vfs.resolve(location) : Holder.INSTANCE.openArchive(location);
+        if (!(obj instanceof VfsFile)) {
+            throw new IOException("Failed to resolve file " + location);
+        }
+        return Core.loadModule((VfsFile) obj, subpath);
     }
 
     public static void analyzeIdentifier(Identifier id, Callback cb) {
@@ -55,6 +77,16 @@ public final class Scanner {
 
     public static void analyzeFile(VfsFile file, Callback cb) {
         Holder.INSTANCE.analyzeFileObject(file, cb);
+    }
+
+    /** Detects tracks in a physical file without expanding folders or saved playlists. */
+    @WorkerThread
+    public static void analyzePhysicalFile(@NonNull Identifier id, @NonNull Callback cb)
+            throws Exception {
+        final VfsObject obj = Vfs.resolve(id.getDataLocation());
+        if (obj instanceof VfsFile) {
+            analyzeRealFile((VfsFile) obj, cb);
+        }
     }
 
     private void analyzeRealObject(Identifier id, Callback cb) throws Exception {
@@ -96,9 +128,11 @@ public final class Scanner {
         Collections.sort(files, comparator);
 
         for (VfsDir dir : dirs) {
+            if (cb.isDone()) return;
             analyzeDirObject(dir, cb);
         }
         for (VfsFile file : files) {
+            if (cb.isDone()) return;
             analyzeFileObject(file, cb);
         }
     }
@@ -136,7 +170,7 @@ public final class Scanner {
 
     private void analyzePlaylist(Uri fileUri, ReferencesIterator iter, Callback cb) {
         final URI dir = URI.create(fileUri.toString()).resolve(".");
-        while (iter.next()) {
+        while (!cb.isDone() && iter.next()) {
             final String location = iter.getItem().location;
             if (isWindowsPath(location)) {
                 continue; // windows paths are not supported

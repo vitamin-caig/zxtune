@@ -35,6 +35,7 @@ import androidx.recyclerview.widget.RecyclerView.OnChildAttachStateChangeListene
 import app.zxtune.MainActivity
 import app.zxtune.R
 import app.zxtune.ResultActivity
+import app.zxtune.device.media.extras
 import app.zxtune.ui.utils.SelectionUtils
 import app.zxtune.ui.utils.whenLifecycleStarted
 import kotlin.coroutines.resume
@@ -125,8 +126,8 @@ class BrowserFragment :
                 trackErrors(model.errors)
             }
             launch {
-                model.playbackEvents.collect { uri ->
-                    controller?.transportControls?.playFromUri(uri, null)
+                model.playbackEvents.collect { event ->
+                    controller?.transportControls?.playFromUri(event.uri, event.search?.extras())
                 }
             }
         }
@@ -178,7 +179,7 @@ class BrowserFragment :
                 StorageStrategy.createParcelableStorage(Uri::class.java)
             ).withSelectionPredicate(SelectionPredicates.createSelectAnything())
                 .withOnItemActivatedListener { item, _ ->
-                    item.selectionKey?.let { browse(it) }
+                    (item as? ListingViewAdapter.HolderItemDetails)?.entry?.let(model::browse)
                     false // for ripple
                 }.build().also {
                     adapter.setSelection(it.selection)
@@ -296,7 +297,7 @@ class BrowserFragment :
         )
 
         override val allItems
-            get() = adapter.currentList.map(ListingEntry::uri)
+            get() = adapter.currentList.map(ListingEntry::rowKey)
 
         override fun fillMenu(inflater: MenuInflater, menu: Menu) =
             inflater.inflate(R.menu.browser, menu)
@@ -313,7 +314,9 @@ class BrowserFragment :
         private fun addToPlaylist(selection: Selection<Uri>) =
             ResultActivity.addToPlaylistOrCreateRequestPermissionIntent(
                 requireContext(),
-                convertSelection(selection)
+                adapter.currentList.associateBy(ListingEntry::rowKey).let { rows ->
+                    selection.mapNotNull { rows[it]?.uri }.toTypedArray()
+                }
             )?.let {
                 startActivity(it)
             }
@@ -351,13 +354,6 @@ class BrowserFragment :
 
     companion object {
         private const val SEARCH_QUERY_KEY = "search_query"
-
-        private fun convertSelection(selection: Selection<Uri>) =
-            selection.iterator().let { iterator ->
-                Array<Uri>(selection.size()) {
-                    iterator.next()
-                }
-            }
     }
 }
 

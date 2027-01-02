@@ -47,7 +47,7 @@ public class ScanService extends IntentService {
     public static void add(Context ctx, app.zxtune.playback.Item source) {
         try {
             final ProviderClient client = ProviderClient.create(ctx);
-            client.addItem(new app.zxtune.playlist.Item(source));
+            client.addItem(new app.zxtune.playlist.Item(source.getTrack()));
             client.notifyChanges();
             Analytics.sendPlaylistEvent(Analytics.PlaylistAction.ADD, 1);
         } catch (Exception error) {

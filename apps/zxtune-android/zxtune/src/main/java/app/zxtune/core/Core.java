@@ -1,6 +1,7 @@
 package app.zxtune.core;
 
 import android.net.Uri;
+import android.os.OperationCanceledException;
 import androidx.annotation.Nullable;
 import app.zxtune.Log;
 import app.zxtune.analytics.Analytics;
@@ -14,38 +15,55 @@ import app.zxtune.fs.VfsObject;
 import app.zxtune.utils.ProgressCallback;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.channels.ClosedByInterruptException;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Locale;
+import java.util.concurrent.CancellationException;
 import kotlin.Pair;
 
 public class Core {
     private static final String TAG = Core.class.getName();
 
     static Module loadModule(VfsFile file, String subpath) throws IOException, ResolvingException {
-        final Module result = loadModule(file, subpath, null);
-        // TODO: move to another layer
-        CoverartService.get().addEmbedded(new Identifier(file.getUri(), subpath), result);
-        return result;
-    }
-
-    @SuppressWarnings("SameParameterValue")
-    private static Module loadModule(
-            VfsFile file, String subpath, @Nullable ProgressCallback progress)
-            throws IOException, ResolvingException {
         final ByteBuffer content = Vfs.read(file);
-        final Module obj = Api.instance().loadModule(makeDirectBuffer(content), subpath);
-        final String[] files = obj.getAdditionalFiles();
-        if (files == null || files.length == 0) {
-            return obj;
-        } else if (subpath.isEmpty()) {
-            Log.d(TAG, "Resolve additional files for opened %s", file.getUri());
-            return new Resolver(file, progress).resolve(obj, files);
-        } else {
-            // was not resolved by ZXTune library core
-            throw new ResolvingException(
-                    String.format(
-                            Locale.US, "Unresolved additional files '%s'", Arrays.toString(files)));
+        final Module module = Api.instance().loadModule(makeDirectBuffer(content), subpath);
+        try {
+            final String[] files = module.getAdditionalFiles();
+            if (files != null && files.length != 0) {
+                if (!subpath.isEmpty()) {
+                    // was not resolved by ZXTune library core
+                    throw new ResolvingException(
+                            String.format(
+                                    Locale.US,
+                                    "Unresolved additional files '%s'",
+                                    Arrays.toString(files)));
+                }
+                Log.d(TAG, "Resolve additional files for opened %s", file.getUri());
+                new Resolver(file, null).resolve(module, files);
+            }
+            // TODO: move to another layer
+            CoverartService.get().addEmbedded(new Identifier(file.getUri(), subpath), module);
+            return module;
+        } catch (ResolvingException | RuntimeException | Error e) {
+            module.release();
+            if (e instanceof ResolvingException) {
+                // Keep the shared resolver's detection behavior, but don't skip an exact load on
+                // cancellation.
+                final Throwable cause = e.getCause();
+                if (cause instanceof CancellationException
+                        || cause instanceof OperationCanceledException) {
+                    throw (RuntimeException) cause;
+                }
+                if (cause instanceof InterruptedException
+                        || cause instanceof ClosedByInterruptException) {
+                    final CancellationException cancelled =
+                            new CancellationException(cause.getMessage());
+                    cancelled.initCause(cause);
+                    throw cancelled;
+                }
+            }
+            throw e;
         }
     }
 

@@ -15,7 +15,7 @@ import app.zxtune.device.media.MediaSessionControl
 import app.zxtune.device.media.NoisyAudioConnection
 import app.zxtune.device.ui.StatusNotification
 import app.zxtune.device.ui.WidgetHandler
-import app.zxtune.playback.service.PlaybackServiceLocal
+import app.zxtune.playback.PlaybackService
 import app.zxtune.preferences.Preferences
 import app.zxtune.preferences.Preferences.getDefaultSharedPreferences
 import app.zxtune.preferences.SharedPreferencesBridge.subscribe
@@ -23,6 +23,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainService : MediaBrowserServiceCompat() {
 
@@ -68,8 +69,12 @@ class MainService : MediaBrowserServiceCompat() {
     ) = result.sendError(null)
 
     override fun onDestroy() {
-        weakDelegate?.release()
-        super.onDestroy()
+        job.cancel()
+        try {
+            weakDelegate?.release()
+        } finally {
+            super.onDestroy()
+        }
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -82,10 +87,8 @@ class MainService : MediaBrowserServiceCompat() {
         svc: Service,
         trace: Analytics.BaseTrace,
         private val scope: CoroutineScope
-    ) {
-
-        private val resources = ArrayList<Releaseable>()
-        private val service: PlaybackServiceLocal
+    ) : CompositeReleaseable() {
+        private val service: PlaybackService
         val session: MediaSessionCompat
 
         init {
@@ -94,7 +97,7 @@ class MainService : MediaBrowserServiceCompat() {
             val ctx = svc.applicationContext
             loadJni(ctx)
             trace.checkpoint("jni")
-            PlaybackServiceLocal(ctx, Preferences.getDataStore(ctx)).apply {
+            PlaybackService.create(ctx, Preferences.getDataStore(ctx)).apply {
                 service = this
                 addResource(this)
             }
@@ -110,12 +113,7 @@ class MainService : MediaBrowserServiceCompat() {
 
         fun stop() = service.playbackControl.stop()
 
-        fun release() = resources.forEach(Releaseable::release)
-
-        @Synchronized
-        private fun addResource(res: Releaseable) {
-            resources.add(res)
-        }
+        private fun addResource(res: Releaseable) = watch(res)
 
         private fun loadJni(ctx: Context) = scope.launch {
             val api = Api.load().await()
@@ -123,7 +121,16 @@ class MainService : MediaBrowserServiceCompat() {
                 LOG.d { "JNI is ready" }
                 val prefs = getDefaultSharedPreferences(ctx)
                 val options = api.getOptions()
-                addResource(subscribe(prefs, options))
+                val subscription = subscribe(prefs, options)
+                var registered = false
+                try {
+                    withContext(Dispatchers.Main.immediate) {
+                        addResource(subscription)
+                        registered = true
+                    }
+                } finally {
+                    if (!registered) subscription.release()
+                }
             }.onFailure {
                 LOG.w(it) { "Failed to connect native options" }
             }
@@ -145,6 +152,8 @@ class MainService : MediaBrowserServiceCompat() {
 
         val CUSTOM_ACTION_ADD_CURRENT = "$TAG.CUSTOM_ACTION_ADD_CURRENT"
         val CUSTOM_ACTION_ADD = "$TAG.CUSTOM_ACTION_ADD"
+        val CUSTOM_ACTION_TOGGLE_SHUFFLE = "$TAG.CUSTOM_ACTION_TOGGLE_SHUFFLE"
+        val CUSTOM_ACTION_TOGGLE_TRACK_LOOP = "$TAG.CUSTOM_ACTION_TOGGLE_TRACK_LOOP"
         val COMMAND_GET_CURRENT_PARAMETERS = "$TAG.COMMAND_GET_CURRENT_PARAMETERS"
         val COMMAND_SET_CURRENT_PARAMETERS = "$TAG.COMMAND_SET_CURRENT_PARAMETERS"
 
