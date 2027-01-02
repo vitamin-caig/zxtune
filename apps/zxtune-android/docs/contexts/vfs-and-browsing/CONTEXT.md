@@ -82,9 +82,14 @@ Playlist storage, cover-art storage, UI presentation, analytics policy.
   fails the whole request; an absent value is not a failure. A failed lookup of a known
   archive parent also fails Resolve rather than truncating the chain. Projection does not limit rows.
   (`fs/provider/ResolveOperation.kt`, `SchemaSource.kt`).
-- The Provider runs registered operations on the binder thread, keys them by URI,
-  interrupts their workers on cancellation, and notifies clients of progress
-  (`fs/provider/Provider.kt`).
+- Provider queries run on Binder threads. Forced Resolve lookups share a worker by exact
+  target VFS URI; callers keep their own projection, parent traversal, cursor and cancellation.
+  The worker reports its latest progress to attached callers. It can keep running for five
+  seconds after the last caller leaves so a returning caller can rejoin. On expiry the
+  Provider requests cancellation and keeps the URI reserved until that lookup exits.
+  Up to four forced lookups may run across distinct URIs; callers for new URIs wait
+  interruptibly when all slots are occupied. Unforced lookups do not join this work
+  (`fs/provider/Provider.kt`, `SharedResolve.kt`).
 - Observer reads dispatch by query type and projection and never start an operation. Resolve
   and listing use `Schema.Status.COLUMNS` for progress (empty cursor when idle). Search uses
   `Schema.Content.COLUMNS` to drain pending rows (null when idle). Each Search request has

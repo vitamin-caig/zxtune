@@ -3,6 +3,7 @@ package app.zxtune.fs.provider
 import android.content.ContentProvider
 import android.content.Context
 import android.content.Intent
+import android.database.Cursor
 import android.net.Uri
 import android.os.CancellationSignal
 import android.os.OperationCanceledException
@@ -21,6 +22,9 @@ import app.zxtune.net.NetworkManager
 import app.zxtune.ui.MainDispatcherRule
 import app.zxtune.utils.ProgressCallback
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit.SECONDS
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -212,48 +216,62 @@ class ClientProviderTest {
     }
 
     @Test
-    fun `resolve progress belongs to the latest operation for each client`() {
+    fun `concurrent resolve clients share lookup but keep separate cursors`() {
         val request = Query.forResolve(fastUri)
         val first = request.withClientId("first").providerUri
         val second = request.withClientId("second").providerUri
-        var calls = 0
-        fun resolve(request: Uri) {
-            checkNotNull(provider.query(request, null, null, null, null)).use {
-                assertTrue(it.moveToFirst())
-                assertEquals(convert(fastDir), Schema.Object.parse(it))
-            }
-        }
+        val abandoned = request.withClientId("abandoned").providerUri
+        val signal = CancellationSignal()
+        val started = CountDownLatch(1)
+        val finish = CountDownLatch(1)
+        val workers = Executors.newFixedThreadPool(3)
         resolver.stub {
             on { resolve(eq(fastUri), any()) } doAnswer {
-                val call = ++calls
-                it.getArgument<ProgressCallback>(1).onProgressUpdate(call, 10)
-                when (call) {
-                    1 -> {
-                        assertEquals(Schema.Status.Progress(1, 10), readProgress(first))
-                        assertEquals(null, readProgress(second))
-                        val cancelled = CancellationSignal().apply { cancel() }
-                        assertThrows<OperationCanceledException> {
-                            provider.query(first, null, null, null, null, cancelled)
-                        }
-                        assertEquals(Schema.Status.Progress(1, 10), readProgress(first))
-                        resolve(second)
-                        assertEquals(Schema.Status.Progress(1, 10), readProgress(first))
-                        resolve(first)
-                        assertEquals(null, readProgress(first))
-                    }
-
-                    2 -> {
-                        assertEquals(Schema.Status.Progress(1, 10), readProgress(first))
-                        assertEquals(Schema.Status.Progress(2, 10), readProgress(second))
-                    }
-
-                    3 -> assertEquals(Schema.Status.Progress(3, 10), readProgress(first))
-                }
+                it.getArgument<ProgressCallback>(1).onProgressUpdate(1, 10)
+                started.countDown()
+                check(finish.await(5, SECONDS))
                 Result.success(fastDir)
             }
         }
-        resolve(first)
-        assertEquals(3, calls)
+        try {
+            val original = workers.submit {
+                assertThrows<OperationCanceledException> {
+                    provider.query(abandoned, null, null, null, null, signal)?.close()
+                }
+            }
+            assertTrue(started.await(5, SECONDS))
+            val full = workers.submit<Cursor?> {
+                provider.query(first, null, null, null, null)
+            }
+            val projected = workers.submit<Cursor?> {
+                provider.query(second, Schema.Resolve.BROWSE_COLUMNS, null, null, null)
+            }
+            val expected = Schema.Status.Progress(1, 10)
+            val deadline = System.nanoTime() + SECONDS.toNanos(3)
+            while ((readProgress(first) != expected || readProgress(second) != expected) &&
+                System.nanoTime() < deadline
+            ) {
+                Thread.sleep(5)
+            }
+            assertEquals(expected, readProgress(first))
+            assertEquals(expected, readProgress(second))
+            signal.cancel()
+            original.get(5, SECONDS)
+            assertEquals(null, readProgress(abandoned))
+            finish.countDown()
+            checkNotNull(full.get(5, SECONDS)).use {
+                assertTrue(it.moveToFirst())
+                assertEquals(convert(fastDir), Schema.Object.parse(it))
+            }
+            checkNotNull(projected.get(5, SECONDS)).use {
+                assertEquals(Schema.Resolve.BROWSE_COLUMNS.toList(), it.columnNames.toList())
+                assertTrue(it.moveToFirst())
+            }
+            verify(resolver).resolve(eq(fastUri), any())
+        } finally {
+            finish.countDown()
+            workers.shutdownNow()
+        }
         assertEquals(null, readProgress(first))
         assertEquals(null, readProgress(second))
     }
@@ -265,7 +283,6 @@ class ClientProviderTest {
         resolver.stub {
             on { resolve(eq(fastUri), any()) } doAnswer {
                 it.getArgument<ProgressCallback>(1).onProgressUpdate(1, 10)
-                assertEquals(Schema.Status.Progress(1, 10), readProgress(uri))
                 signal.cancel()
                 assertEquals(null, readProgress(uri))
                 Result.success(null)

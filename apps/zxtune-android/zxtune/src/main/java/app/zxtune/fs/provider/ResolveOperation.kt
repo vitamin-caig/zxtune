@@ -4,14 +4,23 @@ import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
 import app.zxtune.fs.VfsArchive
+import app.zxtune.fs.VfsObject
+import app.zxtune.utils.ProgressCallback
 
 internal class ResolveOperation(
     private val uri: Uri,
-    private val resolver: Resolver,
+    private val resolve: (Uri, ProgressCallback) -> Result<VfsObject?>,
     private val schema: SchemaSource,
     private val callback: AsyncQueryOperation.Callback,
     private val projection: Array<String>? = null,
 ) : AsyncQueryOperation {
+    constructor(
+        uri: Uri,
+        resolver: Resolver,
+        schema: SchemaSource,
+        callback: AsyncQueryOperation.Callback,
+        projection: Array<String>? = null,
+    ) : this(uri, resolver::resolve, schema, callback, projection)
 
     @Volatile
     private var progress = Schema.Status.Progress.createIntermediate()
@@ -45,7 +54,7 @@ internal class ResolveOperation(
         }
     }
 
-    private fun maybeResolve() = resolver.resolve(uri) { done: Int, total: Int ->
+    private fun maybeResolve() = resolve(uri) { done: Int, total: Int ->
         callback.checkForCancel()
         progress = Schema.Status.Progress(done, total)
         callback.onStatusChanged()

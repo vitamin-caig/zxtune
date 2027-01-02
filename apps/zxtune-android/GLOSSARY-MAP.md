@@ -11,7 +11,7 @@ relationships; contexts are not packages or processes.
   Properties, Detection and Plugin contracts.
 - [VFS & Browsing](./docs/contexts/vfs-and-browsing/GLOSSARY.md): virtual file tree,
   roots, archive overlay/index, content cache, VFS Port, projected Resolve, misses and
-  failures, observer projections for client-scoped progress and pending search rows.
+  failures, shared Resolve lookup, observer projections for progress and pending search rows.
 - [Remote Catalogs](./docs/contexts/remote-catalogs/GLOSSARY.md): per-source remote
   metadata, cached catalogs, fetch/refresh.
 - [Playlist](./docs/contexts/playlist/GLOSSARY.md): durable ordered Playlist, Playlist

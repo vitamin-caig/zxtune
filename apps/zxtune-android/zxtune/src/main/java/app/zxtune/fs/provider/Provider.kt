@@ -18,6 +18,7 @@ class Provider @VisibleForTesting internal constructor(
     private val schema: SchemaSource
 ) : ContentProvider() {
     private val operations = mutableMapOf<Uri, Operation>()
+    private val sharedResolve = SharedResolve(resolver)
 
     // should be initialized in main thread
     private lateinit var notifications: NotificationsSource
@@ -31,6 +32,7 @@ class Provider @VisibleForTesting internal constructor(
     } ?: false
 
     override fun shutdown() {
+        sharedResolve.shutdown()
         notifications.shutdown()
         super.shutdown()
     }
@@ -166,7 +168,7 @@ class Provider @VisibleForTesting internal constructor(
         return when (request.type) {
             Query.Type.RESOLVE -> ResolveOperation(
                 path,
-                resolver,
+                sharedResolve::resolve,
                 schema,
                 callback,
                 projection,

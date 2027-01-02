@@ -33,6 +33,10 @@ _Avoid_: extension, feature, property
 **VFS Port**:
 The cross-process contract for VFS queries, including browser resolution and listings.
 Resolution distinguishes a miss from a lookup failure and propagates cancellation separately.
+
+**Shared Resolve Lookup**:
+A single in-flight forced lookup per exact target VFS URI. Requests share its lookup result
+and latest progress, but own their response and cancellation.
 _Avoid_: provider, service, API
 
 **VFS Query**:

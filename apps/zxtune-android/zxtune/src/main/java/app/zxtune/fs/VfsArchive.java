@@ -242,7 +242,7 @@ public final class VfsArchive {
 
     private abstract class ArchiveEntry extends StubObject {
 
-        @Nullable private VfsObject parent;
+        @Nullable private volatile VfsObject parent;
         final DirEntry entry;
 
         ArchiveEntry(@Nullable VfsObject parent, DirEntry entry) {
@@ -261,10 +261,15 @@ public final class VfsArchive {
         }
 
         private VfsObject resolveParent() throws IOException {
-            if (parent == null) {
-                parent = resolveUri(entry.parent.getFullLocation(), null);
+            final VfsObject cached = parent;
+            if (cached != null) {
+                return cached;
             }
-            return parent;
+            final VfsObject resolved = resolveUri(entry.parent.getFullLocation(), null);
+            if (resolved != null) {
+                parent = resolved;
+            }
+            return resolved;
         }
     }
 
