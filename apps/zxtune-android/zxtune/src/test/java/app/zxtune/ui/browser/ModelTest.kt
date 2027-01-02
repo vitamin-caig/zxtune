@@ -1,41 +1,45 @@
 package app.zxtune.ui.browser
 
 import android.net.Uri
-import android.os.CancellationSignal
 import androidx.core.net.toUri
 import app.zxtune.R
 import app.zxtune.TestUtils.mockCollectorOf
 import app.zxtune.fail
 import app.zxtune.fs.provider.Schema
 import app.zxtune.fs.provider.VfsProviderClient
-import java.util.concurrent.Executors
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.kotlin.KInOrder
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argThat
 import org.mockito.kotlin.clearInvocations
 import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.doSuspendableAnswer
 import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
 import org.mockito.kotlin.stub
+import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
+import org.mockito.kotlin.verifyBlocking
 import org.mockito.kotlin.verifyNoMoreInteractions
 import org.robolectric.RobolectricTestRunner
 
@@ -46,12 +50,27 @@ class ModelTest {
 
     private val testScope = TestScope()
 
-    private val testUri = Uri.parse("scheme://host/path?query#fragment")
+    private val testUri = "scheme://host/path?query#fragment".toUri()
+    private val testUriParentDir = "scheme://host/path".toUri()
+    private val testUriRootDir = "scheme://host".toUri()
     private val testQuery = "file"
 
+    private val testHierarchy = arrayOf(
+        Schema.Content.Dir(testUri, "TestDir", "unused", "android.resource:/456".toUri(), false),
+        Schema.Content.Dir(
+            testUriParentDir,
+            "ParentDir",
+            "unused",
+            "android.resource:/123".toUri(),
+            false
+        ),
+        Schema.Content.Dir(testUriRootDir, "RootDir", "unused", null, false),
+    )
+    private val testRootDir = Schema.Content.Dir(Uri.EMPTY, "unused", "unused", null, false)
+
     private val testParents = listOf(
-        BreadcrumbsEntry(Uri.parse("scheme://host"), "RootDir", null),
-        BreadcrumbsEntry(Uri.parse("scheme://host/path"), "ParentDir", 123),
+        BreadcrumbsEntry(testUriRootDir, "RootDir", null),
+        BreadcrumbsEntry(testUriParentDir, "ParentDir", 123),
         BreadcrumbsEntry(testUri, "TestDir", 456)
     )
     private val testContent = listOf(
@@ -143,7 +162,7 @@ class ModelTest {
         inOrder(vfsClient, progressObserver) {
             verify(progressObserver).invoke(-1)
             verifyBlocking(vfsClient) {
-                resolve(eq(testUri), any())
+                resolveForBrowse(eq(testUri), any())
             }
             verify(progressObserver).invoke(null)
         }
@@ -157,7 +176,7 @@ class ModelTest {
         inOrder(vfsClient, progressObserver) {
             verify(progressObserver).invoke(-1)
             verifyBlocking(vfsClient) {
-                resolve(eq(Uri.EMPTY), any())
+                resolveForBrowse(eq(Uri.EMPTY), any())
             }
             verify(progressObserver).invoke(null)
         }
@@ -175,23 +194,24 @@ class ModelTest {
             }
             verify(progressObserver).invoke(null)
         }
+        verify(stateObserver).invoke(matchState(Uri.EMPTY, emptyList()))
     }
 
     @Test
     fun `browse file`() {
         vfsClient.stub {
-            on { resolve(any(), any()) } doAnswer {
+            on { resolveForBrowse(any(), any()) } doAnswer {
                 with(it.getArgument<VfsProviderClient.ListingCallback>(1)) {
                     onProgress(Schema.Status.Progress(1, 2))
                     onProgress(Schema.Status.Progress(2, 2))
                     onFile(
-                        Schema.Listing.File(
+                        Schema.Content.File(
                             it.getArgument(0),
                             "unused",
                             "unused",
                             null,
                             "unused",
-                            Schema.Listing.File.Type.UNKNOWN
+                            Schema.Content.File.Type.UNKNOWN
                         )
                     )
                 }
@@ -203,7 +223,7 @@ class ModelTest {
         inOrder(vfsClient, progressObserver, playbacksObserver) {
             verify(progressObserver).invoke(-1)
             verifyBlocking(vfsClient) {
-                resolve(eq(testUri), any())
+                resolveForBrowse(eq(testUri), any())
             }
             verify(progressObserver).invoke(50)
             verify(progressObserver).invoke(100)
@@ -215,11 +235,11 @@ class ModelTest {
     @Test
     fun `browse dir with feed`() {
         vfsClient.stub {
-            on { resolve(any(), any()) } doAnswer {
+            on { resolveForBrowse(any(), any()) } doAnswer {
                 with(it.getArgument<VfsProviderClient.ListingCallback>(1)) {
                     onProgress(Schema.Status.Progress(1, 200))
                     onProgress(Schema.Status.Progress(100, 200))
-                    onDir(Schema.Listing.Dir(it.getArgument(0), "unused", "unused", null, true))
+                    onDir(Schema.Content.Dir(it.getArgument(0), "unused", "unused", null, true))
                 }
             }
         }
@@ -228,7 +248,7 @@ class ModelTest {
         }
         inOrder(vfsClient, progressObserver, playbacksObserver) {
             verify(progressObserver).invoke(-1)
-            verifyBlocking(vfsClient) { resolve(eq(testUri), any()) }
+            verifyBlocking(vfsClient) { resolveForBrowse(eq(testUri), any()) }
             verify(progressObserver).invoke(0)
             verify(progressObserver).invoke(50)
             verify(playbacksObserver).invoke(testUri)
@@ -237,17 +257,22 @@ class ModelTest {
     }
 
     @Test
-    fun `browse dir`() {
+    fun `browse dir with a file ancestor`() {
         vfsClient.stub {
-            on { resolve(any(), any()) } doAnswer {
+            on { resolveForBrowse(any(), any()) } doAnswer {
                 with(it.getArgument<VfsProviderClient.ListingCallback>(1)) {
                     onProgress(Schema.Status.Progress(5, 10))
-                    onDir(Schema.Listing.Dir(it.getArgument(0), "unused", "unused", null, false))
-                }
-            }
-            on { parents(any(), any()) } doAnswer {
-                with(it.getArgument<VfsProviderClient.ParentsCallback>(1)) {
-                    testParents.forEach(this::feed)
+                    onDir(testHierarchy[0])
+                    onDir(testHierarchy[1])
+                    onFile(Schema.Content.File(
+                        testUriRootDir,
+                        "RootDir",
+                        "",
+                        null,
+                        "",
+                        Schema.Content.File.Type.UNKNOWN
+                    ))
+                    onDir(testRootDir)
                 }
             }
             on { list(any(), any()) } doAnswer {
@@ -262,9 +287,8 @@ class ModelTest {
         }
         inOrder(vfsClient, progressObserver, stateObserver, notificationsObserver) {
             verify(progressObserver).invoke(-1)
-            verifyBlocking(vfsClient) { resolve(eq(testUri), any()) }
+            verifyBlocking(vfsClient) { resolveForBrowse(eq(testUri), any()) }
             verify(progressObserver).invoke(50)
-            verifyBlocking(vfsClient) { parents(eq(testUri), any()) }
             verifyBlocking(vfsClient) { list(eq(testUri), any()) }
             verify(progressObserver).invoke(20)
             verify(vfsClient).observeNotifications(testUri)
@@ -274,38 +298,75 @@ class ModelTest {
     }
 
     @Test
+    fun `provider cancellation clears browse progress without reporting an error`() {
+        vfsClient.stub {
+            on { resolveForBrowse(any(), any()) } doThrow CancellationException("Canceled")
+        }
+        execute { browse(testUri) }
+
+        inOrder(vfsClient, progressObserver) {
+            verify(progressObserver).invoke(-1)
+            verifyBlocking(vfsClient) { resolveForBrowse(eq(testUri), any()) }
+            verify(progressObserver).invoke(null)
+        }
+        verifyNoMoreInteractions(errorsObserver, playbacksObserver)
+    }
+
+    @Test
     fun `browse failed`() {
         val err = IllegalArgumentException("Fail")
         vfsClient.stub {
-            on { resolve(any(), any()) } doThrow err
+            on { resolveForBrowse(any(), any()) } doThrow err
         }
         execute {
             browse(testUri)
         }
-        inOrder(vfsClient, progressObserver, stateObserver, errorsObserver) {
+        inOrder(vfsClient, progressObserver) {
             verify(progressObserver).invoke(-1)
-            verifyBlocking(vfsClient) { resolve(eq(testUri), any()) }
+            verifyBlocking(vfsClient) { resolveForBrowse(eq(testUri), any()) }
             verify(progressObserver).invoke(null)
-            verify(errorsObserver).invoke(requireNotNull(err.message))
         }
+        verify(errorsObserver).invoke(requireNotNull(err.message))
     }
 
     @Test
-    fun `browseParent with unresolvable state`() {
+    fun `browseParent with unlistable state`() {
         setContent(testParents, listOf())
+        val err = IllegalArgumentException("unused")
+        vfsClient.stub {
+            onBlocking { list(eq(testParents[1].uri), any()) } doThrow err
+        }
         execute {
             browseParent()
         }
         inOrder(vfsClient, stateObserver, progressObserver) {
             // setContent
-            testParents.last().uri.let { parentUri ->
-                verify(vfsClient).observeNotifications(parentUri)
-                verify(stateObserver).invoke(matchState(parentUri, testParents))
-            }
+            verifyState(testParents)
             verify(progressObserver).invoke(-1)
-            verifyBlocking(vfsClient) { resolve(eq(testParents[1].uri), any()) }
-            verifyBlocking(vfsClient) { resolve(eq(testParents[0].uri), any()) }
+            verifyBlocking(vfsClient) { list(eq(testParents[1].uri), any()) }
+            verifyBrowsed(testParents.subList(0, 1))
+        }
+    }
+
+    private fun KInOrder.verifyBrowsed(
+        parents: List<BreadcrumbsEntry>,
+        contents: List<ListingEntry> = emptyList(),
+    ) {
+        (parents.lastOrNull()?.uri ?: Uri.EMPTY).let { stateUri ->
+            verifyBlocking(vfsClient) { list(eq(stateUri), any()) }
+            verify(vfsClient).observeNotifications(stateUri)
             verify(progressObserver).invoke(null)
+            verify(stateObserver).invoke(matchState(stateUri, parents, contents))
+        }
+    }
+
+    private fun KInOrder.verifyState(
+        parents: List<BreadcrumbsEntry>,
+        contents: List<ListingEntry> = emptyList()
+    ) {
+        (parents.lastOrNull()?.uri ?: Uri.EMPTY).let { stateUri ->
+            verify(vfsClient).observeNotifications(stateUri)
+            verify(stateObserver).invoke(matchState(stateUri, parents, contents))
         }
     }
 
@@ -313,9 +374,13 @@ class ModelTest {
     fun `browseParent with good state`() {
         setContent(testParents, listOf())
         vfsClient.stub {
-            on { resolve(any(), any()) } doAnswer {
+            on { resolveForBrowse(any(), any()) } doAnswer {
                 with(it.getArgument<VfsProviderClient.ListingCallback>(1)) {
-                    onDir(Schema.Listing.Dir(it.getArgument(0), "unused", "unused", null, false))
+                    val uri = it.getArgument<Uri>(0)
+                    onDir(Schema.Content.Dir(uri, "unused", "unused", null, false))
+                    if (uri != testHierarchy.last().uri) {
+                        onDir(testHierarchy.last())
+                    }
                 }
             }
             on { observeNotifications(any()) } doAnswer {
@@ -337,13 +402,9 @@ class ModelTest {
             notificationsObserver
         ) {
             // setContent
-            testParents.last().uri.let { parentUri ->
-                verify(vfsClient).observeNotifications(parentUri)
-                verify(stateObserver).invoke(matchState(parentUri, testParents))
-            }
+            verifyState(testParents)
             testParents[1].uri.let { parentUri ->
                 verify(progressObserver).invoke(-1)
-                verifyBlocking(vfsClient) { resolve(eq(parentUri), any()) }
                 verifyBlocking(vfsClient) { list(eq(parentUri), any()) }
                 verify(vfsClient).observeNotifications(parentUri)
                 verify(notificationsObserver).invoke(argThat {
@@ -354,7 +415,6 @@ class ModelTest {
             }
             testParents[0].uri.let { parentUri ->
                 verify(progressObserver).invoke(-1)
-                verifyBlocking(vfsClient) { resolve(eq(parentUri), any()) }
                 verifyBlocking(vfsClient) { list(eq(parentUri), any()) }
                 verify(vfsClient).observeNotifications(parentUri)
                 verify(notificationsObserver).invoke(argThat {
@@ -368,30 +428,65 @@ class ModelTest {
 
     @Test
     fun `browseParent with single dir`() {
+        // Root uri should be resolved and listed
         val parents = testParents.subList(0, 1)
-        setContent(parents, listOf())
+        setContent(parents, emptyList())
+        vfsClient.stub {
+            onBlocking { resolveForBrowse(eq(Uri.EMPTY), any()) } doAnswer {
+                with(it.getArgument<VfsProviderClient.ListingCallback>(1)) {
+                    onDir(testRootDir)
+                }
+            }
+        }
         execute {
             browseParent()
         }
         inOrder(vfsClient, progressObserver, stateObserver) {
             // setContent
-            parents.last().uri.let { parentUri ->
-                verify(vfsClient).observeNotifications(parentUri)
-                verify(stateObserver).invoke(matchState(parentUri, parents))
-            }
+            verifyState(parents)
             verify(progressObserver).invoke(-1)
-            verifyBlocking(vfsClient) { resolve(eq(Uri.EMPTY), any()) }
-            verify(progressObserver).invoke(null)
+            verifyBlocking(vfsClient) { resolveForBrowse(eq(Uri.EMPTY), any()) }
+            verifyBrowsed(emptyList())
         }
     }
 
     @Test
-    fun `browseParent failed to resolve`() {
-        val err = IllegalArgumentException("Fail")
+    fun `browseParent accepts existing empty parent`() {
+        setContent(testParents, emptyList())
         vfsClient.stub {
-            on { resolve(any(), any()) } doThrow err
+            onBlocking { list(eq(testParents[1].uri), any()) } doAnswer { Unit }
         }
-        `browseParent with unresolvable state`()
+        execute {
+            browseParent()
+        }
+        inOrder(vfsClient, stateObserver, progressObserver) {
+            // setContent
+            verifyState(testParents)
+            verify(progressObserver).invoke(-1)
+            verifyBrowsed(testParents.subList(0, 2))
+        }
+        verifyBlocking(vfsClient, never()) { list(eq(testParents[0].uri), any()) }
+    }
+
+    @Test
+    fun `browseParent propagates listing cancellation`() {
+        setContent(testParents, emptyList())
+        val cancellation = CancellationException("canceled")
+        vfsClient.stub {
+            onBlocking { list(eq(testParents[1].uri), any()) } doThrow cancellation
+        }
+        execute {
+            browseParent()
+        }
+        inOrder(vfsClient, stateObserver, progressObserver) {
+            // setContent
+            verifyState(testParents)
+            verify(progressObserver).invoke(-1)
+            verifyBlocking(vfsClient) { list(eq(testParents[1].uri), any()) }
+            verify(progressObserver).invoke(null)
+        }
+        verifyBlocking(vfsClient, never()) { list(eq(testParents[0].uri), any()) }
+        verify(stateObserver, times(1)).invoke(any())
     }
 
     // Published state has no query field since it's for filtering
@@ -421,10 +516,7 @@ class ModelTest {
         }
         inOrder(vfsClient, stateObserver, progressObserver) {
             // setContent
-            testParents.last().uri.let { parentUri ->
-                verify(vfsClient).observeNotifications(parentUri)
-                verify(stateObserver).invoke(matchState(parentUri, testParents, testContent))
-            }
+            verifyState(testParents, testContent)
             verify(progressObserver).invoke(-1)
             verifyBlocking(vfsClient) { search(eq(testUri), eq(noResultQuery), any()) }
             verify(progressObserver).invoke(null)
@@ -446,6 +538,16 @@ class ModelTest {
     }
 
     @Test
+    fun `search uses the published directory before the state reducer catches up`() {
+        execute {
+            updateContent(testParents, testContent)
+            search(testQuery)
+        }
+        verifyBlocking(vfsClient) { search(eq(testUri), eq(testQuery), any()) }
+        clearInvocations(*allMocks)
+    }
+
+    @Test
     fun `search failed`() {
         val err = IllegalArgumentException("Fail")
         vfsClient.stub {
@@ -457,60 +559,223 @@ class ModelTest {
         }
         inOrder(vfsClient, stateObserver, progressObserver, errorsObserver) {
             // setContent
-            testParents.last().uri.let { parentUri ->
-                verify(vfsClient).observeNotifications(parentUri)
-                verify(stateObserver).invoke(matchState(parentUri, testParents, testContent))
-            }
+            verifyState(testParents, testContent)
             verify(progressObserver).invoke(-1)
             verifyBlocking(vfsClient) { search(eq(testUri), eq(testQuery), any()) }
-            verify(progressObserver).invoke(null)
             verify(errorsObserver).invoke(checkNotNull(err.message))
-            verify(stateObserver).invoke(matchState(testUri, testParents))
+            verify(progressObserver).invoke(null)
             verify(stateObserver).invoke(matchState(testUri, testParents, testContent))
         }
     }
 
     @Test
-    fun `queued requests with cancellation`() {
-        // Required in order to hang vfsClient in separate thread
-        val parallelDispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
-        val model = Model(mock(), vfsClient, parallelDispatcher, parallelDispatcher)
-        val progress = testScope.mockCollectorOf(model.progress)
-
-        val slowUri = Uri.parse("slow://")
-        val chan = Channel<Unit>()
+    fun `cancelled search cannot cancel the replacing browse`() {
+        val finishBrowse = CompletableDeferred<Unit>()
         vfsClient.stub {
-            on { resolve(eq(slowUri), any()) } doAnswer {
-                chan.trySend(Unit)
-                with(it.getArgument<CancellationSignal>(2)) {
-                    while (true) {
-                        throwIfCanceled()
-                        Thread.sleep(100)
-                    }
+            onBlocking { search(eq(Uri.EMPTY), eq(testQuery), any()) } doSuspendableAnswer {
+                awaitCancellation()
+            }
+            onBlocking { resolveForBrowse(eq(testUri), any()) } doSuspendableAnswer {
+                finishBrowse.await()
+                it.getArgument<VfsProviderClient.ListingCallback>(1).onFile(
+                    Schema.Content.File(
+                        testUri,
+                        "file",
+                        "",
+                        null,
+                        "",
+                        Schema.Content.File.Type.UNKNOWN
+                    )
+                )
+            }
+        }
+
+        execute { search(testQuery) }
+        verify(stateObserver).invoke(matchState(Uri.EMPTY, emptyList()))
+        execute { browse(testUri) }
+        verifyNoMoreInteractions(playbacksObserver)
+        execute { cancelSearch() }
+        execute { finishBrowse.complete(Unit) }
+
+        inOrder(vfsClient, progressObserver, playbacksObserver) {
+            verify(progressObserver).invoke(-1)
+            verifyBlocking(vfsClient) { search(eq(Uri.EMPTY), eq(testQuery), any()) }
+            verifyBlocking(vfsClient) { resolveForBrowse(eq(testUri), any()) }
+            verify(playbacksObserver).invoke(testUri)
+            verify(progressObserver).invoke(null)
+        }
+    }
+
+    @Test
+    fun `close during playable browse restores directory without cancelling browse`() {
+        val finishBrowse = CompletableDeferred<Unit>()
+        val found = Schema.Content.File(
+            testUri,
+            "found",
+            "",
+            null,
+            "",
+            Schema.Content.File.Type.TRACK
+        )
+        vfsClient.stub {
+            onBlocking { search(eq(testUri), eq(testQuery), any()) } doSuspendableAnswer {
+                it.getArgument<VfsProviderClient.ListingCallback>(2).onFile(found)
+            }
+            onBlocking { resolveForBrowse(eq(testUri), any()) } doSuspendableAnswer {
+                finishBrowse.await()
+                it.getArgument<VfsProviderClient.ListingCallback>(1).onFile(found)
+            }
+        }
+        setContent(testParents, testContent)
+        execute { search(testQuery) }
+        verify(stateObserver).invoke(argThat { entries.singleOrNull()?.title == "found" })
+        clearInvocations(*allMocks)
+        execute { browse(testUri) }
+        execute { cancelSearch() }
+        verify(stateObserver).invoke(matchState(testUri, testParents, testContent))
+        verify(progressObserver).invoke(-1)
+        verifyNoMoreInteractions(progressObserver, playbacksObserver)
+        execute { finishBrowse.complete(Unit) }
+        verifyBlocking(vfsClient) { resolveForBrowse(eq(testUri), any()) }
+        verify(playbacksObserver).invoke(testUri)
+        verify(progressObserver).invoke(null)
+    }
+
+    @Test
+    fun `superseded search does not report a late failure`() {
+        vfsClient.stub {
+            onBlocking { search(eq(Uri.EMPTY), eq(testQuery), any()) } doSuspendableAnswer {
+                try {
+                    awaitCancellation()
+                } catch (_: CancellationException) {
+                    throw IllegalStateException("late failure")
                 }
             }
-            on { resolve(eq(testUri), any()) } doAnswer {
-                chan.trySend(Unit)
-                Unit
+        }
+        execute { search(testQuery) }
+        execute { browse(testUri) }
+        verifyNoMoreInteractions(errorsObserver)
+        clearInvocations(*allMocks)
+    }
+
+    @Test
+    fun `retired search results cannot replace the new listing`() {
+        lateinit var searchCallback: VfsProviderClient.ListingCallback
+        vfsClient.stub {
+            onBlocking { search(eq(Uri.EMPTY), eq(testQuery), any()) } doSuspendableAnswer {
+                searchCallback = it.getArgument(2)
+                awaitCancellation()
+            }
+            onBlocking { resolveForBrowse(eq(testUri), any()) } doSuspendableAnswer {
+                testHierarchy.forEach(it.getArgument<VfsProviderClient.ListingCallback>(1)::onDir)
+            }
+            on { list(eq(testUri), any()) } doAnswer {
+                testContent.forEach(it.getArgument<VfsProviderClient.ListingCallback>(1)::feed)
             }
         }
-        testScope.runTest {
-            model.browse(slowUri)
-            chan.receive()
-            model.browse(testUri)
-            chan.receive()
+        execute { search(testQuery) }
+        execute { browse(testUri) }
+        verify(stateObserver).invoke(matchState(testUri, testParents, testContent))
+        clearInvocations(*allMocks)
+
+        execute {
+            searchCallback.onFile(
+                Schema.Content.File(testUri, "late", "", null, "", Schema.Content.File.Type.TRACK)
+            )
         }
-        inOrder(vfsClient, progress) {
-            // initial
-            verify(progress).invoke(null)
-            // slow
-            verify(progress).invoke(-1)
-            verifyBlocking(vfsClient) { resolve(eq(slowUri), any()) }
-            verify(progress).invoke(null)
-            // next op
-            verify(progress).invoke(-1)
-            verifyBlocking(vfsClient) { resolve(eq(testUri), any()) }
-            verify(progress).invoke(null)
+        verifyNoMoreInteractions(stateObserver)
+    }
+
+    @Test
+    fun `closing search cancels it before the worker starts`() {
+        setContent(testParents, testContent)
+        clearInvocations(*allMocks)
+        execute {
+            search(testQuery)
+            cancelSearch()
+        }
+        verifyBlocking(vfsClient, never()) { search(any(), any(), any()) }
+        verify(stateObserver).invoke(matchState(testUri, testParents, testContent))
+        inOrder(progressObserver) {
+            verify(progressObserver).invoke(-1)
+            verify(progressObserver).invoke(null)
+        }
+    }
+
+    @Test
+    fun `already published search results cannot overtake a listing reset`() {
+        lateinit var searchCallback: VfsProviderClient.ListingCallback
+        vfsClient.stub {
+            onBlocking { search(eq(testUri), eq(testQuery), any()) } doSuspendableAnswer {
+                searchCallback = it.getArgument(2)
+                awaitCancellation()
+            }
+        }
+        setContent(testParents, testContent)
+        execute { search(testQuery) }
+        clearInvocations(*allMocks)
+
+        execute {
+            searchCallback.onFile(
+                Schema.Content.File(testUri, "queued", "", null, "", Schema.Content.File.Type.TRACK)
+            )
+            cancelSearch()
+        }
+
+        verify(stateObserver).invoke(matchState(testUri, testParents, testContent))
+        verify(progressObserver).invoke(null)
+    }
+
+    @Test
+    fun `queued requests with cancellation`() {
+        val slowUri = Uri.parse("slow://")
+        val slowStarted = CompletableDeferred<Unit>()
+        val slowCancelled = CompletableDeferred<Unit>()
+        lateinit var slowCallback: VfsProviderClient.ListingCallback
+        vfsClient.stub {
+            onBlocking { resolveForBrowse(eq(slowUri), any()) } doSuspendableAnswer {
+                slowCallback = it.getArgument(1)
+                slowStarted.complete(Unit)
+                try {
+                    awaitCancellation()
+                } catch (e: CancellationException) {
+                    slowCancelled.complete(Unit)
+                    throw e
+                }
+            }
+            onBlocking { resolveForBrowse(eq(testUri), any()) } doSuspendableAnswer {
+                with(it.getArgument<VfsProviderClient.ListingCallback>(1)) {
+                    onFile(
+                        Schema.Content.File(
+                            it.getArgument(0),
+                            "unused",
+                            "unused",
+                            null,
+                            "unused",
+                            Schema.Content.File.Type.UNKNOWN
+                        )
+                    )
+                }
+            }
+        }
+        execute {
+            browse(slowUri)
+        }
+        assertTrue(slowStarted.isCompleted)
+        assertFalse(slowCancelled.isCompleted)
+        execute {
+            browse(testUri)
+        }
+        assertTrue(slowCancelled.isCompleted)
+        execute {
+            slowCallback.onProgress(Schema.Status.Progress(1, 2))
+        }
+        inOrder(vfsClient, progressObserver, playbacksObserver) {
+            verify(progressObserver).invoke(-1)
+            verifyBlocking(vfsClient) { resolveForBrowse(eq(slowUri), any()) }
+            verifyBlocking(vfsClient) { resolveForBrowse(eq(testUri), any()) }
+            verify(playbacksObserver).invoke(testUri)
+            verify(progressObserver).invoke(null)
         }
         verifyNoMoreInteractions(progressObserver)
     }
@@ -529,10 +794,7 @@ class ModelTest {
         }
         inOrder(vfsClient, stateObserver) {
             // setContent
-            testParents.last().uri.let { parentUri ->
-                verify(vfsClient).observeNotifications(parentUri)
-                verify(stateObserver).invoke(matchState(parentUri, testParents, testContent))
-            }
+            verifyState(testParents, testContent)
 
             verify(stateObserver).invoke(
                 matchState(testUri, testParents, testContent.takeLast(2), "uN")
@@ -567,7 +829,7 @@ private fun matchState(
 private fun VfsProviderClient.ListingCallback.feed(entry: ListingEntry) = with(entry) {
     details?.let {
         onFile(
-            Schema.Listing.File(
+            Schema.Content.File(
                 uri,
                 title,
                 description,
@@ -576,7 +838,7 @@ private fun VfsProviderClient.ListingCallback.feed(entry: ListingEntry) = with(e
                 fileTypeByIcon(additionalIcon)
             )
         )
-    } ?: onDir(Schema.Listing.Dir(uri, title, description, icon?.toUri(), false))
+    } ?: onDir(Schema.Content.Dir(uri, title, description, icon?.toUri(), false))
 }
 
 private fun ListingEntry.Icon.toUri() = when (this) {
@@ -585,14 +847,10 @@ private fun ListingEntry.Icon.toUri() = when (this) {
 }
 
 private fun fileTypeByIcon(icon: Int?) = when (icon) {
-    null -> Schema.Listing.File.Type.UNSUPPORTED
-    R.drawable.ic_browser_file_unknown -> Schema.Listing.File.Type.UNKNOWN
-    R.drawable.ic_browser_file_remote -> Schema.Listing.File.Type.REMOTE
-    R.drawable.ic_browser_file_track -> Schema.Listing.File.Type.TRACK
-    R.drawable.ic_browser_file_archive -> Schema.Listing.File.Type.ARCHIVE
+    null -> Schema.Content.File.Type.UNSUPPORTED
+    R.drawable.ic_browser_file_unknown -> Schema.Content.File.Type.UNKNOWN
+    R.drawable.ic_browser_file_remote -> Schema.Content.File.Type.REMOTE
+    R.drawable.ic_browser_file_track -> Schema.Content.File.Type.TRACK
+    R.drawable.ic_browser_file_archive -> Schema.Content.File.Type.ARCHIVE
     else -> fail("Unexpected icon")
-}
-
-private fun VfsProviderClient.ParentsCallback.feed(entry: BreadcrumbsEntry) = with(entry) {
-    onObject(Schema.Parents.Object(uri, title, icon))
 }

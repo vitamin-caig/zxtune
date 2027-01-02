@@ -32,12 +32,19 @@ _Avoid_: extension, feature, property
 
 **VFS Port**:
 The cross-process contract for VFS queries, including browser resolution and listings.
+Resolution distinguishes a miss from a lookup failure and propagates cancellation separately.
+
+**Shared Resolve Lookup**:
+A single in-flight forced lookup per exact target VFS URI. Requests share its lookup result
+and latest progress, but own their response and cancellation.
 _Avoid_: provider, service, API
 
 **VFS Query**:
-One request to the VFS Port. Full resolve returns the target and all ancestors with file
-types and directory feed flags. Browser resolve returns lightweight rows, target first,
-with ancestors only for browsable directories.
+One request to the VFS Port. Resolve returns the target and its ancestor chain. A Resolve
+projection selects fields to read, not rows; a requested field failure fails the request.
+Resolve and listing progress is scoped to a client and
+its provider query URI. Observer projections read progress or pending search rows without
+starting a new query. Cancellation immediately hides the request from new observer reads.
 _Avoid_: operation, call
 
 **VFS Notification**:
@@ -50,7 +57,8 @@ _Avoid_: navigate, explore
 
 **Search**:
 A VFS operation finding files under a directory via a source Search engine or a recursive
-scan.
+scan. A failed initial lookup returns no results, but cancellation still propagates.
+On success the client delivers drained rows before the final batch.
 _Avoid_: filter (reserved for UI), query (reserved for VFS Query)
 
 **Archive View**:

@@ -16,12 +16,12 @@ open questions; target architecture is out of scope.
 | Context | Responsibility |
 | --- | --- |
 | [Native Engine Gateway](./contexts/native-engine-gateway/CONTEXT.md) | Loads the C++ engine and adapts Track, Renderer, Pattern Presentation, Tracking State, Properties, Detection, Plugin and Picture contracts. |
-| [VFS & Browsing](./contexts/vfs-and-browsing/CONTEXT.md) | Owns the virtual file tree: roots, archive overlay and index, content cache, VFS Port and browsing. |
+| [VFS & Browsing](./contexts/vfs-and-browsing/CONTEXT.md) | Owns the virtual file tree: roots, archive overlay and index, content cache, shared Resolve lookup, VFS Port and browsing. |
 | [Remote Catalogs](./contexts/remote-catalogs/CONTEXT.md) | Owns per-source remote metadata models, cached catalogs, fetch/refresh and TTL. |
 | [Playlist](./contexts/playlist/CONTEXT.md) | Owns the durable ordered Playlist, Playlist Port, Saved Playlist export/parsing and statistics. |
 | [Playback](./contexts/playback/CONTEXT.md) | Owns the Playback Session, Transport, iterators, Navigation Mode and current item. |
 | [Media & OS Integration](./contexts/media-and-os-integration/CONTEXT.md) | Owns MediaSession, media buttons, notifications, widget, audio focus, noisy-audio and persistent storage capability. |
-| [UI Shell](./contexts/ui-shell/CONTEXT.md) | Owns activities, pages, presentation models, selection, navigation, and the Visualizer Poller that paces reads and produces Tracker and Spectrum frames. |
+| [UI Shell](./contexts/ui-shell/CONTEXT.md) | Owns activities, pages, presentation models, selection, navigation, active-task Browser progress and Search results, and the Visualizer Poller that paces reads and produces Tracker and Spectrum frames. |
 | [Cover Art](./contexts/cover-art/CONTEXT.md) | Owns Picture storage, image resolution, cover selection and the Cover Art Port; consumers own bitmap caches. |
 | [Preferences & Settings](./contexts/preferences-and-settings/CONTEXT.md) | Owns the typed preference store, Port, settings catalogue and Engine Options bridge. |
 | [Telemetry](./contexts/telemetry/CONTEXT.md) | Owns telemetry events, traces, URL encoding, dispatch and the in-memory offline buffer. |
@@ -100,7 +100,7 @@ Not contexts:
 
 | Port | Owner | Backing context | Contract | Notes |
 | --- | --- | --- | --- | --- |
-| VFS Port | VFS & Browsing | VFS & Browsing | `content://${applicationId}.vfs`; target-first full or lightweight browser resolve | `:service`, non-exported, `grantUriPermissions` |
+| VFS Port | VFS & Browsing | VFS & Browsing | `content://${applicationId}.vfs`; target-first Resolve with field projection, distinct misses and failures, observer projections for progress or pending Search rows of active requests | `:service`, non-exported, `grantUriPermissions` |
 | Playlist Port | Playlist | Playlist | `content://${applicationId}.playlist` | `:service`, non-exported |
 | Preferences Port | Preferences & Settings | Preferences & Settings | `content://${applicationId}.preferences` | `:service`, non-exported; get/list/put/delete and per-key notifications |
 | Cover Art Port | Cover Art | Cover Art | `content://${applicationId}.coverart` | `:service`, exported without permission |

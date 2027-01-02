@@ -273,10 +273,8 @@ class BrowserFragment :
                 layoutParams = layoutParams.apply {
                     width = ViewGroup.LayoutParams.WRAP_CONTENT
                 }
-                post {
-                    clearFocus()
-                    model.cancelSearch()
-                }
+                model.cancelSearch()
+                post { clearFocus() }
                 false
             }
             onFocusChangeListener = OnFocusChangeListener { _, _ ->

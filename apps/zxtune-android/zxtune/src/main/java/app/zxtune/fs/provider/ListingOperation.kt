@@ -15,6 +15,7 @@ internal class ListingOperation(
     private val builder = ListingCursorBuilder()
 
     override fun call() = maybeResolve()?.let { dir ->
+        callback.checkForCancel()
         dir.enumerate(object : VfsDir.Visitor() {
             override fun onProgressUpdate(done: Int, total: Int) {
                 callback.checkForCancel()
@@ -22,14 +23,21 @@ internal class ListingOperation(
                 callback.onStatusChanged()
             }
 
-            override fun onDir(dir: VfsDir) = builder.addDir(dir)
-            override fun onFile(file: VfsFile) = builder.addFile(file)
+            override fun onDir(dir: VfsDir) {
+                callback.checkForCancel()
+                builder.addDir(dir)
+            }
+
+            override fun onFile(file: VfsFile) {
+                callback.checkForCancel()
+                builder.addFile(file)
+            }
         })
         callback.checkForCancel()
         builder.sort(dir.comparator).getResult(schema)
-    }
+    } ?: StatusBuilder.makeError(Schema.Status.Error("Directory unavailable: $uri"))
 
-    private fun maybeResolve() = resolver.resolve(uri) as? VfsDir
+    private fun maybeResolve() = resolver.resolve(uri).getOrThrow() as? VfsDir
 
     override fun status() = builder.status
 }

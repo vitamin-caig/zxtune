@@ -8,7 +8,6 @@ import androidx.core.database.getBlobOrNull
 import androidx.core.database.getIntOrNull
 import androidx.core.database.getStringOrNull
 import androidx.core.net.toUri
-import java.util.*
 
 object Schema {
     // listing:
@@ -53,12 +52,34 @@ object Schema {
         companion object {
             fun parse(cursor: Cursor) = when {
                 Status.isStatus(cursor) -> Status.parse(cursor)
-                else -> Listing.parse(cursor)
+                else -> Content.parse(cursor)
             }
         }
     }
 
-    object Listing {
+    internal object Resolve {
+        const val URI = COLUMN_URI
+        const val NAME = COLUMN_NAME
+        const val IS_DIR = "isDir"
+        const val HAS_FEED = "hasFeed"
+        const val ICON_RESOURCE = "iconResource"
+
+        val BROWSE_COLUMNS = arrayOf(URI, NAME, IS_DIR, HAS_FEED, ICON_RESOURCE)
+        val SUPPORTED_COLUMNS = setOf(URI, NAME, IS_DIR, HAS_FEED, ICON_RESOURCE)
+
+        fun parseBrowse(cursor: Cursor): Object {
+            val uri = cursor.getString(0).toUri()
+            val name = cursor.getString(1)
+            val icon = cursor.getStringOrNull(4)?.toUri()
+            return if (cursor.getInt(2) != 0) {
+                Content.Dir(uri, name, "", icon, cursor.getInt(3) != 0)
+            } else {
+                Content.File(uri, name, "", icon, "", Content.File.Type.UNKNOWN)
+            }
+        }
+    }
+
+    object Content {
         val COLUMNS = arrayOf(
             COLUMN_TYPE,
             COLUMN_URI,
@@ -91,7 +112,7 @@ object Schema {
                 uri.toString(),
                 name,
                 description,
-                icon,
+                icon?.toString(),
                 if (hasFeed) "" else null,
             )
 
@@ -128,7 +149,7 @@ object Schema {
                 uri.toString(),
                 name,
                 description,
-                icon,
+                icon?.toString(),
                 details,
             )
 
@@ -159,7 +180,7 @@ object Schema {
 
             constructor(e: Throwable) : this(e.cause?.message ?: e.message ?: e.toString())
 
-            override fun serialize(): Array<Any?> = arrayOf(0, 0, error)
+            override fun serialize(): Array<Any?> = arrayOf(null, null, error)
         }
 
         data class Progress(val done: Int, val total: Int = 100) : Object {
@@ -170,27 +191,6 @@ object Schema {
                 fun createIntermediate() = Progress(-1)
 
                 fun parse(cursor: Cursor) = Progress(cursor.getInt(0), cursor.getInt(1))
-            }
-        }
-    }
-
-    object Parents {
-        val COLUMNS = arrayOf(COLUMN_URI, COLUMN_NAME, COLUMN_ICON)
-
-        data class Object(val uri: Uri, val name: String, val icon: Int?) : Schema.Object {
-
-            override fun serialize() = arrayOf<Any?>(uri.toString(), name, icon)
-
-            companion object {
-                fun parse(cursor: Cursor) = when {
-                    Status.isStatus(cursor) -> Status.parse(cursor)
-
-                    else -> Object(
-                        cursor.getString(0).toUri(),
-                        cursor.getString(1),
-                        cursor.getIntOrNull(2)
-                    )
-                }
             }
         }
     }

@@ -104,22 +104,22 @@ public final class VfsArchive {
      */
     @Nullable
     public static VfsObject browse(VfsFile file) {
-        return Holder.INSTANCE.browseFile(file, StubProgressCallback.instance());
-    }
-
-    @Nullable
-    private VfsObject browseFile(VfsFile file, ProgressCallback cb) {
-        final VfsDir asPlaylist = VfsPlaylistDir.resolveAsPlaylist(file);
-        if (asPlaylist != null) {
-            return asPlaylist;
-        }
         try {
-            final Archive arc = service.analyzeArchive(file, cb);
-            return browseCachedFile(file, arc);
+            return Holder.INSTANCE.browseFile(file, StubProgressCallback.instance());
         } catch (IOException e) {
             Log.w(TAG, e, "Failed to analyze archive");
             return null;
         }
+    }
+
+    @Nullable
+    private VfsObject browseFile(VfsFile file, ProgressCallback cb) throws IOException {
+        final VfsDir asPlaylist = VfsPlaylistDir.resolveAsPlaylist(file);
+        if (asPlaylist != null) {
+            return asPlaylist;
+        }
+        final Archive arc = service.analyzeArchive(file, cb);
+        return browseCachedFile(file, arc);
     }
 
     @Nullable
@@ -130,6 +130,12 @@ public final class VfsArchive {
     @Nullable
     public static VfsObject resolveForced(Uri uri, ProgressCallback cb) throws IOException {
         return Holder.INSTANCE.resolveUri(uri, cb);
+    }
+
+    // The regular parent getter is best-effort; Resolve must report a failed archive lookup.
+    @Nullable
+    public static VfsObject resolveParent(VfsObject obj) throws IOException {
+        return obj instanceof ArchiveEntry ? ((ArchiveEntry) obj).resolveParent() : obj.getParent();
     }
 
     // TODO: clarify forced == cb != 0 semantic
@@ -175,7 +181,7 @@ public final class VfsArchive {
                 }
             }
         }
-        throw new IOException("No archive found");
+        throw new Vfs.Unresolved("No archive found");
     }
 
     private void listArchive(final VfsObject parent, final Visitor visitor) {
@@ -236,7 +242,7 @@ public final class VfsArchive {
 
     private abstract class ArchiveEntry extends StubObject {
 
-        @Nullable private VfsObject parent;
+        @Nullable private volatile VfsObject parent;
         final DirEntry entry;
 
         ArchiveEntry(@Nullable VfsObject parent, DirEntry entry) {
@@ -247,13 +253,23 @@ public final class VfsArchive {
         @Override
         public VfsObject getParent() {
             try {
-                if (parent == null) {
-                    parent = resolveUri(entry.parent.getFullLocation(), null);
-                }
+                return resolveParent();
             } catch (IOException e) {
                 Log.w(TAG, e, "Failed to resolve");
+                return null;
             }
-            return parent;
+        }
+
+        private VfsObject resolveParent() throws IOException {
+            final VfsObject cached = parent;
+            if (cached != null) {
+                return cached;
+            }
+            final VfsObject resolved = resolveUri(entry.parent.getFullLocation(), null);
+            if (resolved != null) {
+                parent = resolved;
+            }
+            return resolved;
         }
     }
 

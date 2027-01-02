@@ -43,6 +43,18 @@ class SearchOperationTest {
     }
 
     @Test
+    fun `failed starting-directory lookup returns empty search`() {
+        resolver.stub {
+            on { resolve(uri) } doReturn Result.failure(java.io.IOException("Offline"))
+        }
+        SearchOperation(uri, resolver, schema, callback, query).call().use {
+            assertEquals(0, it.count)
+        }
+        verify(resolver).resolve(uri)
+        verify(schema).files(argThat { isEmpty() })
+    }
+
+    @Test
     fun `simple dir`() {
         val nestedFileMatched = object : TestFile(1, "Unused") {
             override val description = "subquery match"
@@ -68,22 +80,22 @@ class SearchOperationTest {
             }
         }
         resolver.stub {
-            on { resolve(any()) } doReturn rootDir
+            on { resolve(any()) } doReturn Result.success(rootDir)
         }
         with(SearchOperation(uri, resolver, schema, callback, query)) {
             assertEquals(null, status())
             call().run {
                 assertEquals(2, count)
                 moveToNext()
-                assertEquals(rootObjectMatched, Schema.Object.parse(this) as Schema.Listing.File)
+                assertEquals(rootObjectMatched, Schema.Object.parse(this) as Schema.Content.File)
                 moveToNext()
-                assertEquals(nestedObjectMatched, Schema.Object.parse(this) as Schema.Listing.File)
+                assertEquals(nestedObjectMatched, Schema.Object.parse(this) as Schema.Content.File)
             }
             assertEquals(null, status())
         }
         inOrder(resolver, callback, schema) {
             verify(resolver).resolve(uri)
-            verify(callback).checkForCancel()
+            verify(callback, times(2)).checkForCancel()
             verify(callback).onStatusChanged()
             verify(callback, times(3)).checkForCancel()
             verify(callback).onStatusChanged()
@@ -108,7 +120,7 @@ class SearchOperationTest {
         val file3 = TestFile(4, "Unused")
         val object3 = makeFileObject(file3)
         resolver.stub {
-            on { resolve(any()) } doReturn root
+            on { resolve(any()) } doReturn Result.success(root)
         }
         with(SearchOperation(uri, resolver, schema, callback, query)) {
             assertEquals(null, status())
@@ -117,12 +129,12 @@ class SearchOperationTest {
                     it.getArgument<VfsExtensions.SearchEngine.Visitor>(1).run {
                         onFile(file1)
                         onFile(file2)
-                        (this@with).status()!!.run {
+                        (this@with).takeResults()!!.run {
                             assertEquals(2, count)
                             moveToNext()
-                            assertEquals(object1, Schema.Object.parse(this) as Schema.Listing.File)
+                            assertEquals(object1, Schema.Object.parse(this) as Schema.Content.File)
                             moveToNext()
-                            assertEquals(object2, Schema.Object.parse(this) as Schema.Listing.File)
+                            assertEquals(object2, Schema.Object.parse(this) as Schema.Content.File)
                         }
                         onFile(file3)
                     }
@@ -131,15 +143,20 @@ class SearchOperationTest {
             call().run {
                 assertEquals(1, count)
                 moveToNext()
-                assertEquals(object3, Schema.Object.parse(this) as Schema.Listing.File)
+                assertEquals(object3, Schema.Object.parse(this) as Schema.Content.File)
             }
             assertEquals(null, status())
         }
         inOrder(resolver, searchEngine, callback, schema) {
             verify(resolver).resolve(uri)
+            verify(callback).checkForCancel()
             verify(searchEngine).find(eq(query.lowercase()), any())
-            verify(callback, times(2)).onStatusChanged()
+            repeat(2) {
+                verify(callback).checkForCancel()
+                verify(callback).onStatusChanged()
+            }
             verify(schema).files(listOf(file1, file2))
+            verify(callback).checkForCancel()
             verify(callback).onStatusChanged()
             verify(schema).files(listOf(file3))
         }
@@ -147,13 +164,13 @@ class SearchOperationTest {
 
     companion object {
         private fun makeFileObject(file: VfsFile) = with(file) {
-            Schema.Listing.File(
+            Schema.Content.File(
                 uri,
                 name,
                 description,
                 null,
                 size,
-                Schema.Listing.File.Type.UNKNOWN
+                Schema.Content.File.Type.UNKNOWN
             )
         }
     }

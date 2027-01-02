@@ -19,11 +19,14 @@ internal class SearchOperation(
 
     override fun call(): Cursor {
         result.set(ArrayList())
-        maybeResolve()?.let { search(it) }
-        return convert(result.getAndSet(null)!!)
+        maybeResolve()?.let {
+            callback.checkForCancel()
+            search(it)
+        }
+        return convert(synchronized(result) { result.getAndSet(null)!! })
     }
 
-    private fun maybeResolve() = resolver.resolve(uri) as? VfsDir
+    private fun maybeResolve() = resolver.resolve(uri).getOrNull() as? VfsDir
 
     private fun search(dir: VfsDir) = search(dir) { obj ->
         synchronized(result) { result.get()!!.add(obj) }
@@ -31,7 +34,10 @@ internal class SearchOperation(
     }
 
     private fun search(dir: VfsDir, visitor: VfsExtensions.SearchEngine.Visitor) =
-        dir.searchEngine?.find(query, visitor) ?: iterate(dir) {
+        dir.searchEngine?.find(query) {
+            callback.checkForCancel()
+            visitor.onFile(it)
+        } ?: iterate(dir) {
             callback.checkForCancel()
             if (match(it.name) || match(it.description)) {
                 visitor.onFile(it)
@@ -51,7 +57,9 @@ internal class SearchOperation(
 
     private fun match(txt: String) = txt.lowercase().contains(query)
 
-    override fun status() = intermediateResult()?.let { convert(it) }
+    override fun status(): Cursor? = null
+
+    fun takeResults() = intermediateResult()?.let { convert(it) }
 
     private fun intermediateResult() = synchronized(result) {
         result.get()?.let {
@@ -61,7 +69,7 @@ internal class SearchOperation(
     }
 
     private fun convert(found: ArrayList<VfsFile>) =
-        MatrixCursor(Schema.Listing.COLUMNS, found.size).apply {
+        MatrixCursor(Schema.Content.COLUMNS, found.size).apply {
             schema.files(found).forEach { addRow(it.serialize()) }
         }
 

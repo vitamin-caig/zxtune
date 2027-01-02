@@ -19,7 +19,8 @@ actions.
 _Avoid_: view model (implementation term), controller
 
 **Browser Model**:
-The presentation model for browsing, filtering and searching VFS Entries.
+The presentation model for browsing, filtering and searching VFS Entries. It accepts progress
+and results only from the active task.
 _Avoid_: file browser, explorer
 
 **Playlist Model**:
@@ -31,7 +32,8 @@ A Browser presentation item for a VFS Entry, with display metadata and icons.
 _Avoid_: item, row, file (when meaning presentation)
 
 **Breadcrumb**:
-A Browser path segment navigating to an ancestor VFS Entry.
+A Browser path segment navigating to an ancestor VFS Entry. Resolve supplies its name,
+URI and optional drawable icon without querying remote thumbnails.
 _Avoid_: path entry, parent link
 
 **Playlist Entry**:
