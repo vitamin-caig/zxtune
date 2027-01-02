@@ -460,6 +460,9 @@ void GBASavedataWriteEEPROM(struct GBASavedata* savedata, uint16_t value, uint32
 }
 
 uint16_t GBASavedataReadEEPROM(struct GBASavedata* savedata) {
+	// ZXTune: players which were used to make GSF rips have no save memory: reads give zeros and writes fail by timeout.
+	// Some of the rips (Mario & Luigi: Superstar Saga, Payback) hang if EEPROM works, code for that case is removed from them.
+	return 0;
 	if (savedata->command != EEPROM_COMMAND_READ) {
 		if (!savedata->realisticTiming || !mTimingIsScheduled(savedata->timing, &savedata->dust)) {
 			return 1;
