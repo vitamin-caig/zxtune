@@ -168,6 +168,78 @@ struct temp_inst {
 	int transpose;
 };
 
+/* Multi-octave (IFF) samples, ported from mmd_load_iffoct_instrument() of the
+ * newer libxmp. The data is a set of samples, each next is twice as long.
+ */
+static const int med4_num_oct[6] = { 5, 3, 2, 4, 6, 7 };
+
+static const char iffoct_insmap[6][9] = {
+	/* 2 */ { 1, 1, 1, 0, 0, 0, 0, 0, 0 },
+	/* 3 */ { 2, 2, 2, 2, 2, 2, 1, 1, 0 },
+	/* 4 */ { 3, 3, 3, 2, 2, 2, 1, 1, 0 },
+	/* 5 */ { 4, 4, 4, 3, 2, 2, 1, 1, 0 },
+	/* 6 */ { 5, 5, 5, 5, 4, 3, 2, 1, 0 },
+	/* 7 */ { 6, 6, 6, 6, 5, 4, 3, 2, 1 }
+};
+
+static const signed char iffoct_xpomap[6][9] = {
+	/* 2 */ { 12, 12, 12,  0,  0,  0,  0,  0,  0 },
+	/* 3 */ { 12, 12, 12, 12, 12, 12,  0,  0,-12 },
+	/* 4 */ { 12, 12, 12,  0,  0,  0,-12,-12,-24 },
+	/* 5 */ { 24, 24, 24, 12,  0,  0,-12,-24,-36 },
+	/* 6 */ { 12, 12, 12, 12,  0,-12,-24,-36,-48 },
+	/* 7 */ { 12, 12, 12, 12,  0,-12,-24,-36,-48 },
+};
+
+static int med4_load_octaves(struct module_data *m, HIO_HANDLE *f, int i,
+	int smp_idx, int length, int num_oct, const struct temp_inst *inst)
+{
+	struct xmp_module *mod = &m->mod;
+	struct xmp_instrument *xxi = &mod->xxi[i];
+	int size = length / ((1 << num_oct) - 1);
+	int lps = inst->loop_start, lpe = inst->loop_end;
+	int j, k;
+
+	if (smp_idx + num_oct > mod->smp)
+		return -1;
+
+	xxi->nsm = num_oct;
+	if (subinstrument_alloc(mod, i, num_oct) < 0)
+		return -1;
+
+	for (j = 0; j < num_oct; j++, smp_idx++) {
+		struct xmp_sample *xxs = &mod->xxs[smp_idx];
+
+		xxi->sub[j].vol = inst->volume;
+		xxi->sub[j].pan = 0x80;
+		xxi->sub[j].xpo = inst->transpose - 12;
+		xxi->sub[j].sid = smp_idx;
+
+		xxs->len = size;
+		xxs->lps = lps;
+		xxs->lpe = lpe;
+		xxs->flg = inst->loop_end > 2 ? XMP_SAMPLE_LOOP : 0;
+
+		if (load_sample(m, f, 0, xxs, NULL) < 0)
+			return -1;
+
+		size <<= 1;
+		lps <<= 1;
+		lpe <<= 1;
+	}
+
+	/* notes are 3 octaves higher than in MMD */
+	for (j = 0; j < 9; j++) {
+		const int oct = j < 3 ? 0 : j - 3;
+		for (k = 0; k < 12; k++) {
+			xxi->map[12 * j + k].ins = iffoct_insmap[num_oct - 2][oct];
+			xxi->map[12 * j + k].xpo = iffoct_xpomap[num_oct - 2][oct];
+		}
+	}
+
+	return 0;
+}
+
 static int med4_load(struct module_data *m, HIO_HANDLE *f, const int start)
 {
 	struct xmp_module *mod = &m->mod;
@@ -221,7 +293,8 @@ static int med4_load(struct module_data *m, HIO_HANDLE *f, const int start)
 			masksz++;
 		}
 	}
-	mask <<= 8 * (sizeof(mask) - masksz);
+	if (masksz > 0)
+		mask <<= 8 * (sizeof(mask) - masksz);
 	/*printf("m0=%x mask=%x\n", m0, mask);*/
 
 	/* read instrument names in temporary space */
@@ -229,7 +302,7 @@ static int med4_load(struct module_data *m, HIO_HANDLE *f, const int start)
 	num_ins = 0;
 	memset(&temp_inst, 0, sizeof(temp_inst));
 	for (i = 0; mask != 0 && i < 64; i++, mask <<= 1) {
-		uint8 c, size, buf[40];
+		uint8 c, size;
 		uint16 loop_len = 0;
 
 		if ((int64)mask > 0)
@@ -266,7 +339,8 @@ static int med4_load(struct module_data *m, HIO_HANDLE *f, const int start)
 
 		copy_adjust(temp_inst[i].name, buf, 32);
 
-		num_ins++;
+		/* not all the instruments may be used */
+		num_ins = i + 1;
 	}
 
 	mod->pat = hio_read16b(f);
@@ -274,7 +348,7 @@ static int med4_load(struct module_data *m, HIO_HANDLE *f, const int start)
 #ifdef MED4_DEBUG
 	printf("pat=%x len=%x\n", mod->pat, mod->len);
 #endif
-	if (mod->len > XMP_MAX_MOD_LENGTH)
+	if (mod->pat > 256 || mod->len > XMP_MAX_MOD_LENGTH)
 	  return -1;
 	hio_read(mod->xxo, 1, mod->len, f);
 
@@ -286,6 +360,8 @@ static int med4_load(struct module_data *m, HIO_HANDLE *f, const int start)
 	 * secondary tempo can be used now).
 	 */
 	tempo = hio_read16b(f);
+	if (tempo > 240)	/* broken file */
+		tempo = 240;
 	if (tempo <= 10) {
 		mod->spd = tempo;
 		mod->bpm = 125;
@@ -403,6 +479,9 @@ static int med4_load(struct module_data *m, HIO_HANDLE *f, const int start)
 		for (j = 0; j < 32; j++) {
 			int line = y * 32 + j;
 
+			if (line >= rows)	/* broken file */
+				break;
+
 			if (linemask[y] & 0x80000000) {
 			  chmsk = stream_read_aligned16(&stream, chn);
 				for (k = 0; k < chn; k++, chmsk <<= 1) {
@@ -410,10 +489,16 @@ static int med4_load(struct module_data *m, HIO_HANDLE *f, const int start)
 
 					if (chmsk & 0x8000) {
 						x = stream_read12(&stream);
-						event->note = x >> 4;
+						/* the same as in MMD0: 2 higher bits
+						 * of the instrument, 6 bits of the
+						 * note, 4 lower bits of the instrument
+						 */
+						event->note = (x >> 4) & 0x3f;
 						if (event->note)
 							event->note += 48;
-						event->ins  = x & 0x0f;
+						event->ins  = (x & 0x0f) |
+							(x & 0x800 ? 0x10 : 0) |
+							(x & 0x400 ? 0x20 : 0);
 					}
 				}
 			}
@@ -487,8 +572,7 @@ static int med4_load(struct module_data *m, HIO_HANDLE *f, const int start)
 
 			if ((int64)_mask > 0)
 				continue;
-			hio_read16b(f);
-			_len = hio_read16b(f);
+			_len = hio_read32b(f);
 			_type = (int16)hio_read16b(f);
 
 			_pos = hio_tell(f);
@@ -498,8 +582,12 @@ static int med4_load(struct module_data *m, HIO_HANDLE *f, const int start)
 			} else if (_type == -1) {
 				hio_seek(f, 20, SEEK_CUR);
 				num_smp += hio_read16b(f);
+			} else if (_type >= 1 && _type <= 6) {
+				num_smp += med4_num_oct[_type - 1];
 			}
 
+			if (_len < 0 || hio_eof(f))	/* broken file */
+				return -1;
 			hio_seek(f, _pos + _len, SEEK_SET);
 		}
 	}
@@ -514,14 +602,13 @@ static int med4_load(struct module_data *m, HIO_HANDLE *f, const int start)
 
 	smp_idx = 0;
 	for (i = 0; mask != 0 && i < num_ins; i++, mask <<= 1) {
-		int x1, length, type;
+		int length, type;
 		struct SynthInstr synth;
 
 		if ((int64)mask > 0)
 			continue;
 
-		x1 = hio_read16b(f);
-		length = hio_read16b(f);
+		length = hio_read32b(f);
 		type = (int16)hio_read16b(f);	/* instrument type */
 
 		strncpy((char *)mod->xxi[i].name, temp_inst[i].name, 32);
@@ -532,7 +619,12 @@ static int med4_load(struct module_data *m, HIO_HANDLE *f, const int start)
 		 * but just different enough to be reimplemented here.
 		 */
 
+		/* broken file */
+		if ((type == 0 || type == -2) && smp_idx >= mod->smp)
+			return -1;
+
 		if (type == -2) {			/* Hybrid */
+			const int total = length;
 			int length, type;
 			int pos = hio_tell(f);
 
@@ -547,6 +639,9 @@ static int med4_load(struct module_data *m, HIO_HANDLE *f, const int start)
 			synth.volspeed = hio_read8(f);
 			synth.wfspeed = hio_read8(f);
 			synth.wforms = hio_read16b(f);
+			/* broken file */
+			if (synth.voltbllen > 128 || synth.wftbllen > 128)
+				return -1;
 			hio_read(synth.voltbl, 1, synth.voltbllen, f);;
 			hio_read(synth.wftbl, 1, synth.wftbllen, f);;
 
@@ -571,7 +666,7 @@ static int med4_load(struct module_data *m, HIO_HANDLE *f, const int start)
 			mod->xxs[smp_idx].len = length;
 			mod->xxs[smp_idx].lps = temp_inst[i].loop_start;
 			mod->xxs[smp_idx].lpe = temp_inst[i].loop_end;
-			mod->xxs[smp_idx].flg = temp_inst[i].loop_end > 1 ?
+			mod->xxs[smp_idx].flg = temp_inst[i].loop_end > 2 ?
 						XMP_SAMPLE_LOOP : 0;
 
 			D_(D_INFO "  %05x %05x %05x %02x %+03d",
@@ -588,6 +683,7 @@ static int med4_load(struct module_data *m, HIO_HANDLE *f, const int start)
 			if (mmd_alloc_tables(m, i, &synth) != 0)
 				return -1;
 
+			hio_seek(f, pos + total, SEEK_SET);
 			continue;
 		}
 
@@ -605,6 +701,9 @@ static int med4_load(struct module_data *m, HIO_HANDLE *f, const int start)
 			synth.volspeed = hio_read8(f);
 			synth.wfspeed = hio_read8(f);
 			synth.wforms = hio_read16b(f);
+			/* broken file */
+			if (synth.voltbllen > 128 || synth.wftbllen > 128)
+				return -1;
 			hio_read(synth.voltbl, 1, synth.voltbllen, f);;
 			hio_read(synth.wftbl, 1, synth.wftbllen, f);;
 			if (synth.wforms == 0xffff)	
@@ -630,6 +729,9 @@ static int med4_load(struct module_data *m, HIO_HANDLE *f, const int start)
 
 			MED_INSTRUMENT_EXTRAS(mod->xxi[i])->vts = synth.volspeed;
 			MED_INSTRUMENT_EXTRAS(mod->xxi[i])->wts = synth.wfspeed;
+
+			if (smp_idx + synth.wforms > mod->smp)	/* broken file */
+				return -1;
 
 			for (j = 0; j < synth.wforms; j++) {
 				mod->xxi[i].sub[j].pan = 0x80;
@@ -662,6 +764,18 @@ static int med4_load(struct module_data *m, HIO_HANDLE *f, const int start)
 			continue;
 		}
 
+		if (type >= 1 && type <= 6) {		/* Multi-octave */
+			int pos = hio_tell(f);
+
+			if (med4_load_octaves(m, f, i, smp_idx, length,
+					med4_num_oct[type - 1], &temp_inst[i]) < 0)
+				return -1;
+
+			smp_idx += med4_num_oct[type - 1];
+			hio_seek(f, pos + length, SEEK_SET);
+			continue;
+		}
+
 		if (type != 0) {
 			hio_seek(f, length, SEEK_CUR);
 			continue;
@@ -677,10 +791,19 @@ static int med4_load(struct module_data *m, HIO_HANDLE *f, const int start)
 		mod->xxi[i].sub[0].xpo = temp_inst[i].transpose;
 		mod->xxi[i].sub[0].sid = smp_idx;
 
+		/* Limit range to 3 octaves, as in the newer libxmp */
+		for (j = 0; j < 9; j++) {
+			for (k = 0; k < 12; k++) {
+				mod->xxi[i].map[12 * j + k].xpo =
+					j < 4 ? 12 * (4 - j) :
+					j > 6 ? -12 * (j - 6) : 0;
+			}
+		}
+
 		mod->xxs[smp_idx].len = length;
 		mod->xxs[smp_idx].lps = temp_inst[i].loop_start;
 		mod->xxs[smp_idx].lpe = temp_inst[i].loop_end;
-		mod->xxs[smp_idx].flg = temp_inst[i].loop_end > 1 ?
+		mod->xxs[smp_idx].flg = temp_inst[i].loop_end > 2 ?
 						XMP_SAMPLE_LOOP : 0;
 
 		D_(D_INFO "  %04x %04x %04x %c V%02x %+03d",

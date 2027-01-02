@@ -88,11 +88,11 @@ int med_linear_bend(struct context_data *ctx, struct channel_data *xc)
 	if (ce->arp == 0)
 		return 0;
 
-	if (me->wav_table[xc->ins][ce->arp] == 0xfd) /* empty arpeggio */
+	if (me->wav_table[xc->ins][ce->arp] == 0xfd || me->wav_table[xc->ins][ce->arp] == 0xff) /* empty arpeggio */
 		return 0;
 
 	arp = me->wav_table[xc->ins][ce->aidx++];
-	if (arp == 0xfd) {
+	if (arp == 0xfd || arp == 0xff) {
 		ce->aidx = ce->arp;
 		arp = me->wav_table[xc->ins][ce->aidx++];
 	}
@@ -212,7 +212,7 @@ void med_play_extras(struct context_data *ctx, struct channel_data *xc, int chn,
 			break;
 		case 0xfc:	/* ARP */
 			ce->arp = ce->aidx = ce->wp++;
-			while (WT != 0xfd) ;
+			while ((b = WT) != 0xfd && b != 0xff) ;
 			break;
 		case 0xfa:	/* JVS */
 			jws = WT;
