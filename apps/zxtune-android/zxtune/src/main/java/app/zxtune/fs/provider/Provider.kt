@@ -85,18 +85,14 @@ class Provider @VisibleForTesting internal constructor(
         request: Query,
         projection: Array<String>?,
         signal: CancellationSignal?
-    ): Cursor? {
-        val type = request.type
-        val browse = type == Query.Type.RESOLVE || type == Query.Type.LISTING
-        return queryResult(signal) {
-            when (type) {
-                Query.Type.NOTIFICATION -> queryNotification(request.path)
+    ): Cursor? = queryResult(signal) {
+        when (request.type) {
+            Query.Type.NOTIFICATION -> queryNotification(request.path)
 
-                else -> {
-                    val callback = makeCallback(request.providerUri, signal)
-                    val op = createOperation(request, projection, callback)
-                    Operation(request.providerUri, op).run(signal, dropOnCancel = browse)
-                }
+            else -> {
+                val callback = makeCallback(request.providerUri, signal)
+                val op = createOperation(request, projection, callback)
+                Operation(request.providerUri, op).run(signal)
             }
         }
     }
@@ -131,14 +127,13 @@ class Provider @VisibleForTesting internal constructor(
     private inner class Operation(val uri: Uri, val op: AsyncQueryOperation) {
         private val thread = Thread.currentThread()
 
-        fun run(signal: CancellationSignal?, dropOnCancel: Boolean) = try {
-            if (!dropOnCancel) register(null)
+        fun run(signal: CancellationSignal?) = try {
             signal?.setOnCancelListener {
                 LOG.d { "Canceled query for $uri" }
-                if (dropOnCancel) remove()
+                remove()
                 thread.interrupt()
             }
-            if (dropOnCancel) register(signal)
+            if (op !is FileOperation) register(signal)
             op.call()
         } finally {
             remove()

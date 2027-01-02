@@ -44,7 +44,7 @@ One request to the VFS Port. Resolve returns the target and its ancestor chain. 
 projection selects fields to read, not rows; a requested field failure fails the request.
 Resolve and listing progress is scoped to a client and
 its provider query URI. Observer projections read progress or pending search rows without
-starting a new query.
+starting a new query. Cancellation immediately hides the request from new observer reads.
 _Avoid_: operation, call
 
 **VFS Notification**:

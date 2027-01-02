@@ -333,6 +333,36 @@ class ClientProviderTest {
     }
 
     @Test
+    fun `cancelled search can no longer be drained before the worker exits`() {
+        val uri = Query.forSearch(fastUri, "object").providerUri
+        val signal = CancellationSignal()
+        var drained: Int? = null
+        var status: Pair<List<String>, Int>? = null
+        val engine = object : VfsExtensions.SearchEngine {
+            override fun find(query: String, visitor: VfsExtensions.SearchEngine.Visitor) {
+                visitor.onFile(TestFile(1, "object"))
+                signal.cancel()
+                drained = provider.query(uri, Schema.Content.COLUMNS, null, null, null)?.use {
+                    it.count
+                }
+                status = provider.query(uri, Schema.Status.COLUMNS, null, null, null)?.use {
+                    it.columnNames.toList() to it.count
+                }
+            }
+        }
+        val dir = object : TestDir(1) {
+            override fun getExtension(id: String) =
+                if (id == VfsExtensions.SEARCH_ENGINE) engine else super.getExtension(id)
+        }
+        resolver.stub { on { resolve(fastUri) } doReturn Result.success(dir) }
+        assertThrows<OperationCanceledException> {
+            provider.query(uri, null, null, null, null, signal)?.close()
+        }
+        assertEquals(null, drained)
+        assertEquals(Schema.Status.COLUMNS.toList() to 0, status)
+    }
+
+    @Test
     fun `search cancelled during starting lookup does not return empty success`() {
         val signal = CancellationSignal()
         resolver.stub {

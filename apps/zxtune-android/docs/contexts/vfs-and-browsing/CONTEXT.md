@@ -91,16 +91,18 @@ Playlist storage, cover-art storage, UI presentation, analytics policy.
   interruptibly when all slots are occupied. Unforced lookups do not join this work
   (`fs/provider/Provider.kt`, `SharedResolve.kt`).
 - Observer reads dispatch by query type and projection and never start an operation. Resolve
-  and listing use `Schema.Status.COLUMNS` for progress (empty cursor when idle). Search uses
+  and listing use `Schema.Status.COLUMNS` for progress (a cursor with those columns and zero
+  rows when no request is registered). Search uses
   `Schema.Content.COLUMNS` to drain pending rows (null when idle). Each Search request has
   its own URI key so overlapping searches cannot drain each other's rows. The client delivers
   drained Search rows before the final batch. Browser Resolve requests navigation fields;
   primary Listing and Search use the default projection.
   Each resolve/list client adds a stable `clientId` and
   filters notifications by the full URI. The newest primary owns the progress slot;
-  cancellation removes it immediately and a replaced operation is never restored. Each
-  primary returns its own content: an empty resolve is a miss, an empty listing is an empty
-  directory, and an unavailable directory has an error row. A null primary resolve/list
+  cancellation removes the request from the observer registry immediately, including for Search.
+  A replaced operation is never restored. Status polls do not join a shared lookup or extend
+  its grace period. An empty resolve is a miss, an empty listing is an empty directory,
+  and an unavailable directory has an error row. A null primary resolve/list
   cursor is a missing response
   (`fs/provider/Provider.kt`, `VfsProviderClient.kt`).
 - Each feed query gets a fresh iterator and returns at most one file. Cancellation is

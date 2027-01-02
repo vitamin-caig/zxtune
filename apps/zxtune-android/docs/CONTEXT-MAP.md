@@ -100,7 +100,7 @@ Not contexts:
 
 | Port | Owner | Backing context | Contract | Notes |
 | --- | --- | --- | --- | --- |
-| VFS Port | VFS & Browsing | VFS & Browsing | `content://${applicationId}.vfs`; target-first Resolve with field projection, distinct misses and failures, observer projections for progress or pending Search rows | `:service`, non-exported, `grantUriPermissions` |
+| VFS Port | VFS & Browsing | VFS & Browsing | `content://${applicationId}.vfs`; target-first Resolve with field projection, distinct misses and failures, observer projections for progress or pending Search rows of active requests | `:service`, non-exported, `grantUriPermissions` |
 | Playlist Port | Playlist | Playlist | `content://${applicationId}.playlist` | `:service`, non-exported |
 | Preferences Port | Preferences & Settings | Preferences & Settings | `content://${applicationId}.preferences` | `:service`, non-exported; get/list/put/delete and per-key notifications |
 | Cover Art Port | Cover Art | Cover Art | `content://${applicationId}.coverart` | `:service`, exported without permission |
