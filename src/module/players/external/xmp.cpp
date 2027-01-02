@@ -228,6 +228,16 @@ namespace Module::Xmp
       Ctx->Call(&::xmp_seek_time, static_cast<int>(time));
       // The backend reads the state before Render(). Keep the matching PCM for that call.
       PendingFrame = RenderFrame();
+      // libxmp seeks only to the beginning of the order, so skip the rest of it
+      while (!PendingFrame.Audio.empty() && PendingFrame.EndState.At.Get() <= time)
+      {
+        auto next = RenderFrame();
+        if (next.Audio.empty() || next.EndState.At < PendingFrame.EndState.At)
+        {
+          break;
+        }
+        PendingFrame = std::move(next);
+      }
       PendingPosition = request;
       CurrentState = PendingFrame.EndState;
       const auto end = CurrentState.At.Get();
