@@ -633,7 +633,7 @@ namespace Module::MPT
   }
 
   const double MIN_DURATION = 0.1;
-  const double MAX_DURATION = 3600;  // 1 hour
+  const double MAX_DURATION = 4 * 3600;  // 4 hours
 
   class Multitrack : public MultitrackFactory
   {
