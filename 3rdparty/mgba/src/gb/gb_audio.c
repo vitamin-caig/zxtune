@@ -708,7 +708,8 @@ bool _writeEnvelope(struct GBAudioEnvelope* envelope, uint8_t value) {
 }
 
 static void _updateSquareSample(struct GBAudioSquareChannel* ch) {
-	ch->sample = (ch->control.hi * ch->envelope.currentVolume - 8) * 0x10;
+	// https://github.com/mgba-emu/mgba/commit/4eece81b8c914f4ecb323d29890eb788ca1d5f4b
+	ch->sample = (ch->control.hi * 2 - 1) * ch->envelope.currentVolume * 0x8;
 }
 
 static int32_t _updateSquareChannel(struct GBAudioSquareChannel* ch) {
