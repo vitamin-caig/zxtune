@@ -51,7 +51,7 @@ blargg_err_t Gbs_Core::load_( Data_Reader& in )
 	if ( header_.vers < 1 || header_.vers > 2 )
 		set_warning( "Unknown file version" );
 	
-	if ( header_.timer_mode & 0x78 )
+	if ( (header_.timer_mode & 0x78) && !has_interrupts() )
 		set_warning( "Invalid timer mode" );
 	
 	addr_t load_addr = get_le16( header_.load_addr );
@@ -76,6 +76,7 @@ void Gbs_Core::set_bank( int n )
 void Gbs_Core::update_timer()
 {
 	play_period_ = 70224 / tempo_unit; // 59.73 Hz
+	vblank_period = play_period_ * tempo;
 	
 	if ( header_.timer_mode & 0x04 ) 
 	{
@@ -105,6 +106,15 @@ void Gbs_Core::jsr_then_stop( byte const addr [] )
 	cpu.r.pc = get_le16( addr );
 	write_mem( --cpu.r.sp, idle_addr >> 8 );
 	write_mem( --cpu.r.sp, idle_addr      );
+}
+
+void Gbs_Core::interrupt_then_play( int vector )
+{
+	jsr_then_stop( header_.play_addr );
+	// handler returns to the play routine
+	write_mem( --cpu.r.sp, cpu.r.pc >> 8 );
+	write_mem( --cpu.r.sp, cpu.r.pc      );
+	cpu.r.pc = get_le16( header_.load_addr ) + vector;
 }
 
 blargg_err_t Gbs_Core::start_track( int track, Gb_Apu::mode_t mode )
@@ -141,6 +151,7 @@ blargg_err_t Gbs_Core::start_track( int track, Gb_Apu::mode_t mode )
 	// CPU registers, timing
 	update_timer();
 	next_play = play_period_;
+	next_vblank = vblank_period;
 	cpu.r.fa = track;
 	cpu.r.sp = get_le16( header_.stack_ptr );
 	jsr_then_stop( header_.init_addr );
@@ -160,16 +171,21 @@ blargg_err_t Gbs_Core::run_until( int end )
 		
 		if ( cpu.r.pc == idle_addr )
 		{
-			if ( next_play > end_time )
+			bool const vblank = has_interrupts() && next_vblank <= next_play;
+			time_t& next = vblank ? next_vblank : next_play;
+			if ( next > end_time )
 			{
 				cpu.set_time( 0 );
 				break;
 			}
 			
-			if ( cpu.time() < next_play - end_time )
-				cpu.set_time( next_play - end_time );
-			next_play += play_period_;
-			jsr_then_stop( header_.play_addr );
+			if ( cpu.time() < next - end_time )
+				cpu.set_time( next - end_time );
+			next += vblank ? vblank_period : play_period_;
+			if ( has_interrupts() )
+				interrupt_then_play( vblank ? 0x40 : 0x48 );
+			else
+				jsr_then_stop( header_.play_addr );
 		}
 		else if ( cpu.r.pc > 0xFFFF )
 		{
@@ -200,6 +216,12 @@ blargg_err_t Gbs_Core::end_frame( int end )
 			check( false );
 		#endif
 		next_play = 0;
+	}
+	if ( has_interrupts() )
+	{
+		next_vblank -= end;
+		if ( next_vblank < 0 )
+			next_vblank = 0;
 	}
 	
 	apu_.end_frame( end );

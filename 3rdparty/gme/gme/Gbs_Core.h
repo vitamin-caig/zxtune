@@ -92,6 +92,8 @@ private:
 	time_t    end_time;
 	time_t    play_period_;
 	time_t    next_play;
+	time_t    vblank_period;
+	time_t    next_vblank; // used only if has_interrupts()
 	header_t  header_;
 	Gb_Cpu    cpu;
 	Gb_Apu    apu_;
@@ -99,6 +101,10 @@ private:
 	
 	void update_timer();
 	void jsr_then_stop( byte const [] );
+	// Both vblank and timer interrupts are used, handlers are at load_addr + $40 and $48.
+	// Play routine is called after each of them.
+	bool has_interrupts() const         { return (header_.timer_mode & 0x78) == 0x40; }
+	void interrupt_then_play( int vector );
 	void set_bank( int n );
 	void write_io_inline( int offset, int data, int base );
 	void write_io_( int offset, int data );
