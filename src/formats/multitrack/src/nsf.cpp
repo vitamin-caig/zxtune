@@ -57,14 +57,16 @@ namespace Formats::Multitrack
 
     const std::size_t MAX_SIZE = 1048576;
 
+    const uint8_t FDS_DEVICE = 4;
+
     const auto FORMAT =
         "'N'E'S'M"
         "1a"
         "?"      // version
         "01-ff"  // 1 song minimum
         "01-ff"
-        // gme supports nfs load/init address starting from 0x8000 or zero
-        "(? 80-ff){2}"
+        // gme supports nsf load/init address starting from 0x8000 (0x6000 for Famicom Disk System)
+        "(? 60-ff){2}"
         ""sv;
 
     const auto DESCRIPTION = "NES Sound Format"sv;
@@ -86,7 +88,8 @@ namespace Formats::Multitrack
       {
         return nullptr;
       }
-      if (hdr->LoadAddr < 0x8000 || hdr->InitAddr < 0x8000)
+      const uint_t minAddr = (hdr->ExtraDevices & FDS_DEVICE) ? 0x6000 : 0x8000;
+      if (hdr->LoadAddr < minAddr || hdr->InitAddr < minAddr)
       {
         return nullptr;
       }
